@@ -1,11 +1,11 @@
 {
- "version": "3.11.1",
- "date": "2026-11-28T12:31:04.920Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.11.2",
+ "date": "2026-11-28T14:42:01.200Z",
+ "notes": "Plus de ticket imprimé automatiquement à l'encaissement (le tiroir s'ouvre toujours) ; cocher « Imprimer le ticket » si le client le demande",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "8cf0cfc21e584bc76ce0d7716517eeb0dc0498ba57c05d028543748d51155c09"
+   "sha256": "ed5d8a4bfa50433e2be65693d0ab6a59b3fb2886769f5e9e4c3e44ba3ad1dcc3"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "b3fba632aacb134e669fbefe0706b0a91440df3d9dd0a1cfb41d18f75cec3831"
+   "sha256": "3a11c3bf3c77919797803f1bda80170bcb2af9260777579be285b8190435e836"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "af433e22be7e0a6d7654df982929181fa8cd5bcf4d75b33f519fcee3cd3a5560"
+   "sha256": "5e1e9403bcea41fe2955b8786640bfa1d928e1e2e5b0d572a53ff19b4dc14022"
   },
   {
    "chemin": "suivi.js",

@@ -300,3 +300,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Test : `app/tests/mail-rase.test.js` (faux serveur SMTP local).
 - Proposé, non fait : sur le site (branche main), « Rigatoni au saumon » → « Tagliatelles au saumon » ; prix du gâteau modifiable par un caissier
   après l'envoi (aujourd'hui : annuler puis retaper) ; rappel des propositions du 27/11 (seuil de remise, tickets de la table 18 dans le mail de rase).
+
+### 3.11.2 (28/11/2026, Claude) — moins de tickets (demande de Manil)
+- `config.ticketAuto` (false, migration `db.ticket3112`) : à l'encaissement, la case « Imprimer le ticket » est décochée par défaut (table et vente rapide au comptoir ; l'ancien réglage par écran `mb_ticket` n'est plus lu). Le tiroir s'ouvre toujours en espèces (`tiroirAuto`). Gestion › Réglages : case « Imprimer le ticket automatiquement à chaque encaissement » pour revenir en arrière. Duplicata toujours possible.

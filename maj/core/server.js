@@ -77,7 +77,7 @@ function dbInitiale() {
       piedTicket: 'Merci de votre visite - A bientot !',
       fondCaisse: 15000, tablePatron: '18',
       imprimantes: IMPRIMANTES(),
-      largeur: 48, pageCode: 16, sansAccents: false, tiroirAuto: true,
+      largeur: 48, pageCode: 16, sansAccents: false, tiroirAuto: true, ticketAuto: false,
       deconnexionServeurSec: 60, raseAuto: { actif: false, heure: '02:00', extinction: false },
       salles: sallesInitiales(),
       societes: [],
@@ -457,6 +457,13 @@ if (!db.carte311) {
   setTimeout(() => saveNow(), 0);
 }
 // Pavlova (version 3.9.6) : le bon sort en cuisine et au comptoir (bar), plus sur l'imprimante asiatique
+// 3.11.2 (demande du gérant) : plus de ticket imprimé automatiquement à l'encaissement (trop de rouleaux).
+// Le tiroir s'ouvre toujours ; on coche « Imprimer le ticket » si le client le demande, ou Réimprimer ensuite.
+if (!db.ticket3112) {
+  db.config.ticketAuto = false;
+  db.ticket3112 = true;
+  setTimeout(() => saveNow(), 0);
+}
 if (!db.pavlova396) {
   for (const p of db.produits) if (/^pavlova/i.test(p.nom)) { delete p.partout; p.postes = ['cuisine', 'comptoir']; }
   db.pavlova396 = true;
@@ -2426,7 +2433,7 @@ const routes = {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.raseAuto.heure || ''))) E('Heure de rase invalide');
       db.config.raseAuto = { actif: !!b.raseAuto.actif, heure: b.raseAuto.heure, extinction: !!b.raseAuto.extinction };
     }
-    const keep = ['nom', 'adresse', 'tel', 'piedTicket', 'fondCaisse', 'tablePatron', 'imprimantes', 'largeur', 'pageCode', 'sansAccents', 'tiroirAuto', 'deconnexionServeurSec', 'salles', 'societes', 'motifsSortie', 'motifsAnnulation', 'commentaires', 'commentairesCommande', 'qrLien', 'qrTexte', 'logoTicket'];
+    const keep = ['nom', 'adresse', 'tel', 'piedTicket', 'fondCaisse', 'tablePatron', 'imprimantes', 'largeur', 'pageCode', 'sansAccents', 'tiroirAuto', 'ticketAuto', 'deconnexionServeurSec', 'salles', 'societes', 'motifsSortie', 'motifsAnnulation', 'commentaires', 'commentairesCommande', 'qrLien', 'qrTexte', 'logoTicket'];
     for (const k of keep) if (b[k] !== undefined) db.config[k] = b[k];
     if (b.mail) {
       const ancien = db.config.mail || {};

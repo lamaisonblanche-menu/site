@@ -824,7 +824,8 @@ function admImpr() {
     <div class="field" style="width:240px"><label>Largeur du papier</label><select onchange="adm.cfg.largeur=+this.value"><option value="48" ${c.largeur == 48 ? 'selected' : ''}>80 mm (48 caractères)</option><option value="42" ${c.largeur == 42 ? 'selected' : ''}>80 mm (42 caractères)</option><option value="32" ${c.largeur == 32 ? 'selected' : ''}>58 mm (32 caractères)</option></select></div>
     <div class="field" style="width:240px"><label>Table de caractères</label><select onchange="adm.cfg.pageCode=+this.value"><option value="16" ${c.pageCode == 16 ? 'selected' : ''}>16 · Windows-1252 (Epson)</option><option value="19" ${c.pageCode == 19 ? 'selected' : ''}>19 · CP858</option><option value="2" ${c.pageCode == 2 ? 'selected' : ''}>2 · CP850</option></select></div></div>
     <label class="chk"><input type="checkbox" ${c.sansAccents ? 'checked' : ''} onchange="adm.cfg.sansAccents=this.checked"> Imprimer sans accents (si les accents sortent mal)</label>
-    <label class="chk"><input type="checkbox" ${c.tiroirAuto ? 'checked' : ''} onchange="adm.cfg.tiroirAuto=this.checked"> Ouvrir le tiroir automatiquement à chaque encaissement en espèces</label></div>`;
+    <label class="chk"><input type="checkbox" ${c.tiroirAuto ? 'checked' : ''} onchange="adm.cfg.tiroirAuto=this.checked"> Ouvrir le tiroir automatiquement à chaque encaissement en espèces</label>
+    <label class="chk"><input type="checkbox" ${c.ticketAuto ? 'checked' : ''} onchange="adm.cfg.ticketAuto=this.checked"> Imprimer le ticket automatiquement à chaque encaissement (sinon : cocher « Imprimer le ticket » au moment d'encaisser)</label></div>`;
 }
 function admReglages() {
   const c = cfgDraft();
@@ -1210,7 +1211,7 @@ const A = window.A = {
     const lignes = partie || c.lignes.filter(l => !l.annule && !l.paye);
     const total = lignes.reduce((s, l) => s + (l.offert ? 0 : l.qte * l.prix), 0);
     const patron = c.salle !== 'comptoir' && c.salle !== 'emporter' && String(c.table) === String(S.etat.config.tablePatron);
-    const st = { mode: patron ? 'offert' : (mode || 'especes'), saisie: '', pays: [], societe: '', reference: '', remise: null, pin: '', imprimer: true, motif: patron ? 'Table ' + c.table + ' offerte' : '' };
+    const st = { mode: patron ? 'offert' : (mode || 'especes'), saisie: '', pays: [], societe: '', reference: '', remise: null, pin: '', imprimer: !!S.etat.config.ticketAuto, motif: patron ? 'Table ' + c.table + ' offerte' : '' };
     const net = () => st.mode === 'offert' ? 0 : total - (st.remise ? (st.remise.type === 'pct' ? Math.round(total * st.remise.valeur / 100) : Math.min(total, st.remise.valeur)) : 0);
     const paye = () => st.pays.reduce((s, p) => s + p.montant, 0);
     const reste = () => net() - paye();
@@ -1733,7 +1734,7 @@ Object.assign(A, {
     if (c.salle !== 'comptoir' && c.salle !== 'emporter' && String(c.table) === String(S.etat.config.tablePatron)) return A.encaisser();
     const n = totalCmd(c);
     let recu = '';
-    const ticket = () => localStorage.getItem('mb_ticket') !== '0';
+    let avecTicket = !!S.etat.config.ticketAuto; const ticket = () => avecTicket;
     const billets = () => { const s = new Set(); for (const m of [500, 1000, 2000, 5000, 10000]) s.add((Math.floor(n / m) + 1) * m); if (n < 20000) s.add(20000); return [...s].sort((a, b) => a - b).slice(0, 6); };
     const draw = () => {
       const r = +recu || 0, rendu = r - n;
@@ -1753,12 +1754,13 @@ Object.assign(A, {
           <div class="ps-k">Autre montant</div>
           <div class="ps-in"><div class="num">${r ? fmt(r) : '<span class="muted">0</span>'} <small>DA</small></div>${numpad('cash', v => { recu = v; draw(); })}</div>
           <div class="ps-rendu ${r && rendu < 0 ? 'bad' : ''}"><span>${r && rendu < 0 ? 'Il manque' : 'À rendre'}</span><b class="num">${r ? fmt(Math.abs(rendu)) + ' DA' : '—'}</b></div>
-          <div class="ps-foot"><label class="chk"><input type="checkbox" ${ticket() ? 'checked' : ''} onchange="localStorage.setItem('mb_ticket',this.checked?'1':'0')"> Imprimer le ticket</label>
+          <div class="ps-foot"><label class="chk"><input type="checkbox" ${ticket() ? 'checked' : ''} onchange="A.ctk(this.checked)"> Imprimer le ticket</label>
           <button class="btn ok big" ${r >= n ? '' : 'disabled'} onclick="A.cgo(${r})">Valider${r > n ? ' · rendre ' + da(rendu) : ''}</button></div>
         </div></div>`, 'full');
       npv.cash = recu;
     };
     A.cb = b => { recu = String(b); draw(); };
+    A.ctk = v => { avecTicket = v; };
     const operationPaiement = {};
     A.cgo = montant => act(async () => {
       const corps = avecOperation(operationPaiement, { id: c.id, paiements: [{ mode: 'especes', montant }], imprimer: ticket() });
