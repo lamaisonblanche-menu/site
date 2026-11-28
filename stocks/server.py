@@ -203,6 +203,9 @@ def get_routes(c, u, path, q):
         M.need(u, "direction")
         if q.get("verifier"): MAJ.version_disponible()
         return MAJ.etat()
+    if path == "/api/acces-distant":
+        M.need(u, "direction")
+        return tailscale(["funnel", "status"], 10)
     if path == "/api/sante":
         M.need(u, "direction")
         return dict(sante_now(c), mise_a_jour_refusee=MAJ.ETAT.get("refusee"))
@@ -213,6 +216,29 @@ DOCS = {"demande": DOC.doc_request, "sortie": DOC.doc_issue, "reception": DOC.do
 
 
 # ------------------------------------------------------------------ sauvegardes automatiques
+# ------------------------------------------------------------------ accès de partout (lien internet Tailscale Funnel)
+def _tailscale():
+    import shutil
+    for x in (shutil.which("tailscale"), r"C:\Program Files\Tailscale\tailscale.exe", r"C:\Program Files (x86)\Tailscale\tailscale.exe"):
+        if x and Path(x).exists(): return x
+    return None
+
+
+def tailscale(args, attente=20):
+    """Lance la commande Tailscale de SRV MB et rend ce qu'elle affiche (au plus `attente` secondes :
+    si Funnel n'est pas encore autorisé, Tailscale affiche un lien d'activation puis attend)."""
+    import subprocess
+    exe = _tailscale()
+    if not exe: return {"ok": False, "texte": "Tailscale introuvable sur ce PC"}
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}  # pas de fenêtre noire
+    p = subprocess.Popen([exe] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    try: out, _ = p.communicate(timeout=attente)
+    except subprocess.TimeoutExpired:
+        p.kill(); out, _ = p.communicate()
+    t = (out or b"").decode("utf-8", "replace").strip()[:3000]
+    return {"ok": p.returncode == 0, "texte": t, "liens": re.findall(r"https://login\.tailscale\.com/\S+", t)}
+
+
 def load_config():
     p = D.DATA / "config.json"
     try: return json.loads(p.read_text(encoding="utf-8-sig")) if p.exists() else {}
@@ -354,6 +380,12 @@ class Handler(BaseHTTPRequestHandler):
                         with D.WRITE_LOCK:
                             c.execute("BEGIN IMMEDIATE"); D.audit(c, u["id"], "mise_a_jour", "logiciel", None, {"depuis": VERSION}); c.execute("COMMIT")
                         return self.out(200, MAJ.lancer(log, avant=lambda: run_backup("avant-maj")))
+                    if path == "/api/acces-distant":
+                        M.need(u, "direction")
+                        if self.distant(): raise M.Err("À faire sur SRV MB lui-même", 403)
+                        res = tailscale(["funnel", "--bg", "https+insecure://localhost:" + str(self.server.server_address[1])], 25)
+                        log("Accès de partout (Funnel) : " + res["texte"][:300].replace("\n", " "))
+                        return self.out(200, res)
                     if path == "/api/erreur-client":
                         t = time.time(); CLIENT_ERRS[:] = [x for x in CLIENT_ERRS if t - x < 3600]
                         if len(CLIENT_ERRS) < 30:

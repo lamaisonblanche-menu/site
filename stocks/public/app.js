@@ -1129,6 +1129,10 @@ PAGES.reglages = async v => {
   const days = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
   v.innerHTML = `<div class="card" style="max-width:640px"><div class="hd"><h2>Semaine de travail</h2></div><div class="bd"><label class="f">Premier jour de la semaine (rapports et demandes hebdomadaires)
     <select id="wsS">${days.map((d, i) => opt(i, d, S.session.settings.week_start)).join('')}</select></label><button class="btn dark" id="wsOk" style="margin-top:12px">Enregistrer</button></div></div>
+    <div class="card" style="max-width:640px"><div class="hd"><h2>Accès de partout (iPhone, iPad…)</h2></div><div class="bd">
+    <p class="small muted" style="margin-top:0">Adresse à ouvrir depuis n'importe quel téléphone ou ordinateur, sans appli : <b>https://srv-mb.tailf1bd67.ts.net</b>. Seule la direction peut y entrer, avec son mot de passe.</p>
+    <pre id="adInfo" class="small" style="white-space:pre-wrap;margin:0 0 10px">…</pre>
+    ${location.hostname.endsWith('.ts.net') ? '' : '<button class="btn dark" id="adGo">Activer le lien internet</button>'}</div></div>
     <div class="card" style="max-width:640px"><div class="hd"><h2>Mise à jour du logiciel</h2></div><div class="bd">
     <div class="small muted" style="margin-bottom:10px">Version installée : <b>${esc(S.session.version)}</b> · PDF serveur : ${S.session.pdf ? 'disponible (Edge)' : 'indisponible — utilisez Imprimer › Enregistrer en PDF'}</div>
     <div id="majInfo" class="small" style="margin-bottom:10px">Vérification de la version disponible…</div>
@@ -1162,6 +1166,9 @@ PAGES.reglages = async v => {
     } catch (er) { toast(er.message, 'bad'); e.target.classList.remove('busy'); }
   };
   majCheck();
+  const adShow = r => { $('#adInfo').innerHTML = esc(r.texte || (r.ok ? 'OK' : 'Pas de réponse')).replace(/(https:\/\/login\.tailscale\.com\/\S+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>') + (r.liens && r.liens.length ? '\n\n➜ Ouvrez ce lien, connectez-vous à Tailscale (maisonblanchehydra@gmail.com) et autorisez « Funnel », puis appuyez de nouveau sur « Activer le lien internet ».' : ''); };
+  api('acces-distant').then(adShow).catch(e => { $('#adInfo').textContent = e.message; });
+  $('#adGo') && ($('#adGo').onclick = async e => { e.target.classList.add('busy'); $('#adInfo').textContent = 'Activation… (jusqu\'à 25 s)'; try { adShow(await api('acces-distant', {})); } catch (er) { $('#adInfo').textContent = er.message; } e.target.classList.remove('busy'); });
 };
 
 /* ------------------------------------------------------------------ démarrage */
