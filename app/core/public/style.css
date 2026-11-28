@@ -414,6 +414,8 @@ table.l.sepa td{padding:6px}
 .b-cash{background:var(--ok);color:#fff}
 .b-add{background:var(--ink);color:#fff}
 .tk-a button:disabled{opacity:.3}
+.tk-a.tk-a3{grid-template-columns:1fr 1fr 1fr}.tk-a.tk-a3 button{font-size:16px;padding:0 4px;line-height:1.15}
+@media (max-width:1100px){.tk-a.tk-a3 button{font-size:15px}}
 /* catalogue */
 .ca{display:flex;flex-direction:column;min-height:0}
 .ca-h{padding:8px 10px 0}

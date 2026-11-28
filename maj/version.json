@@ -1,11 +1,11 @@
 {
- "version": "3.11.2",
- "date": "2026-11-28T14:42:13.602Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.11.3",
+ "date": "2026-11-28T14:54:08.333Z",
+ "notes": "Bouton « Addition » directement sur la table pour la caisse (plus besoin des 3 points)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "ed5d8a4bfa50433e2be65693d0ab6a59b3fb2886769f5e9e4c3e44ba3ad1dcc3"
+   "sha256": "775c61c7776bf6ceee770ab00bd468afd75ecd5bda649b3742ba40a0b8e51d3b"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "3a11c3bf3c77919797803f1bda80170bcb2af9260777579be285b8190435e836"
+   "sha256": "13d109ec68ad2693488083c6fb36d91c3a3d9ae282d4004d45bcf3c276c3b989"
   },
   {
    "chemin": "public/index.html",
@@ -33,7 +33,7 @@
   },
   {
    "chemin": "public/style.css",
-   "sha256": "e73c68f99376d027d93fe110fa48fef0fe16b58b272c772345c121f204d48412"
+   "sha256": "cb1dbfa124b8ead13c6f486d71d8d331f3f84fd3b5cc4b67e7f72c38dc6feaca"
   },
   {
    "chemin": "public/suivi-client.js",

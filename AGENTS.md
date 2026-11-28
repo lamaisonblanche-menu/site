@@ -303,3 +303,4 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 
 ### 3.11.2 (28/11/2026, Claude) — moins de tickets (demande de Manil)
 - `config.ticketAuto` (false, migration `db.ticket3112`) : à l'encaissement, la case « Imprimer le ticket » est décochée par défaut (table et vente rapide au comptoir ; l'ancien réglage par écran `mb_ticket` n'est plus lu). Le tiroir s'ouvre toujours en espèces (`tiroirAuto`). Gestion › Réglages : case « Imprimer le ticket automatiquement à chaque encaissement » pour revenir en arrière. Duplicata toujours possible.
+- 3.11.3 : à la caisse (caissier/responsable), bouton « 🧾 Addition » directement sous le ticket entre « Envoyer » et « Encaisser » (`.tk-a3`, 3 colonnes) ; avant il fallait passer par le menu « ⋯ ». Les serveurs avaient déjà le bouton.
