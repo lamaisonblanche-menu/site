@@ -131,11 +131,12 @@ function setOnline(v) {
   if (v && S.session && !$('#modals .back')) go(S.page, S.params);  // retour du réseau : on recharge la page affichée
 }
 /* Nouvelle version installée sur SRV MB : l'écran se recharge tout seul (dès qu'aucune fenêtre n'est ouverte et que rien n'attend d'être envoyé). */
-let APP_V = null, MAJ_ATTENTE = false;
+const APP_V = '__MB_VERSION__';  // remplacé par le serveur : version du code chargé dans cet écran
+let MAJ_ATTENTE = false;
 function rechargerSiNouvelle(v) {
-  if (!v) return; if (!APP_V) { APP_V = v; return; }
+  if (!v || APP_V.startsWith('__')) return;
   if (v !== APP_V) MAJ_ATTENTE = true;
-  if (MAJ_ATTENTE && !$('#modals .back') && !OQ.list().length) { MAJ_ATTENTE = false; toast('Nouvelle version ' + v + ' : mise à jour de l\'écran…', 'ok'); setTimeout(() => location.reload(), 1200); }
+  if (MAJ_ATTENTE && !$('#modals .back') && !OQ.sending) { MAJ_ATTENTE = false; toast('Nouvelle version ' + v + ' : mise à jour de l\'écran…', 'ok'); setTimeout(() => location.reload(), 1200); }
 }
 setInterval(async () => { try { const p = await (await fetch('/api/ping', {cache: 'no-store'})).json(); setOnline(true); rechargerSiNouvelle(p.version); } catch (e) { if (S.token) setOnline(false); } }, 10000);
 
@@ -468,9 +469,10 @@ PAGES.receptions = async (v, p) => {
     const list = await api('receptions?' + qs);
     $('#recList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N° bon</th><th>Facture</th><th>Saisi par</th><th class="r">Montant</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr class="click" data-id="${r.id}"><td>${fd(r.doc_date)}</td><td>${esc(r.supplier)}</td><td><b>${esc(r.number)}</b>${r.duplicate_reason ? ' <span class="tag warn" title="' + esc(r.duplicate_reason) + '">doublon justifié</span>' : ''}</td>
-      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b></td><td class="r muted">›</td></tr>`).join('')}
+      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b></td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="5">${list.length} bon(s)</td><td class="r">${da(list.filter(r => r.status === 'validee').reduce((a, r) => a + r.total, 0))}</td><td></td></tr></tfoot></table></div>` : empty('Aucun bon', 'Les réceptions validées apparaîtront ici.');
     $$('#recList tr[data-id]').forEach(tr => tr.onclick = () => receptionDetail(tr.dataset.id, load));
+    $$('#recList [data-annul]').forEach(b => b.onclick = e => { e.stopPropagation(); annulerBon(+b.dataset.annul, load); });
   };
   v.innerHTML = `<div class="toolbar"><div class="search"><input id="fq" placeholder="N° de bon ou fournisseur" value="${esc(f.q)}"></div>
     <select id="fs">${supplierOptions(f.supplier, true).replace('— Choisir —', 'Tous les fournisseurs')}</select>
@@ -577,11 +579,19 @@ async function receptionDetail(id, after) {
     foot: (r.status === 'validee' ? `<button class="btn bad" data-a="cancel">Annuler ce bon…</button>` : '') + `<button class="btn" data-a="doc">Imprimer / PDF</button>`});
   m.querySelector('[data-a=doc]').onclick = () => showDoc('reception/' + id, `Bon de réception ${r.number}`);
   const c = m.querySelector('[data-a=cancel]');
-  if (c) c.onclick = async () => {
-    const why = await confirmBox('Annuler le bon', 'Le stock sera diminué des quantités de ce bon. Si une facture est liée à ce bon et n\'est pas encore payée, elle est annulée aussi.', 'Annuler le bon', 'bad', 'Motif (facultatif)', true);
-    if (!why) return;
-    if (!why) return; try { await save('reception/annuler', {receipt_id: id, reason: why.trim()}); toast('Bon annulé', 'ok'); m.close(); await loadRef(); after && after(); } catch (e) { toast(e.message, 'bad'); }
-  };
+  if (c) c.onclick = () => annulerBon(id, after, m);
+}
+async function annulerBon(id, after, m) {
+  if (!S.online) return toast('Pas de connexion avec SRV MB : l\'annulation se fait quand le Wi-Fi revient', 'bad');
+  const why = await confirmBox('Annuler le bon', 'Le stock sera diminué des quantités de ce bon. Si une facture est liée à ce bon et n\'est pas encore payée, elle est annulée aussi.', 'Annuler le bon', 'bad', 'Motif (facultatif)', true);
+  if (!why) return;
+  try { await save('reception/annuler', {receipt_id: +id, reason: why.trim()}); toast('Bon annulé', 'ok'); m && m.close(); await loadRef(); after && after(); } catch (e) { toast(e.message, 'bad'); }
+}
+async function annulerFacture(id, after, m) {
+  if (!S.online) return toast('Pas de connexion avec SRV MB : l\'annulation se fait quand le Wi-Fi revient', 'bad');
+  const why = await confirmBox('Annuler la facture', 'La facture ne sera plus comptée dans les dettes et elle est retirée de la demande de paiement (tant que la direction ne l\'a pas payée).', 'Annuler la facture', 'bad', 'Motif (facultatif)', true);
+  if (!why) return;
+  try { await save('facture/annuler', {invoice_id: +id, reason: why.trim()}); m && m.close(); toast('Facture annulée', 'ok'); after && after(); } catch (e) { toast(e.message, 'bad'); }
 }
 
 /* ---------- Sorties */
@@ -747,13 +757,14 @@ PAGES.factures = async (v, p) => {
   const f = S.params.f || (S.params.f = {etat: 'dues', supplier: '', q: ''});
   const load = async () => {
     const list = await api('factures?' + new URLSearchParams(Object.entries(f).filter(([, x]) => x)));
-    $('#invList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N°</th><th>Bons</th><th>Échéance</th><th class="r">Montant</th><th class="r">Payé</th><th class="r">Reste dû</th><th>Demande</th></tr></thead><tbody>
+    $('#invList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N°</th><th>Bons</th><th>Échéance</th><th class="r">Montant</th><th class="r">Payé</th><th class="r">Reste dû</th><th>Demande</th><th></th></tr></thead><tbody>
       ${list.map(i => `<tr class="click" data-id="${i.id}"><td>${fd(i.doc_date)}</td><td>${esc(i.supplier)}</td><td><b>${esc(i.number)}</b>${i.kind === 'solde_initial' ? ' <span class="tag gold">solde initial</span>' : ''}${i.status === 'annulee' ? ' <span class="tag bad">annulée</span>' : ''}</td>
       <td>${i.kind === 'facture' ? (i.nb_bons ? `<span class="tag ${i.ecart ? 'warn' : 'ok'}" title="Écart facture / bons">${i.nb_bons} bon(s)${i.ecart ? ' · écart ' + da(i.ecart) : ''}</span>` : '<span class="tag warn">aucun</span>') : ''}</td>
       <td class="${i.due > 0 && i.due_date && i.due_date < today() ? '' : 'muted'}" style="${i.due > 0 && i.due_date && i.due_date < today() ? 'color:var(--bad);font-weight:600' : ''}">${fd(i.due_date)}</td>
-      <td class="r">${da(i.amount)}</td><td class="r muted">${i.paid ? da(i.paid) : ''}</td><td class="r"><b>${i.due ? da(i.due) : '<span class="tag ok">soldée</span>'}</b></td><td>${i.locked_by ? `<span class="tag info">${esc(i.locked_by)}</span>` : ''}</td></tr>`).join('')}
-      </tbody><tfoot><tr><td colspan="7">${list.length} facture(s)</td><td class="r">${da(list.reduce((a, i) => a + i.due, 0))}</td><td></td></tr></tfoot></table></div>` : empty(f.etat === 'dues' ? 'Aucune facture à payer' : 'Aucune facture');
+      <td class="r">${da(i.amount)}</td><td class="r muted">${i.paid ? da(i.paid) : ''}</td><td class="r"><b>${i.due ? da(i.due) : '<span class="tag ok">soldée</span>'}</b></td><td>${i.locked_by ? `<span class="tag info">${esc(i.locked_by)}</span>` : ''}</td><td class="r">${i.status === 'active' && !i.paid ? `<button class="btn sm bad" data-annul="${i.id}">Annuler</button>` : ''}</td></tr>`).join('')}
+      </tbody><tfoot><tr><td colspan="7">${list.length} facture(s)</td><td class="r">${da(list.reduce((a, i) => a + i.due, 0))}</td><td></td><td></td></tr></tfoot></table></div>` : empty(f.etat === 'dues' ? 'Aucune facture à payer' : 'Aucune facture');
     $$('#invList tr[data-id]').forEach(tr => tr.onclick = () => invoiceDetail(tr.dataset.id, load));
+    $$('#invList [data-annul]').forEach(b => b.onclick = e => { e.stopPropagation(); annulerFacture(+b.dataset.annul, load); });
   };
   v.innerHTML = `<div class="toolbar"><div class="seg" id="fe"><button data-e="dues" class="${f.etat === 'dues' ? 'on' : ''}">À payer</button><button data-e="" class="${f.etat ? '' : 'on'}">Toutes</button></div>
     <div class="search"><input id="fq" placeholder="N° ou fournisseur" value="${esc(f.q)}"></div><select id="fs">${supplierOptions(f.supplier, true).replace('— Choisir —', 'Tous les fournisseurs')}</select>
@@ -828,10 +839,7 @@ async function invoiceDetail(id, after) {
       catch (e) { mm.err(e.message); }
     };
   });
-  b('cancel') && (b('cancel').onclick = async () => {
-    const why = await confirmBox('Annuler la facture', 'La facture ne sera plus comptée dans les dettes et elle est retirée de la demande de paiement (tant que la direction ne l\'a pas payée).', 'Annuler la facture', 'bad', 'Motif (facultatif)', true);
-    if (!why) return; try { await save('facture/annuler', {invoice_id: id, reason: why.trim()}); m.close(); toast('Facture annulée', 'ok'); after && after(); } catch (e) { toast(e.message, 'bad'); }
-  });
+  b('cancel') && (b('cancel').onclick = () => annulerFacture(id, after, m));
 }
 function creditForm(inv, after) {
   const m = modal({title: 'Avoir fournisseur', body: `<div class="fields c2"><label class="f">N° de l'avoir<input id="cN"></label><label class="f">Date<input type="date" id="cD" value="${today()}"></label>
@@ -1124,16 +1132,18 @@ PAGES.reglages = async v => {
     <div class="card" style="max-width:640px"><div class="hd"><h2>Mise à jour du logiciel</h2></div><div class="bd">
     <div class="small muted" style="margin-bottom:10px">Version installée : <b>${esc(S.session.version)}</b> · PDF serveur : ${S.session.pdf ? 'disponible (Edge)' : 'indisponible — utilisez Imprimer › Enregistrer en PDF'}</div>
     <div id="majInfo" class="small" style="margin-bottom:10px">Vérification de la version disponible…</div>
-    <div class="row"><button class="btn" id="majCheck">Vérifier</button><button class="btn dark" id="majGo">Mettre à jour maintenant</button></div>
-    <p class="small muted" style="margin:10px 0 0">Le serveur télécharge la dernière version depuis GitHub, l'installe et redémarre tout seul (environ 30 s). Les données ne sont jamais touchées. Les nouvelles versions s'installent aussi toutes seules (vérification toutes les 15 min, après 3 min sans saisie) ; les écrans se rechargent seuls.</p></div></div>`;
+    <div class="row"><button class="btn" id="majCheck">Vérifier</button><button class="btn dark hidden" id="majGo">Installer la nouvelle version</button></div>
+    <p class="small muted" style="margin:10px 0 0">Personne n'a rien à faire : SRV MB vérifie toutes les 15 min, installe toute seule une nouvelle version dès que personne ne saisit depuis 3 min, et tous les écrans (PC du magasinier, téléphone, iPad) se rechargent seuls. Les données ne sont jamais touchées. Le bouton « Installer » n'apparaît que s'il y a vraiment une nouvelle version, pour ne pas attendre.</p></div></div>`;
   $('#wsOk').onclick = async () => { try { await api('reglages', {week_start: $('#wsS').value}); S.session.settings.week_start = +$('#wsS').value; toast('Réglage enregistré', 'ok'); } catch (e) { toast(e.message, 'bad'); } };
   const majShow = st => {
     const el = $('#majInfo'); if (!el) return;
+    const vn = v => (v || '').split('.').map(Number), plusRecente = (a, b) => { const x = vn(a), y = vn(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+    $('#majGo').classList.toggle('hidden', !(st.disponible && plusRecente(st.disponible, S.session.version)) || !!st.en_cours);
     if (st.en_cours) { el.innerHTML = `⏳ Mise à jour en cours : ${esc(st.etape)}…`; return; }
     if (st.erreur) { el.innerHTML = `<span style="color:var(--bad)">Échec : ${esc(st.erreur)}</span>`; return; }
     if (st.disponible === null && st.verifie) { el.innerHTML = `GitHub injoignable depuis SRV MB (${esc(st.verifie)})`; return; }
     if (!st.disponible) { el.textContent = 'Version disponible : inconnue'; return; }
-    el.innerHTML = st.disponible === st.locale ? `✔ À jour (${esc(st.locale)}) · vérifié ${esc(st.verifie)}` : `Nouvelle version disponible : <b>${esc(st.disponible)}</b> (installée : ${esc(st.locale)})`;
+    el.innerHTML = plusRecente(st.disponible, S.session.version) ? `Nouvelle version disponible : <b>${esc(st.disponible)}</b> (installée : ${esc(S.session.version)}) — elle s'installera seule dans quelques minutes` : `✔ À jour (${esc(S.session.version)}) · vérifié ${esc(st.verifie)}`;
   };
   const majCheck = async () => { try { majShow(await api('mise-a-jour?verifier=1')); } catch (e) { $('#majInfo').textContent = e.message; } };
   $('#majCheck').onclick = majCheck;

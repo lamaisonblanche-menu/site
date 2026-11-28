@@ -1,4 +1,5 @@
 """Règles métier du logiciel de stocks La Maison Blanche (voir conventions dans stockdb.py)."""
+import os
 import base64, hashlib, hmac, json, re, secrets
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -200,8 +201,12 @@ def save_supplier(c, u, d):
             if not one(c, "SELECT id FROM suppliers WHERE id=?", (sid,)): raise Err("Fournisseur inconnu", 404)
             c.execute("UPDATE suppliers SET name=?,contact=?,phone=?,notes=?,active=? WHERE id=?", vals + (sid,))
         else:
-            c.execute("INSERT INTO suppliers(name,contact,phone,notes,active,created_at) VALUES(?,?,?,?,?,?)", vals + (now(),))
-            sid = val(c, "SELECT last_insert_rowid()")
+            ina = one(c, "SELECT id FROM suppliers WHERE name=? AND active=0", (name,))
+            if ina:
+                sid = ina["id"]; c.execute("UPDATE suppliers SET name=?,contact=?,phone=?,notes=?,active=1 WHERE id=?", vals[:4] + (sid,))
+            else:
+                c.execute("INSERT INTO suppliers(name,contact,phone,notes,active,created_at) VALUES(?,?,?,?,?,?)", vals + (now(),))
+                sid = val(c, "SELECT last_insert_rowid()")
     except D.sqlite3.IntegrityError: raise Err("Un fournisseur porte déjà ce nom", 409)
     audit(c, u["id"], "fournisseur_enregistre", "supplier", sid, {"name": name})
     return {"id": sid}
@@ -237,8 +242,16 @@ def save_item(c, u, d):
                     raise Err(f"Le conditionnement « {n} » a déjà servi : il ne peut être ni supprimé ni modifié")
             c.execute("DELETE FROM item_units WHERE item_id=?", (iid,))
         else:
-            c.execute("INSERT INTO items(name,category,min_qty,location,active,base_unit,created_at) VALUES(?,?,?,?,?,?,?)", vals + (base, now()))
-            iid = val(c, "SELECT last_insert_rowid()")
+            ina = one(c, "SELECT * FROM items WHERE name=? AND active=0", (name,))
+            if ina:  # article retiré de la liste (1.8.0) : on le remet au lieu de refuser le nom
+                if ina["base_unit"] != base and val(c, "SELECT COUNT(*) FROM stock_movements WHERE item_id=?", (ina["id"],)):
+                    raise Err("Cet article existait déjà avec une autre unité : réactivez-le dans Articles")
+                iid = ina["id"]
+                c.execute("UPDATE items SET name=?,category=?,min_qty=?,location=?,active=1,base_unit=? WHERE id=?", vals[:4] + (base, iid))
+                c.execute("DELETE FROM item_units WHERE item_id=?", (iid,))
+            else:
+                c.execute("INSERT INTO items(name,category,min_qty,location,active,base_unit,created_at) VALUES(?,?,?,?,?,?,?)", vals + (base, now()))
+                iid = val(c, "SELECT last_insert_rowid()")
         for n, f in clean:
             c.execute("INSERT INTO item_units(item_id,name,factor) VALUES(?,?,?)", (iid, n, f))
     except D.sqlite3.IntegrityError: raise Err("Un article porte déjà ce nom", 409)
@@ -264,6 +277,36 @@ def import_fournisseurs(c):
     c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, now()))
     audit(c, None, "fournisseurs_importes", "supplier", None, {"fournisseurs": n})
     return n
+
+
+def nettoyage_v18(c, path):
+    """Une seule fois (1.8.0, demande du gérant) : 1) retire de la liste les articles du catalogue de départ
+    qui n'ont jamais servi (aucun bon, mouvement ni inventaire, stock 0, pas modifiés à la main) — ils restent
+    en base, désactivés, et reviennent tout seuls si le magasinier les recrée ; 2) « Babacé » s'appelle « Babassi »."""
+    import json, unicodedata
+    from pathlib import Path
+    key = "nettoyage_v18"
+    if val(c, "SELECT value FROM settings WHERE key=?", (key,)): return {}
+    noms = set()
+    if Path(path).exists():
+        noms = {str(x.get("name", "")).strip().lower() for x in json.loads(Path(path).read_text(encoding="utf-8"))}
+    retires = []
+    for it in rows(c, "SELECT * FROM items WHERE active=1"):
+        if it["name"].strip().lower() not in noms or it["qty"] or it["value"] or it["min_qty"] or it["location"]: continue
+        if val(c, "SELECT 1 FROM receipt_lines WHERE item_id=? LIMIT 1", (it["id"],)): continue
+        if val(c, "SELECT 1 FROM stock_movements WHERE item_id=? LIMIT 1", (it["id"],)): continue
+        if val(c, "SELECT 1 FROM inventory_lines WHERE item_id=? LIMIT 1", (it["id"],)): continue
+        if val(c, "SELECT 1 FROM item_units WHERE item_id=? LIMIT 1", (it["id"],)): continue
+        if val(c, "SELECT 1 FROM audit_log WHERE action='article_enregistre' AND entity='item' AND entity_id=? LIMIT 1", (it["id"],)): continue
+        c.execute("UPDATE items SET active=0 WHERE id=?", (it["id"],)); retires.append(it["name"])
+    plat = lambda t: "".join(ch for ch in unicodedata.normalize("NFD", t.lower()) if unicodedata.category(ch) != "Mn")
+    renommes = []
+    for s in rows(c, "SELECT id,name FROM suppliers"):
+        if plat(s["name"]).strip() in ("babace", "babasse", "babacee") and not one(c, "SELECT id FROM suppliers WHERE name='Babassi'"):
+            c.execute("UPDATE suppliers SET name='Babassi' WHERE id=?", (s["id"],)); renommes.append(s["name"] + " -> Babassi")
+    c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", (key, now()))
+    audit(c, None, "nettoyage_liste", "item", None, {"articles_retires": len(retires), "fournisseurs_renommes": renommes})
+    return {"retires": retires, "renommes": renommes}
 
 
 def import_catalogue(c, path):
@@ -390,7 +433,7 @@ def create_receipt(c, u, d):
     if not s or not s["active"]: raise Err("Fournisseur inconnu ou désactivé")
     number = text(d, "number", 60, required=False, label="N° du bon"); key = number_key(number)
     if not key:  # n° facultatif (v1.7.0) : numéro automatique unique
-        number = "SANS-N° " + datetime.now().strftime("%d/%m %H:%M:%S"); key = number_key(number) + "-" + uid(d)[:8]
+        number = "SANS-N° " + datetime.now().strftime("%d/%m %H:%M:%S"); key = number_key(number) + "-" + (uid(d) or os.urandom(4).hex())[:8]
     doc_date = day(d, "doc_date", "Date du bon", required=False, default=date.today().isoformat())
     if doc_date > date.today().isoformat(): raise Err("La date du bon ne peut pas être dans le futur")
     divers = bool(d.get("divers"))

@@ -301,6 +301,13 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError: return False
         return any(ip in n for n in NETWORKS)
 
+    def distant(self):
+        """Requête venue de l'extérieur du restaurant (accès Tailscale ou lien internet « Funnel ») :
+        elles arrivent toutes par 127.0.0.1, on les reconnaît à leurs en-têtes et à l'adresse .ts.net."""
+        h = self.headers
+        host = (h.get("Host") or "").split(":")[0].lower()
+        return bool(h.get("Tailscale-User-Login") or h.get("Tailscale-Funnel-Request") or h.get("X-Forwarded-For") or host.endswith(".ts.net"))
+
     def token(self):
         h = self.headers.get("Authorization", "")
         return h[7:].strip() if h.startswith("Bearer ") else None
@@ -418,7 +425,7 @@ class Handler(BaseHTTPRequestHandler):
             if d.get("magasinier_direct"):
                 # Entrée du magasinier sans mot de passe (demande de la direction, 25/11/2026) :
                 # seulement depuis le réseau du restaurant, jamais depuis l'accès à distance Tailscale.
-                if self.headers.get("Tailscale-User-Login") or any(ipaddress.ip_address(ip) in n for n in TAILSCALE) or not any(ipaddress.ip_address(ip) in n for n in NETWORKS):
+                if self.distant() or any(ipaddress.ip_address(ip) in n for n in TAILSCALE) or not any(ipaddress.ip_address(ip) in n for n in NETWORKS):
                     raise M.Err("Entrée sans mot de passe possible seulement au restaurant", 403)
                 mags = M.rows(c, "SELECT * FROM users WHERE role='magasinier' AND active=1 ORDER BY id")
                 if not mags: raise M.Err("Aucun compte magasinier actif", 404)
@@ -450,7 +457,9 @@ class Handler(BaseHTTPRequestHandler):
         if PUBLIC.resolve() not in p.parents or not p.is_file(): return self.out(404, b"Introuvable", "text/plain; charset=utf-8")
         ctype = {".js": "application/javascript", ".css": "text/css", ".html": "text/html", ".png": "image/png"}.get(p.suffix.lower()) or mimetypes.guess_type(p.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype in ("application/javascript",): ctype += "; charset=utf-8"
-        self.out(200, p.read_bytes(), ctype)
+        body = p.read_bytes()
+        if p.suffix.lower() in (".js", ".html"): body = body.replace(b"__MB_VERSION__", VERSION.encode())  # chaque écran connaît la version de son code
+        self.out(200, body, ctype)
 
 
 class Server(ThreadingHTTPServer):
@@ -471,7 +480,9 @@ def main():
     if not a.cmd and not os.environ.get("MB_STOCKS_NO_CATALOGUE"):
         c = D.connect()
         try:
-            c.execute("BEGIN IMMEDIATE"); n = M.import_catalogue(c, ROOT / "catalogue_initial.json"); nf = M.import_fournisseurs(c); c.execute("COMMIT")
+            c.execute("BEGIN IMMEDIATE"); n = M.import_catalogue(c, ROOT / "catalogue_initial.json"); nf = M.import_fournisseurs(c); nt = M.nettoyage_v18(c, ROOT / "catalogue_initial.json"); c.execute("COMMIT")
+            if nt.get("retires"): log(f"Liste des articles nettoyée : {len(nt['retires'])} articles jamais utilisés retirés")
+            if nt.get("renommes"): log("Fournisseur renommé : " + ", ".join(nt["renommes"]))
             if n: log(f"Catalogue de départ : {n} articles ajoutés (sans quantité)")
             if nf: log(f"Fournisseurs habituels : {nf} ajoutés")
         except Exception as e:
