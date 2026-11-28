@@ -1,11 +1,11 @@
 {
- "version": "3.11.3",
- "date": "2026-11-28T14:54:18.631Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.0",
+ "date": "2026-11-28T14:57:30.816Z",
+ "notes": "Planning des serveurs et retards au pointage",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "775c61c7776bf6ceee770ab00bd468afd75ecd5bda649b3742ba40a0b8e51d3b"
+   "sha256": "4ee3cbf41cc9299a8d53e8f0b03b6ab94af15583b82e386a10bd47aa51ca0d95"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "13d109ec68ad2693488083c6fb36d91c3a3d9ae282d4004d45bcf3c276c3b989"
+   "sha256": "38be4b430a83851efbbb43d88b92db03fc96c60e165d3321e09739b2a2dccec4"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "5e1e9403bcea41fe2955b8786640bfa1d928e1e2e5b0d572a53ff19b4dc14022"
+   "sha256": "5a6cbae528b19b1e0d033444785bd8f246db3bccf58fe8a5adbdf2021f3c47eb"
   },
   {
    "chemin": "suivi.js",

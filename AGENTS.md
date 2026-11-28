@@ -304,3 +304,10 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 ### 3.11.2 (28/11/2026, Claude) — moins de tickets (demande de Manil)
 - `config.ticketAuto` (false, migration `db.ticket3112`) : à l'encaissement, la case « Imprimer le ticket » est décochée par défaut (table et vente rapide au comptoir ; l'ancien réglage par écran `mb_ticket` n'est plus lu). Le tiroir s'ouvre toujours en espèces (`tiroirAuto`). Gestion › Réglages : case « Imprimer le ticket automatiquement à chaque encaissement » pour revenir en arrière. Duplicata toujours possible.
 - 3.11.3 : à la caisse (caissier/responsable), bouton « 🧾 Addition » directement sous le ticket entre « Envoyer » et « Encaisser » (`.tk-a3`, 3 colonnes) ; avant il fallait passer par le menu « ⋯ ». Les serveurs avaient déjà le bouton.
+
+### 3.12.0 (28/11/2026, Claude) — planning des serveurs + retards au pointage
+- `db.planning` = { userId: [dim…sam] } avec « HH:MM-HH:MM » ou null (repos). Migration `db.planning1` : feuille du gérant du 28/11
+  (Zoheir, Youcef, Zahir, Mustapha, Abdou extra jeu/ven/sam, Ihab, Moncef, Wael). Wael créé ou repassé en « serveur » (commis de salle).
+- Le restaurant ferme désormais à minuit (Mustapha et Abdou 16:00-00:00) ; vendredi ouverture 16h.
+- Gestion → Pointage : tableau du planning modifiable + colonne « Prévu » + retard en minutes (arrivée − début prévu) par pointage
+  et total par personne. API : `GET/POST /api/admin/planning`. Zoheir n'a pas de repos fixe (il cumule ses repos).

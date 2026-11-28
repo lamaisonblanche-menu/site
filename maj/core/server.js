@@ -333,6 +333,44 @@ if (!db.equipe6) {
   db.equipe6 = true;
   setTimeout(() => saveNow(), 0);
 }
+// Version 3.12.0 : planning des serveurs (feuille du 28/11/2026) : comparaison avec le pointage (retards)
+// Jours : 0 = dimanche … 6 = samedi ; null = repos. Restaurant ouvert jusqu'à minuit, le vendredi à partir de 16h.
+if (!db.planning1) {
+  let w = db.users.find(x => x.nom.toLowerCase() === 'wael');
+  if (!w) {
+    let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c));
+    w = { id: 'u-wael', nom: 'Wael', role: 'serveur', pin: c, badge: '', actif: true }; db.users.push(w);
+  }
+  w.role = 'serveur'; w.actif = true; // Wael passe de caissier à commis de salle
+  const P = {
+    zoheir: ['11:00-23:00', '11:00-23:00', '11:00-23:00', '11:00-23:00', '11:00-23:00', '16:00-23:00', '11:00-23:00'],
+    youcef: ['09:00-17:00', '09:00-17:00', '09:00-17:00', '09:00-17:00', '09:00-17:00', null, '09:00-17:00'],
+    zahir: ['11:00-23:00', '11:00-23:00', null, '11:00-23:00', '11:00-23:00', '16:00-23:00', '11:00-23:00'],
+    mustapha: [null, '16:00-00:00', '16:00-00:00', '16:00-00:00', '16:00-00:00', '16:00-00:00', '16:00-00:00'],
+    abdou: [null, null, null, null, '16:00-00:00', '16:00-00:00', '16:00-00:00'],
+    ihab: ['10:00-22:00', '10:00-22:00', '10:00-22:00', '10:00-22:00', '10:00-22:00', null, '10:00-22:00'],
+    moncef: ['11:00-23:00', null, '11:00-23:00', '11:00-23:00', '11:00-23:00', '16:00-23:00', '11:00-23:00'],
+    wael: ['09:00-17:00', '09:00-17:00', '09:00-17:00', '09:00-17:00', '09:00-17:00', null, '09:00-17:00']
+  };
+  db.planning = db.planning || {};
+  for (const [nom, j] of Object.entries(P)) { const u = db.users.find(x => x.nom.toLowerCase() === nom); if (u) db.planning[u.id] = j; }
+  db.planning1 = true;
+  setTimeout(() => saveNow(), 0);
+}
+// minutes depuis minuit ; « 00:00 » en fin = minuit (1440)
+function planningDuJour(userId, ts) {
+  const j = db.planning && db.planning[userId]; if (!j) return null;
+  const v = j[new Date(ts).getDay()]; if (!v) return { repos: true };
+  const m = /^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/.exec(v); if (!m) return null;
+  const debut = +m[1] * 60 + +m[2]; let fin = +m[3] * 60 + +m[4]; if (fin <= debut) fin += 1440;
+  return { texte: v, debut, fin };
+}
+function avecPlanning(p) {
+  const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
+  if (pl.repos) return { ...p, prevu: 'repos' };
+  const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
+  return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
+}
 // Version 3.5.6 (demandes du gérant) :
 // - suppléments Gruyère et Parmesan (500 DA) dans le groupe d'options « Supplément »
 // - sociétés payées sur facture (mêmes noms que l'appli de gestion)
@@ -2203,7 +2241,23 @@ const routes = {
   'GET /api/admin/pointages': (b, u, req, q) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     const du = q.du || '0000', au = q.au || '9999';
-    return db.pointages.filter(p => { const d = dateLocale(p.in); return d >= du && d <= au; }).sort((a, b) => a.in - b.in);
+    return db.pointages.filter(p => { const d = dateLocale(p.in); return d >= du && d <= au; }).sort((a, b) => a.in - b.in).map(avecPlanning);
+  },
+  'GET /api/admin/planning': (b, u) => {
+    if (!peut(u, 'admin')) E('Réservé au responsable', 403);
+    return { planning: db.planning || {}, users: db.users.filter(x => x.actif !== false).map(x => ({ id: x.id, nom: x.nom, role: x.role })) };
+  },
+  'POST /api/admin/planning': (b, u) => {
+    if (!peut(u, 'admin')) E('Réservé au responsable', 403);
+    const ok = v => v === null || /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v);
+    const n = {};
+    for (const [id, j] of Object.entries(b.planning || {})) {
+      if (!db.users.some(x => x.id === id) || !Array.isArray(j) || j.length !== 7) continue;
+      const jj = j.map(v => (v === '' || v == null) ? null : String(v).replace(/\s/g, ''));
+      if (!jj.every(ok)) E('Horaire invalide (format 11:00-23:00)');
+      if (jj.some(v => v)) n[id] = jj;
+    }
+    db.planning = n; journal(u, 'planning modifié', ''); save(); return {};
   },
   'POST /api/admin/pointage': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);

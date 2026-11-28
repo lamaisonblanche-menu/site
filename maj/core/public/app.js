@@ -720,19 +720,33 @@ function admPointage() {
     <span class="grow"></span><button class="btn" onclick="A.ptAdd()">+ Ajouter</button><a class="btn" href="/export/pointages.csv?t=${S.token}&du=${du}&au=${au}">Exporter</a></div>
     <p class="muted">Le caissier autorise avec son code ou badge, puis l’employé pointe après avoir touché « Pointer mon arrivée / mon départ » sur l’écran de connexion de la caisse principale (pas sur les écrans de salle). Vous pouvez corriger les heures ici.</p>`;
   if (!adm.pointages) return h + '<p>Chargement…</p>';
+  h += admPlanning();
   const parNom = {};
   for (const p of adm.pointages) (parNom[p.nom] = parNom[p.nom] || []).push(p);
   const t = ts => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const dur = m => Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0');
   h += Object.entries(parNom).map(([nom, ps]) => {
     const total = ps.reduce((s, p) => s + (p.out ? (p.out - p.in) / 60000 : 0), 0);
-    return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span></h3><table class="l"><tr><th>Date</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
+    const ret = ps.reduce((s, p) => s + (p.retard || 0), 0);
+    return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span>${ret ? ` <span class="pill warn">retards : ${ret} min</span>` : ''}</h3><table class="l"><tr><th>Date</th><th>Prévu</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
       ${ps.map(p => `<tr><td>${new Date(p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
-        <td><input type="time" value="${t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px"></td>
+        <td>${p.prevu ? esc(p.prevu === 'repos' ? 'Repos' : p.prevu.replace('-', ' – ')) : '—'}</td>
+        <td><input type="time" value="${t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px">${p.retard ? ` <span class="pill warn">+${p.retard} min</span>` : ''}</td>
         <td>${p.out ? `<input type="time" value="${t(p.out)}" onchange="A.ptSet('${p.id}','out',this.value)" style="width:120px">` : `<span class="pill warn">présent</span> <button class="btn sm ghost" onclick="A.ptSet('${p.id}','out','maintenant')">Pointer le départ</button>`}</td>
         <td class="r num">${p.out ? dur((p.out - p.in) / 60000) : '—'}</td><td class="r"><button class="btn sm ghost" onclick="A.ptDel('${p.id}')">✕</button></td></tr>`).join('')}</table></div>`;
   }).join('') || '<p class="muted">Aucun pointage sur la période.</p>';
   return h;
+}
+function admPlanning() {
+  if (!adm.planning) return '';
+  const J = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'], P = adm.planning.planning;
+  const ids = adm.planning.users.filter(u => P[u.id] || S.planAjout === u.id);
+  const autres = adm.planning.users.filter(u => !ids.includes(u));
+  return `<div class="panel"><h3>Planning (horaires prévus) <span class="pill">vide = repos</span></h3>
+    <table class="l"><tr><th>Nom</th>${J.map(j => `<th>${j}</th>`).join('')}</tr>
+    ${ids.map(u => `<tr><td>${esc(u.nom)}</td>${J.map((_, i) => `<td><input value="${esc((P[u.id] || [])[i] || '')}" placeholder="repos" style="width:118px" onchange="A.planSet('${u.id}',${i},this.value)"></td>`).join('')}</tr>`).join('')}</table>
+    <div class="row" style="margin-top:10px"><select onchange="S.planAjout=this.value;render()"><option value="">+ Ajouter une personne…</option>${autres.map(u => `<option value="${u.id}">${esc(u.nom)}</option>`).join('')}</select>
+    <span class="grow muted">Format 11:00-23:00 · « 00:00 » en fin = minuit</span><button class="btn dark" onclick="A.planSave()">Enregistrer le planning</button></div></div>`;
 }
 function admEquipe() {
   if (!adm.users) return '<p>Chargement…</p>';
@@ -1366,7 +1380,7 @@ const A = window.A = {
     if (t === 'diagnostic') { adm.diag = await act(() => api('/api/admin/diagnostic')); }
     if (t === 'qr') { adm.qr = await act(() => api('/api/qr/admin')); adm.qrCfg = adm.qr ? JSON.parse(JSON.stringify(adm.qr.config)) : null; }
     if (t === 'reglages') { adm.maj = await api('/api/maj').catch(() => null); if (window.caisseApp) adm.info = await caisseApp.info().catch(() => null); }
-    if (t === 'pointage') { const [du, au] = periode(S.periode); adm.pointages = await act(() => api(`/api/admin/pointages?du=${du}&au=${au}`)); }
+    if (t === 'pointage') { const [du, au] = periode(S.periode); adm.pointages = await act(() => api(`/api/admin/pointages?du=${du}&au=${au}`)); if (!adm.planning) adm.planning = await act(() => api('/api/admin/planning')); }
     render();
   },
   periode(p) { S.periode = p; A.atab('rapports'); },
@@ -1416,6 +1430,8 @@ const A = window.A = {
     if (v === 'maintenant') ts = Date.now(); else { const [h, m] = v.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); ts = d.getTime(); if (k === 'out' && ts < p.in) ts += 864e5; }
     act(async () => { await api('/api/admin/pointage', { id, in: k === 'in' ? ts : p.in, out: k === 'out' ? ts : p.out }); adm.pointages = null; A.atab('pointage'); toast('Corrigé ✓'); });
   },
+  planSet(id, i, v) { const P = adm.planning.planning; P[id] = P[id] || [null, null, null, null, null, null, null]; P[id][i] = v.trim() || null; },
+  planSave() { act(async () => { await api('/api/admin/planning', { planning: adm.planning.planning }); adm.planning = null; adm.pointages = null; S.planAjout = null; A.atab('pointage'); toast('Planning enregistré ✓'); }); },
   ptDel(id) { if (confirm('Supprimer ce pointage ?')) act(async () => { await api('/api/admin/pointage', { id, supprimer: true }); adm.pointages = null; A.atab('pointage'); }); },
   ptAdd() {
     const st = { userId: '', date: ymd(new Date()), a: '09:00', d: '17:00' };
