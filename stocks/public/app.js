@@ -55,7 +55,7 @@ async function api(path, data, opt = {}) {
 /* ------------------------------------------------------------------ mode hors ligne (PC magasinier sans Wi-Fi)
    Réceptions et sorties/retours/pertes saisies sans réseau : gardées sur ce PC (localStorage) puis envoyées
    automatiquement au retour du réseau, dans l'ordre. Le client_uid empêche tout doublon. */
-const OFFLINE_OK = ['reception', 'mouvement'];
+const OFFLINE_OK = ['reception', 'mouvement', 'article'];
 const OQ = {
   K: 'mb_file_attente', R: 'mb_refusees', C: 'mb_cache:',
   list() { try { return JSON.parse(localStorage.getItem(this.K) || '[]'); } catch (e) { return []; } },
@@ -64,6 +64,7 @@ const OQ = {
   cacheGet(path) { try { const v = localStorage.getItem(this.C + path); return v ? JSON.parse(v) : undefined; } catch (e) { return undefined; } },
   cacheSet(path, body) { if (/^(session|referentiel|tableau|receptions|mouvements|demandes|factures|a-payer|inventaires)(\?|$)/.test(path)) this.store(this.C + path, body); },
   add(path, data) {
+    if (path === 'article') return this.addItem(data);
     const note = 'saisi hors ligne le ' + new Date().toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'});
     const fld = path === 'reception' ? 'notes' : 'reason';
     data = Object.assign({}, data, {[fld]: ((data[fld] || '') + (data[fld] ? ' — ' : '') + note).slice(0, 300)});
@@ -77,6 +78,32 @@ const OQ = {
     }
     this.show(); return {hors_ligne: true};
   },
+  /* Nouveau produit sans Wi-Fi : ajouté tout de suite à la liste de ce PC (numéro provisoire négatif),
+     envoyé au serveur avant les bons qui l'utilisent, puis remplacé par son vrai numéro. */
+  addItem(data) {
+    if (data.id) throw new ApiError('Il faut le Wi-Fi pour modifier une fiche existante (la création d\'un produit marche sans Wi-Fi).', 0);
+    const name = String(data.name || '').trim();
+    if (!name) throw new ApiError('Nom de l\'article obligatoire', 400);
+    if (S.ref.items.some(i => i.active && i.name.toLowerCase() === name.toLowerCase())) throw new ApiError('Un article porte déjà ce nom', 409);
+    const tmp = -Date.now(), base = data.base_unit;
+    const std = {kg: [['kg', 1], ['g', 0.001]], L: [['L', 1], ['cL', 0.01], ['mL', 0.001]], u: [['u', 1]]}[base] || [[base, 1]];
+    const custom = (data.units || []).map(u => ({name: u.name, factor: parseNum(u.factor)}));
+    S.ref.items.push({id: tmp, name, category: data.category || '', base_unit: base, qty: 0, value: 0, min_qty: Math.round(parseNum(data.min_qty || 0) * 1000), location: data.location || '',
+      active: 1, last_cost: 0, avg_cost: 0, custom_units: custom, units: std.map(([n, f]) => ({name: n, factor: f})).concat(custom), provisoire: true});
+    this.cacheSet('referentiel', S.ref); renderDatalist();
+    const q = this.list();
+    q.push({path: 'article', data: Object.assign({}, data, {name, reprendre_existant: true, tmp_id: tmp}), saisi_le: new Date().toLocaleString('fr-FR'), par: S.session?.user.display_name || ''});
+    if (!this.store(this.K, q)) throw new ApiError('Mémoire du PC pleine : impossible de garder la saisie hors ligne.', 0);
+    this.show(); return {id: tmp, hors_ligne: true};
+  },
+  remap(tmp, id) {
+    const q = this.list();
+    for (const it of q) for (const l of it.data.lines || []) if (l.item_id == tmp) l.item_id = id;
+    this.store(this.K, q);
+    const r = this.refused();
+    for (const it of r) for (const l of it.data.lines || []) if (l.item_id == tmp) l.item_id = id;
+    this.store(this.R, r);
+  },
   sending: false,
   async flush() {
     if (this.sending || !S.token || !this.list().length) return;
@@ -85,7 +112,10 @@ const OQ = {
       let q;
       while ((q = this.list()).length) {
         const it = q[0];
-        try { await api(it.path, it.data, {noQueue: true}); sent++; }
+        try {
+          const res = await api(it.path, it.data, {noQueue: true}); sent++;
+          if (it.path === 'article' && it.data.tmp_id && res && res.id) this.remap(it.data.tmp_id, res.id);
+        }
         catch (e) {
           if (e.status === 0 || e.status === 401 || e.status === 503) break;  // toujours hors ligne ou reconnexion nécessaire : on garde
           const r = this.refused(); r.push(Object.assign(it, {erreur: e.message})); this.store(this.R, r);
@@ -104,7 +134,7 @@ const OQ = {
     $('#qbSee').onclick = () => this.modal();
   },
   modal() {
-    const lab = it => (it.path === 'reception' ? 'Réception' : KINDS[it.data.kind] || 'Mouvement') + ` — ${esc(it.saisi_le)}` + (it.data.lines ? ` — ${it.data.lines.length} article(s)` : '');
+    const lab = it => it.path === 'article' ? `Nouveau produit « ${esc(it.data.name)} » — ${esc(it.saisi_le)}` : (it.path === 'reception' ? 'Réception' : KINDS[it.data.kind] || 'Mouvement') + ` — ${esc(it.saisi_le)}` + (it.data.lines ? ` — ${it.data.lines.length} article(s)` : '');
     const q = this.list(), r = this.refused();
     const m = modal({title: 'Saisies hors ligne', body: `<h3>En attente d'envoi (${q.length})</h3>${q.map(it => `<div>${lab(it)}</div>`).join('') || '<div class="muted">Aucune</div>'}
       <h3 style="margin-top:14px">Refusées par le serveur (${r.length})</h3>${r.map((it, i) => `<div class="alertbox bad">${lab(it)}<br>${esc(it.erreur)} <button class="btn sm" data-del="${i}">Retirer</button></div>`).join('') || '<div class="muted">Aucune</div>'}
@@ -373,7 +403,6 @@ function lineEditor(host, mode, lines = [], onChange = () => {}) {
       });
       const nb = tr.querySelector('[data-new]');
       if (nb) nb.onclick = () => {
-        if (S.online === false) return toast('Il faut le Wi-Fi pour créer un nouvel article', 'bad');
         itemForm(null, {name: l.itemText.trim(), onSaved: id => {
           const it = itemById(id); l.item_id = id; l.itemText = it ? it.name : l.itemText; l.unit = null; render();
           const nx = host.querySelector(`tr[data-i="${tr.dataset.i}"] [data-k=qty]`); nx && nx.focus();
@@ -466,7 +495,7 @@ PAGES.receptions = async (v, p) => {
   const f = S.params.f || (S.params.f = {start: '', end: '', supplier: '', q: ''});
   const load = async () => {
     const qs = new URLSearchParams(Object.entries(f).filter(([, x]) => x)).toString();
-    const list = await api('receptions?' + qs);
+    let list; try { list = await api('receptions?' + qs); } catch (e) { if (e.status !== 0) throw e; $('#recList').innerHTML = '<div class="alertbox warn">Pas de Wi-Fi : la liste s\'affichera au retour du réseau. Vous pouvez quand même saisir.</div>'; return; }
     $('#recList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N° bon</th><th>Facture</th><th>Saisi par</th><th class="r">Montant</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr class="click" data-id="${r.id}"><td>${fd(r.doc_date)}</td><td>${esc(r.supplier)}</td><td><b>${esc(r.number)}</b>${r.duplicate_reason ? ' <span class="tag warn" title="' + esc(r.duplicate_reason) + '">doublon justifié</span>' : ''}</td>
       <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b></td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
@@ -600,7 +629,7 @@ PAGES.sorties = async (v, p) => {
   if (isMag()) $('#newIss').onclick = () => issueForm('sortie');
   const f = S.params.f || (S.params.f = {kind: '', service: '', start: '', end: ''});
   const load = async () => {
-    const list = await api('mouvements?' + new URLSearchParams(Object.entries(f).filter(([, x]) => x)));
+    let list; try { list = await api('mouvements?' + new URLSearchParams(Object.entries(f).filter(([, x]) => x))); } catch (e) { if (e.status !== 0) throw e; $('#issList').innerHTML = '<div class="alertbox warn">Pas de Wi-Fi : la liste s\'affichera au retour du réseau. Vous pouvez quand même saisir.</div>'; return; }
     $('#issList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>N°</th><th>Type</th><th>Destination</th><th>Articles</th><th>Demandeur</th><th class="r">Valeur</th></tr></thead><tbody>
       ${list.map(s => `<tr class="click" data-id="${s.id}"><td>${fd(s.created_at)}</td><td class="muted">S-${String(s.id).padStart(5, '0')}</td><td><span class="tag ${s.kind === 'sortie' ? '' : s.kind === 'retour_service' ? 'info' : 'warn'}">${KINDS[s.kind]}</span></td>
       <td>${s.service ? `<span class="svc svc-${s.service}"></span>${SVC[s.service]}` : esc(s.supplier || '—')}</td><td class="small">${s.lines.slice(0, 3).map(l => `${esc(l.name)} <span class="muted">${qf(Math.abs(l.qty), l.base_unit)}</span>`).join(' · ')}${s.lines.length > 3 ? ` <span class="muted">+${s.lines.length - 3}</span>` : ''}</td>
@@ -656,7 +685,7 @@ function issueForm(kind) {
 /* ---------- Stock */
 PAGES.stock = async v => {
   await loadRef();
-  setTitle('Stock', 'Quantités et valeur au coût moyen pondéré', `<button class="btn" id="stDoc">Imprimer l'état</button><button class="btn" id="stCsv">CSV</button><button class="btn dark" id="stNew">＋ Article</button>`);
+  setTitle('Stock', 'Quantités et valeur au coût moyen pondéré', `<button class="btn" id="stDoc">Imprimer l'état</button><button class="btn" id="stCsv">CSV</button><button class="btn dark" id="stNew">＋ Nouveau produit</button>`);
   $('#stNew').onclick = () => itemForm(); $('#stDoc').onclick = () => showDoc('stock', 'État du stock'); $('#stCsv').onclick = e => download('export/stock.csv', 'stock.csv', e.target);
   const f = S.params.f || (S.params.f = {q: '', cat: '', alert: false, inactive: false});
   const cats = [...new Set(S.ref.items.map(i => i.category).filter(Boolean))].sort();
@@ -672,7 +701,7 @@ PAGES.stock = async v => {
       <td class="small muted">${i.custom_units.map(u => `${esc(u.name)} = ${NB3.format(u.factor)} ${i.base_unit}`).join(', ')}</td>
       <td class="r"><b style="${i.min_qty && i.qty <= i.min_qty ? 'color:var(--bad)' : ''}">${qf(i.qty, i.base_unit)}</b></td><td class="r muted">${i.min_qty ? qf(i.min_qty, i.base_unit) : ''}</td>
       <td class="r">${i.avg_cost ? da(i.avg_cost) + ' / ' + i.base_unit : '—'}</td><td class="r">${da(i.value)}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="6">${list.length} article(s)</td><td class="r">${da(list.reduce((a, i) => a + i.value, 0))}</td></tr></tfoot></table></div>` : empty('Aucun article', 'Créez vos articles avec « ＋ Article ».');
+      <tfoot><tr><td colspan="6">${list.length} article(s)</td><td class="r">${da(list.reduce((a, i) => a + i.value, 0))}</td></tr></tfoot></table></div>` : empty('Aucun article', 'Créez vos produits avec « ＋ Nouveau produit ».');
     $$('#stList tr[data-id]').forEach(tr => tr.onclick = () => itemDetail(tr.dataset.id));
   };
   let tm; $('#fq').oninput = e => { clearTimeout(tm); tm = setTimeout(() => { f.q = e.target.value; draw(); }, 150); };
@@ -681,16 +710,54 @@ PAGES.stock = async v => {
 };
 
 async function itemDetail(id) {
-  const i = itemById(id); const h = await api(`article/${id}/historique`);
+  const i = itemById(id);
+  if (i.provisoire) { toast('Produit pas encore envoyé au serveur (sans Wi-Fi) : son historique sera visible après l\'envoi.', ''); return; }
+  const h = await api(`article/${id}/historique`);
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const ago = n => { const d = new Date(); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 10); };
+  const P = {start: ago(6), end: today(), k: '6'};
   const m = modal({title: esc(i.name), size: 'w3', body: `<div class="grid g4" style="margin-bottom:14px">
     <div class="card kpi"><b>Stock</b><div class="v">${qf(i.qty, i.base_unit)}</div></div><div class="card kpi"><b>Valeur</b><div class="v">${da(i.value)}</div></div>
     <div class="card kpi"><b>Coût moyen</b><div class="v">${i.avg_cost ? da(i.avg_cost) : '—'}</div><div class="s">par ${i.base_unit}</div></div><div class="card kpi"><b>Seuil d'alerte</b><div class="v">${i.min_qty ? qf(i.min_qty, i.base_unit) : '—'}</div></div></div>
-    <h3 style="font-size:16px;margin-bottom:6px">Historique des mouvements</h3>
+    <h3 style="font-size:16px;margin-bottom:6px">Achats et consommation sur une période</h3>
+    <div class="toolbar"><div class="seg" id="bP">${[['1', '1 mois'], ['3', '3 mois'], ['6', '6 mois'], ['12', '1 an'], ['tout', 'Depuis le début']].map(([k, l]) => `<button data-k="${k}" class="${P.k === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <span class="row small"><input type="date" id="bS" value="${P.start}"> → <input type="date" id="bE" value="${P.end}"></span></div>
+    <div id="bRes"><div class="muted">Chargement…</div></div>
+    <h3 style="font-size:16px;margin:18px 0 6px">Historique des mouvements</h3>
     ${h.length ? `<div class="tw" style="max-height:46vh"><table class="t"><thead><tr><th>Date</th><th>Mouvement</th><th>Service</th><th class="r">Quantité</th><th class="r">Valeur</th><th class="r">Stock après</th><th>Par</th></tr></thead><tbody>
     ${h.map(x => `<tr><td>${fd(x.created_at)}</td><td>${MVK[x.kind]}</td><td>${x.service ? SVC[x.service] : ''}</td><td class="r" style="color:${x.qty > 0 ? 'var(--ok)' : 'var(--bad)'}">${x.qty > 0 ? '+' : ''}${qf(x.qty, i.base_unit)}</td><td class="r">${da(x.value)}</td><td class="r">${qf(x.qty_after, i.base_unit)}</td><td class="muted">${esc(x.who)}</td></tr>`).join('')}
     </tbody></table></div>` : '<div class="muted">Aucun mouvement.</div>'}`,
     foot: `<button class="btn dark" data-a="edit">Modifier la fiche</button>`});
   m.querySelector('[data-a=edit]').onclick = () => { m.close(); itemForm(i); };
+  const u = i.base_unit;
+  const tbl = (head, body, right) => body.length ? `<table class="t"><thead><tr>${head.map((x, k) => `<th class="${right.includes(k) ? 'r' : ''}">${x}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map((x, k) => `<td class="${right.includes(k) ? 'r' : ''}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="muted small">Rien sur cette période.</div>';
+  const load = async () => {
+    const box = $('#bRes', m);
+    try {
+      const B = await api(`article/${id}/bilan?start=${P.k === 'tout' ? '' : P.start}&end=${P.end}`);
+      const a = B.achats, prix = a.qty ? a.total * 1000 / a.qty : 0;
+      const sortT = B.sorties.reduce((x, y) => x + y.qty, 0);
+      box.innerHTML = `<div class="muted small" style="margin-bottom:8px">Du ${fd(B.start)} au ${fd(B.end)} (date des bons de réception)</div>
+        <div class="grid g4" style="margin-bottom:12px">
+        <div class="card kpi accent"><b>Quantité achetée</b><div class="v">${qf(a.qty, u)}</div><div class="s">${a.nb} bon(s)</div></div>
+        <div class="card kpi"><b>Montant acheté</b><div class="v">${da(a.total)}</div></div>
+        <div class="card kpi"><b>Prix moyen payé</b><div class="v">${prix ? da(prix) : '—'}</div><div class="s">par ${u}</div></div>
+        <div class="card kpi"><b>Sorti du magasin</b><div class="v">${qf(sortT, u)}</div><div class="s">${B.pertes.qty ? 'pertes : ' + qf(B.pertes.qty, u) : 'vers les services'}</div></div></div>
+        <div class="grid g2" style="gap:12px">
+          <div class="card"><div class="hd"><h2>Achats par mois</h2></div>${tbl(['Mois', 'Bons', 'Quantité', 'Montant'], B.par_mois.map(x => { const [y, mo] = x.mois.split('-'); return [`${MOIS[+mo - 1]} ${y}`, x.nb, qf(x.qty, u), da(x.total)]; }), [1, 2, 3])}</div>
+          <div class="card"><div class="hd"><h2>Par fournisseur</h2></div>${tbl(['Fournisseur', 'Bons', 'Quantité', 'Montant'], B.par_fournisseur.map(x => [esc(x.supplier), x.nb, qf(x.qty, u), da(x.total)]), [1, 2, 3])}
+            <div class="hd" style="margin-top:10px"><h2>Sorties par service</h2></div>${tbl(['Service', 'Quantité', 'Valeur'], B.sorties.map(x => [esc(x.label), qf(x.qty, u), da(x.total)]), [1, 2])}</div></div>
+        ${B.bons.length ? `<details style="margin-top:10px"><summary class="small">Voir les ${B.bons.length} bon(s) de réception</summary>${tbl(['Date', 'Bon', 'Fournisseur', 'Quantité', 'Prix unitaire', 'Montant'], B.bons.map(x => [fd(x.doc_date), esc(x.number || '—'), esc(x.supplier), `${NB3.format(x.qty_entered)} ${esc(x.unit_name)}${x.unit_name !== u ? ` <span class="muted">(${qf(x.qty, u)})</span>` : ''}`, da(x.unit_price), da(x.total)]), [3, 4, 5])}</details>` : ''}`;
+    } catch (e) { box.innerHTML = `<div class="alertbox bad">${esc(e.message)}</div>`; }
+  };
+  $$('#bP button', m).forEach(b => b.onclick = () => {
+    P.k = b.dataset.k; if (P.k !== 'tout') P.start = ago(+P.k); P.end = today();
+    $('#bS', m).value = P.k === 'tout' ? '' : P.start; $('#bE', m).value = P.end;
+    $$('#bP button', m).forEach(x => x.classList.toggle('on', x === b)); load();
+  });
+  $('#bS', m).onchange = e => { P.start = e.target.value; P.k = e.target.value ? 'libre' : 'tout'; $$('#bP button', m).forEach(x => x.classList.remove('on')); load(); };
+  $('#bE', m).onchange = e => { P.end = e.target.value || today(); load(); };
+  load();
 }
 
 function itemForm(it, opts = {}) {
@@ -702,6 +769,7 @@ function itemForm(it, opts = {}) {
     <label class="f">Seuil d'alerte<input id="aMin" inputmode="decimal" value="${it ? NB3.format(it.min_qty / 1000).replace(/\s/g, '') : ''}" placeholder="0 = aucun"></label>
     <label class="f">Emplacement<input id="aLoc" value="${esc(it?.location || '')}" placeholder="ex. Chambre froide 1"></label>
     ${it ? `<label class="row span4"><input type="checkbox" id="aAct" ${it.active ? 'checked' : ''}> Article actif</label>` : ''}</div>
+    ${it ? '' : '<div class="alertbox warn" style="margin-top:12px">Le produit est seulement ajouté à la liste, avec un stock de 0. Aucune facture n\'est nécessaire. Le stock augmentera quand un bon de réception avec ce produit sera saisi.</div>'}
     <datalist id="dl-cats">${[...new Set(S.ref.items.map(x => x.category).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <h3 style="margin:18px 0 4px;font-size:16px">Conditionnements d'achat</h3><p class="muted small" style="margin-top:0">Les conversions standard (kg ↔ g, L ↔ cL ↔ mL) sont automatiques. Ajoutez ici les cartons, sacs, bidons… avec leur contenu.</p>
     <div id="aUnits"></div><button class="btn sm" id="aAddU">＋ Conditionnement</button>`,
@@ -719,7 +787,9 @@ function itemForm(it, opts = {}) {
     try {
       const r = await save('article', {id: it?.id, name: $('#aName', m).value, category: $('#aCat', m).value, base_unit: $('#aBase', m).value, min_qty: $('#aMin', m).value || 0,
         location: $('#aLoc', m).value, active: it ? $('#aAct', m).checked : true, units: units.filter(u => u.name || u.factor)}, e.currentTarget);
-      m.close(); toast('Article enregistré', 'ok'); await loadRef();
+      m.close();
+      if (r.hors_ligne) toast('Produit ajouté à la liste. Il sera envoyé au serveur dès le retour du Wi-Fi.', 'ok');
+      else { toast(it ? 'Article enregistré' : 'Produit ajouté à la liste (stock 0)', 'ok'); await loadRef(); }
       if (opts.onSaved) opts.onSaved(r.id); else if (S.page === 'stock') go('stock');
     } catch (er) { m.err(er.message); }
   };
@@ -1080,6 +1150,7 @@ PAGES.rapports = async v => {
         <div class="card"><div class="hd"><h2>Paiements effectués</h2></div>${T(['Fournisseur', 'Mode', 'Montant'], R.paiements.map(x => [esc(x.supplier), MODES[x.mode], da(x.total)]), [2])}</div>
         <div class="card"><div class="hd"><h2>Dettes par fournisseur</h2></div>${T(['Fournisseur', 'Reste dû'], R.dettes.map(x => [esc(x.supplier), da(x.total)]), [1])}</div>
         <div class="card"><div class="hd"><h2>Pertes et écarts d'inventaire</h2></div>${T(['Article', 'Type', 'Quantité', 'Valeur'], [...R.pertes.map(x => [esc(x.item), x.kind === 'perte' ? 'Perte' : 'Retour fourn.', qf(x.qty, x.unit), da(x.total)]), ...R.ecarts.map(x => [esc(x.item), 'Écart inventaire', qf(x.qty, x.unit), da(x.total)])], [2, 3])}</div></div>
+      <div class="card" style="margin-top:16px"><div class="hd"><h2>Achats par article</h2><span class="muted small">cliquez sur un article du Stock pour son bilan sur 6 mois, 1 an…</span></div>${T(['Article', 'Bons', 'Quantité achetée', 'Montant'], (R.achats_articles || []).map(x => [esc(x.item), x.nb, qf(x.qty, x.unit), da(x.total)]), [1, 2, 3])}</div>
       <div class="card" style="margin-top:16px"><div class="hd"><h2>Sorties par article et service</h2></div>${T(['Article', 'Service', 'Quantité', 'Valeur'], R.consommation_articles.map(x => [esc(x.item), `<span class="svc svc-${x.service}"></span>${SVC[x.service]}`, qf(x.qty, x.unit), da(x.total)]), [2, 3])}</div>`;
   };
   dates(); await load();

@@ -242,6 +242,9 @@ def save_item(c, u, d):
                     raise Err(f"Le conditionnement « {n} » a déjà servi : il ne peut être ni supprimé ni modifié")
             c.execute("DELETE FROM item_units WHERE item_id=?", (iid,))
         else:
+            if d.get("reprendre_existant"):  # article créé hors ligne : si le nom existe déjà (créé ailleurs entre-temps), on reprend celui-là
+                ex = one(c, "SELECT id,base_unit FROM items WHERE name=? AND active=1", (name,))
+                if ex and ex["base_unit"] == base: return {"id": ex["id"], "deja_enregistre": True}
             ina = one(c, "SELECT * FROM items WHERE name=? AND active=0", (name,))
             if ina:  # article retiré de la liste (1.8.0) : on le remet au lieu de refuser le nom
                 if ina["base_unit"] != base and val(c, "SELECT COUNT(*) FROM stock_movements WHERE item_id=?", (ina["id"],)):
@@ -971,6 +974,9 @@ def report(c, d):
     R["consommation"] = [{"service": k, "label": v, "total": next((x["total"] for x in cons if x["service"] == k), 0)} for k, v in SERVICES.items()]
     R["consommation_articles"] = rows(c, """SELECT i.name item,i.base_unit unit,m.service,SUM(-m.qty) qty,SUM(-m.value) total FROM stock_movements m JOIN items i ON i.id=m.item_id
                                          WHERE m.kind IN ('sortie','retour_service') AND m.created_at BETWEEN ? AND ? GROUP BY i.id,m.service ORDER BY i.name,m.service""", (s_ts, e_ts))
+    R["achats_articles"] = rows(c, """SELECT i.name item,i.base_unit unit,COUNT(DISTINCT r.id) nb,SUM(l.qty) qty,SUM(l.total) total FROM receipt_lines l
+                                    JOIN receipts r ON r.id=l.receipt_id JOIN items i ON i.id=l.item_id
+                                    WHERE r.status='validee' AND r.doc_date BETWEEN ? AND ? GROUP BY i.id ORDER BY i.name""", (start, end))
     R["pertes"] = rows(c, """SELECT i.name item,i.base_unit unit,m.kind,SUM(-m.qty) qty,SUM(-m.value) total FROM stock_movements m JOIN items i ON i.id=m.item_id
                             WHERE m.kind IN ('perte','retour_fournisseur') AND m.created_at BETWEEN ? AND ? GROUP BY i.id,m.kind ORDER BY total DESC""", (s_ts, e_ts))
     R["ecarts"] = rows(c, """SELECT i.name item,i.base_unit unit,SUM(m.qty) qty,SUM(m.value) total FROM stock_movements m JOIN items i ON i.id=m.item_id
@@ -994,6 +1000,29 @@ def report(c, d):
     # contrôle : stock début + entrées − consommation − pertes + écarts = stock fin
     R["controle"] = R["stock_debut"] + R["entrees_stock"] - R["totaux"]["consommation"] - R["totaux"]["pertes"] + R["totaux"]["ecarts"] - R["stock_fin"]
     return R
+
+
+def item_summary(c, iid, d):
+    """Bilan d'un article sur une période (dates du bon pour les achats) : quantités achetées, montant, prix moyen,
+    par mois et par fournisseur, et sorties par service. Sans date de début = depuis le premier achat."""
+    it = one(c, "SELECT id,name,base_unit FROM items WHERE id=?", (iid,))
+    if not it: raise Err("Article inconnu", 404)
+    start = day(d, "start", "Début", required=False) or "2000-01-01"
+    end = day(d, "end", "Fin", required=False) or date.today().isoformat()
+    if end < start: raise Err("La fin doit être après le début")
+    base = """FROM receipt_lines l JOIN receipts r ON r.id=l.receipt_id JOIN suppliers s ON s.id=r.supplier_id
+              WHERE l.item_id=? AND r.status='validee' AND r.doc_date BETWEEN ? AND ?"""
+    a = (iid, start, end)
+    tot = one(c, "SELECT COUNT(DISTINCT r.id) nb, COALESCE(SUM(l.qty),0) qty, COALESCE(SUM(l.total),0) total, MIN(r.doc_date) premier, MAX(r.doc_date) dernier " + base, a)
+    mois = rows(c, "SELECT substr(r.doc_date,1,7) mois, COUNT(DISTINCT r.id) nb, SUM(l.qty) qty, SUM(l.total) total " + base + " GROUP BY mois ORDER BY mois DESC", a)
+    fourn = rows(c, "SELECT s.name supplier, COUNT(DISTINCT r.id) nb, SUM(l.qty) qty, SUM(l.total) total " + base + " GROUP BY s.id ORDER BY qty DESC", a)
+    bons = rows(c, "SELECT r.id, r.doc_date, r.number, s.name supplier, l.qty, l.qty_entered, l.unit_name, l.unit_price, l.total " + base + " ORDER BY r.doc_date DESC, r.id DESC LIMIT 200", a)
+    sorties = rows(c, """SELECT service, SUM(-qty) qty, SUM(-value) total FROM stock_movements WHERE item_id=? AND kind IN ('sortie','retour_service')
+                        AND created_at BETWEEN ? AND ? GROUP BY service ORDER BY qty DESC""", (iid, start + " 00:00:00", end + " 23:59:59"))
+    pertes = one(c, """SELECT COALESCE(SUM(-qty),0) qty, COALESCE(SUM(-value),0) total FROM stock_movements WHERE item_id=? AND kind='perte'
+                      AND created_at BETWEEN ? AND ?""", (iid, start + " 00:00:00", end + " 23:59:59"))
+    return {"item": it, "start": start if start != "2000-01-01" else (tot["premier"] or end), "end": end, "achats": tot, "par_mois": mois,
+            "par_fournisseur": fourn, "bons": bons, "sorties": [dict(x, label=SERVICES.get(x["service"], x["service"] or "")) for x in sorties], "pertes": pertes}
 
 
 def dashboard(c, u):

@@ -495,5 +495,27 @@ class T5Reseau(unittest.TestCase):
         self.assertTrue(server.Handler.allowed(F)); self.assertFalse(server.Handler.allowed(G))
 
 
+class T9ProduitsEtBilan(Base):
+    def test_produit_sans_facture_puis_bon(self):
+        """Le magasinier crée un produit sans bon (stock 0), puis le retrouve dans un bon ; reprise si créé hors ligne en double."""
+        iid = self.item("Saumon frais test")
+        self.assertEqual(self.stock(iid), (0, 0))
+        again = self.ok(self.m("article", {"name": "Saumon frais test", "base_unit": "kg", "reprendre_existant": True, "client_uid": U()}))
+        self.assertEqual(again["id"], iid)
+        self.assertEqual(self.m("article", {"name": "Saumon frais test", "base_unit": "kg"})["status"], 409)
+        s = self.supplier("Poissonnier bilan")
+        self.ok(self.receive(s, "B1", [{"item_id": iid, "qty": "10", "unit": "kg", "unit_price": "3000"}], doc_date="2026-06-07"))
+        self.ok(self.receive(s, "B2", [{"item_id": iid, "qty": "12", "unit": "kg", "unit_price": "3200"}], doc_date="2026-07-05"))
+        self.ok(self.receive(s, "B3", [{"item_id": iid, "qty": "500", "unit": "g", "unit_price": "3"}]))
+        b = self.ok(self.m(f"article/{iid}/bilan?start=&end="))
+        self.assertEqual(b["achats"]["qty"], 22500); self.assertEqual(b["achats"]["nb"], 3)
+        self.assertEqual(b["achats"]["total"], 3000000 + 3840000 + 150000)
+        b2 = self.ok(self.m(f"article/{iid}/bilan?start=2026-06-01&end=2026-06-30"))
+        self.assertEqual(b2["achats"]["qty"], 10000); self.assertEqual(len(b2["par_mois"]), 1)
+        R = self.ok(self.m("rapport?period=libre&start=2026-06-01&end=2026-07-31"))
+        x = next(a for a in R["achats_articles"] if a["item"] == "Saumon frais test")
+        self.assertEqual(x["qty"], 22000)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

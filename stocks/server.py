@@ -144,6 +144,9 @@ def get_routes(c, u, path, q):
         for s in out:
             s["lines"] = rows(c, "SELECT i.name,i.base_unit,m.qty,m.value FROM stock_movements m JOIN items i ON i.id=m.item_id WHERE ref_type='issue' AND ref_id=?", (s["id"],))
         return out
+    m = re.fullmatch(r"/api/article/(\d+)/bilan", path)
+    if m:
+        return M.item_summary(c, int(m[1]), {"start": q1(q, "start"), "end": q1(q, "end")})
     m = re.fullmatch(r"/api/article/(\d+)/historique", path)
     if m:
         return rows(c, "SELECT m.*,u.display_name who FROM stock_movements m JOIN users u ON u.id=m.created_by WHERE item_id=? ORDER BY m.id DESC LIMIT 300", (m[1],))
