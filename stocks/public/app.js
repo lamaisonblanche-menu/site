@@ -487,7 +487,7 @@ PAGES.receptions = async (v, p) => {
 
 function receptionForm() {
   const m = modal({title: 'Nouvelle réception', size: 'w3', body: `
-    <div class="fields c4"><label class="f span2">Fournisseur<div class="row" style="flex-wrap:nowrap"><select id="rSup">${supplierOptions('')}</select><button class="btn sm" id="rNewSup" title="Nouveau fournisseur">＋</button></div></label>
+    <div class="fields c4"><label class="f span2">Fournisseur<div class="row" style="flex-wrap:nowrap"><select id="rSup">${supplierOptions('')}</select><button class="btn sm" id="rNewSup" title="Nouveau fournisseur" style="white-space:nowrap">＋ Nouveau</button></div></label>
     <label class="f">N° du bon (facultatif)<input id="rNum" placeholder="laisser vide s'il n'y en a pas"></label><label class="f">Date du bon<input type="date" id="rDate" value="${today()}" max="${today()}"></label></div>
     <label class="row" style="gap:8px;margin-top:14px"><input type="checkbox" id="rDiv"> <span><b>Achat divers</b> — bon sans article de stock (matériel, pressing, prestations, petits achats…)</span></label>
     <h3 id="rLinesT" style="margin:18px 0 6px;font-size:17px">Articles reçus</h3><div id="rLines"></div><div id="rMisc" class="hidden"></div>
