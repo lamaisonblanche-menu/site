@@ -1,7 +1,7 @@
 {
  "version": "3.11.3",
- "date": "2026-11-28T14:54:08.333Z",
- "notes": "Bouton « Addition » directement sur la table pour la caisse (plus besoin des 3 points)",
+ "date": "2026-11-28T14:54:18.631Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
