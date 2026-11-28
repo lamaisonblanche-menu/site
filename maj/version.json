@@ -1,7 +1,7 @@
 {
  "version": "3.11.2",
- "date": "2026-11-28T14:42:01.200Z",
- "notes": "Plus de ticket imprimé automatiquement à l'encaissement (le tiroir s'ouvre toujours) ; cocher « Imprimer le ticket » si le client le demande",
+ "date": "2026-11-28T14:42:13.602Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
