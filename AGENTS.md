@@ -321,3 +321,8 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Commande À emporter : bouton « 🍽 Passer sur une table (le client mange sur place) » sous le bandeau client, et dans le menu ⋯. Ouvre la fenêtre de transfert (qui plantait avant pour une commande à emporter : la salle « emporter » n'existe pas dans le plan).
 - `POST /api/commande/modifier` : à emporter → table autorisé pour tout serveur (`versTable`) ; table → table reste réservé à la caisse et au maître d'hôtel. Table occupée = regroupement (confirmation). `retrait` vidé, bons rattachés à la nouvelle table.
 - `avisSurPlace()` : si des bons étaient déjà partis, bon « MESSAGE » aux mêmes postes : « ETAIT A EMPORTER E3 -> MAINTENANT SUR PLACE TABLE 17. NE PAS EMBALLER ».
+
+### 3.12.3 (29/11/2026, Claude) — bon cuisine d'une commande QR jamais sorti (signalé par Manil : boureks + gambas tempura)
+- Commande rejouée à l'identique en test : bons cuisine et asiatique bien produits → pas de bug d'aiguillage. Cause la plus probable : imprimante cuisine sans papier / capot ouvert, qui accepte le bon sur le réseau sans l'imprimer (noté « transmis »).
+- `avantEnvoi(p)` dans `imprimerReseau` : avant chaque envoi réseau, état demandé (`etatImprimanteReseau(p, 1200)`, DLE EOT 1/4). « PLUS DE PAPIER » ou « hors ligne » → échec « … — rien imprimé » (alertes, carte QR rouge, `reessayerBons` toutes les 20 s). Imprimante qui ne répond pas à la question d'état : envoi normal, plus interrogée pendant 10 min (`sansEtat`).
+- À vérifier au restaurant : Gestion → Diagnostic → historique des impressions de la commande du 29/11 vers 19h30.

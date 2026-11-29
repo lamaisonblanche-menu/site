@@ -787,7 +787,7 @@ async function reessayerBons() {
 setInterval(reessayerBons, 20000);
 // 3.8.0 : état réel d'une imprimante réseau (commandes ESC/POS DLE EOT 1 et 4). Si l'imprimante ne répond pas
 // à ces questions, l'état est « inconnu » : on ne l'annonce jamais « OK » sans réponse.
-function etatImprimanteReseau(p) {
+function etatImprimanteReseau(p, delai = 2500) {
   return new Promise(resolve => {
     const sock = net.connect({ host: p.ip, port: +p.port || 9100 });
     let fini = false, recu = Buffer.alloc(0), connecte = false;
@@ -800,7 +800,7 @@ function etatImprimanteReseau(p) {
       if ((s4 & 0x60) === 0x60) pb.push('PLUS DE PAPIER'); else if ((s4 & 0x0c) === 0x0c) pb.push('papier presque fini');
       fin(pb.length ? { etat: 'probleme', detail: pb.join(', ') } : { etat: 'ok', detail: 'prête, papier présent' });
     };
-    sock.setTimeout(2500, conclure);
+    sock.setTimeout(delai, conclure);
     sock.on('error', () => fin({ etat: 'injoignable', detail: 'ne répond pas sur le réseau (éteinte, câble, adresse ?)' }));
     sock.on('connect', () => { connecte = true; sock.write(Buffer.from([0x10, 0x04, 0x01, 0x10, 0x04, 0x04])); });
     sock.on('data', d => { recu = Buffer.concat([recu, d]); if (recu.length >= 2) conclure(); });
@@ -818,7 +818,19 @@ function imprimerReseau(p, poste, doc) {
   // 3.9.2 : seulement si elle a refusé tout de suite. Si elle ne répond pas du tout (éteinte, câble débranché), on n'insiste pas :
   // sinon « Envoyer » restait bloqué 20 à 40 s sur l'écran du serveur. Le bon est de toute façon réessayé seul toutes les 20 s.
   const essai = n => essaiReseau(p, buf).then(r => (r.ok || r.connecte || r.muette || n >= 2) ? r : new Promise(ok => setTimeout(ok, n ? 4000 : 1500)).then(() => essai(n + 1)));
-  return essai(0).then(({ connecte, muette, ...r }) => r);
+  // 3.12.3 : avant d'envoyer, on demande à l'imprimante si elle a du papier et si son capot est fermé. Sans papier, une imprimante
+  // accepte le bon sur le réseau mais ne l'imprime pas : la caisse le croyait « transmis ». Maintenant c'est un ÉCHEC (alerte rouge,
+  // nouvel essai automatique toutes les 20 s une fois le papier remis). Une imprimante qui ne donne pas son état n'est plus interrogée pendant 10 min.
+  return avantEnvoi(p).then(pb => pb ? { ok: false, erreur: 'Imprimante ' + p.nom + ' : ' + pb + ' — rien imprimé' } : essai(0).then(({ connecte, muette, ...r }) => r));
+}
+const sansEtat = new Map(); // ip:port -> date jusqu'à laquelle on ne demande plus l'état
+async function avantEnvoi(p) {
+  const cle = p.ip + ':' + (+p.port || 9100);
+  if ((sansEtat.get(cle) || 0) > now()) return null;
+  const e = await etatImprimanteReseau(p, 1200).catch(() => ({ etat: 'inconnu' }));
+  if (e.etat === 'inconnu') { sansEtat.set(cle, now() + 600000); return null; }
+  if (e.etat === 'probleme' && /PLUS DE PAPIER|hors ligne/.test(e.detail)) return e.detail;
+  return null; // ok, ou injoignable (géré par l'envoi normal)
 }
 function essaiReseau(p, buf) {
   return new Promise(resolve => {

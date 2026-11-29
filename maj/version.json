@@ -1,11 +1,11 @@
 {
- "version": "3.12.2",
- "date": "2026-11-29T18:19:31.527Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.3",
+ "date": "2026-11-29T18:39:52.161Z",
+ "notes": "Avant chaque bon, la caisse vérifie que l'imprimante a du papier et le capot fermé ; sinon alerte rouge et réimpression automatique dès que c'est réglé",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "657062bd6c016c431fe7658173ba3611697eeb21357fd82faef0b7d21a491c3f"
+   "sha256": "fa682ae9d943f5c8076e68335c9ba3ab4d063ad035c07ac6928653dd4ac50af7"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0ddb5b1e648d57d6f8eee4e2485978d3c4d5ccfbc1078d1884df42200fcbd9f5"
+   "sha256": "ff7ff1626a7ad65f78f0212f04f3b5d24efbf8cebe762acdd281d043fff41482"
   },
   {
    "chemin": "suivi.js",
