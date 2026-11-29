@@ -240,6 +240,21 @@ class T2Paiements(Base):
         a = self.ok(self.d("paiement", body)); b = self.ok(self.d("paiement", body))
         self.assertEqual(a["id"], b["id"]); self.assertEqual(self.m(f"facture/{inv2}")["paid"], 50000)
 
+    def test_05_facture_sans_produits_puis_ajout_au_stock(self):
+        """v1.11.0 : une facture saisie seule ne touche pas le stock ; « Ajouter les produits » le met à jour sans doubler la dette."""
+        s = self.supplier("Boucherie Test"); it = self.item("Viande hachée test")
+        inv = self.invoice(s, "FV-77", 12000)
+        self.assertEqual(self.stock(it)[0], 0)
+        r = self.ok(self.m("facture/produits", {"invoice_id": inv, "client_uid": U(), "lines": [{"item_id": it, "qty": "10", "unit": "kg", "unit_price": "1200"}]}))
+        self.assertEqual(r["ecart"], 0)
+        self.assertEqual(self.stock(it)[0], 10000)
+        f = self.m(f"facture/{inv}"); self.assertEqual(len(f["bons"]), 1); self.assertEqual(f["due"], 1200000)
+        self.assertEqual(self.d("facture/produits", {"invoice_id": inv, "client_uid": U(), "lines": [{"item_id": it, "qty": "1", "unit": "kg", "unit_price": "1"}]})["status"], 403)
+        # facture + produits en une fois (formulaire « Facture » avec produits)
+        r2 = self.ok(self.m("reception", {"supplier_id": s, "number": "FV-78", "doc_date": date.today().isoformat(), "client_uid": U(),
+                                         "lines": [{"item_id": it, "qty": "5", "unit": "kg", "unit_price": "1000"}], "invoice": {"number": "FV-78", "amount": ""}}))
+        self.assertEqual(self.stock(it)[0], 15000); self.assertEqual(self.m(f"facture/{r2['invoice_id']}")["due"], 500000)
+
     def test_02_anciens_soldes_et_verrou(self):
         s = self.supplier("Grossiste 2")
         old = self.invoice(s, "F-OLD", 3000, (date.today() - timedelta(days=20)).isoformat())

@@ -870,9 +870,21 @@ function invoiceForm() {
     <div class="fields c2"><label class="f">Fournisseur<select id="ivS">${supplierOptions('')}</select></label><label class="f">N° de facture<input id="ivN"></label>
     <label class="f">Date de la facture<input type="date" id="ivD" value="${today()}" max="${today()}"></label><label class="f">Échéance<input type="date" id="ivE"></label>
     <label class="f">Montant TTC (DA)<input id="ivA" inputmode="decimal"></label><label class="f">Notes<input id="ivNo"></label></div>
+    <div id="ivPBox" style="margin-top:14px">${isMag() ? `<label class="row" style="gap:8px"><input type="checkbox" id="ivP" checked> <span><b>Saisir les produits de la facture</b> — la marchandise entre dans le stock</span></label>
+      <div id="ivL" style="margin-top:8px"></div>` : ''}<div id="ivWarn" class="alertbox warn small hidden" style="margin-top:8px">Une facture <b>sans produits</b> ne fait pas entrer la marchandise dans le stock : elle enregistre seulement la dette. Pour le stock, il faut un bon de réception rapproché (ou cocher « Saisir les produits »).</div></div>
     <div id="ivB" style="margin-top:14px"></div>`, foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn dark" data-a="ok">Enregistrer la facture</button>`});
   let kind = 'facture', recs = [];
-  $$('#ivK button', m).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('#ivK button', m).forEach(x => x.classList.toggle('on', x === b)); $('#ivN', m).placeholder = kind === 'facture' ? '' : 'facultatif'; drawB(); });
+  const ivEd = $('#ivL', m) ? lineEditor($('#ivL', m), 'reception', [], () => {}) : null;
+  const withP = () => kind === 'facture' && !!$('#ivP', m) && $('#ivP', m).checked;
+  const drawP = () => {
+    $('#ivPBox', m).classList.toggle('hidden', kind !== 'facture');
+    $('#ivL', m) && $('#ivL', m).classList.toggle('hidden', !withP());
+    $('#ivWarn', m).classList.toggle('hidden', withP());
+    $('#ivA', m).placeholder = withP() ? '= total des produits si vide' : '';
+    $('#ivB', m).classList.toggle('hidden', withP());
+  };
+  $('#ivP', m) && ($('#ivP', m).onchange = drawP);
+  $$('#ivK button', m).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('#ivK button', m).forEach(x => x.classList.toggle('on', x === b)); $('#ivN', m).placeholder = kind === 'facture' ? '' : 'facultatif'; drawP(); drawB(); });
   const drawB = async () => {
     const s = $('#ivS', m).value;
     if (kind !== 'facture' || !s) { $('#ivB', m).innerHTML = kind === 'facture' ? '<div class="muted small">Choisissez le fournisseur pour rapprocher ses bons de livraison.</div>' : '<div class="alertbox info small">Le solde initial sert à reprendre les dettes existant avant la mise en service du logiciel.</div>'; return; }
@@ -887,13 +899,30 @@ function invoiceForm() {
     const amt = Math.round(parseNum($('#ivA', m).value) * 100);
     el.innerHTML = tb ? `Total des bons : <b>${da(tb)}</b>` + (isFinite(amt) && amt ? (amt === tb ? ' <span class="tag ok">concorde</span>' : ` <span class="tag warn">écart ${da(amt - tb)}</span>`) : '') : '';
   };
-  $('#ivS', m).onchange = drawB; $('#ivA', m).oninput = cmp; drawB();
+  $('#ivS', m).onchange = drawB; $('#ivA', m).oninput = cmp; drawP(); drawB();
   m.querySelector('[data-a=cancel]').onclick = () => m.close();
   const client_uid = uid();
   const send = async (btn, extra = {}) => {
     const body = {client_uid, kind, supplier_id: $('#ivS', m).value, number: $('#ivN', m).value, doc_date: $('#ivD', m).value, due_date: $('#ivE', m).value, amount: $('#ivA', m).value, notes: $('#ivNo', m).value,
       receipt_ids: $$('#ivB [data-r]', m).filter(x => x.checked).map(x => +x.dataset.r), ...extra};
     if (!body.supplier_id) return m.err('Choisissez le fournisseur');
+    if (withP()) {  // v1.11.0 : facture avec ses produits = bon de réception + facture en une fois
+      if (!body.number.trim()) return m.err('Indiquez le n° de facture');
+      let lines; try { lines = ivEd.payload(); } catch (e) { return m.err(e.message); }
+      const rb = {client_uid, supplier_id: body.supplier_id, number: body.number, doc_date: body.doc_date, notes: body.notes, lines,
+        invoice: {number: body.number, due_date: body.due_date, amount: body.amount}, ...extra};
+      btn.classList.add('busy');
+      try {
+        const r = await api('reception', rb);
+        if (r.hors_ligne) { m.close(); toast('Pas de Wi-Fi : facture gardée sur ce PC, elle sera envoyée automatiquement', 'ok'); return; }
+        m.close(); toast(r.deja_enregistre ? 'Cette facture avait déjà été enregistrée' : 'Facture enregistrée — produits entrés dans le stock', 'ok'); await loadRef();
+        if (S.page === 'factures') go('factures'); r.invoice_id && invoiceDetail(r.invoice_id);
+      } catch (e) {
+        if (e.body.code === 'doublon_probable') { const why = await confirmBox('Doublon probable', esc(e.message), 'Enregistrer quand même', 'bad', 'Pourquoi ce n\'est pas un doublon ?'); if (why) return send(btn, {force: true, duplicate_reason: why}); }
+        else m.err(e.message);
+      } finally { btn.classList.remove('busy'); }
+      return;
+    }
     btn.classList.add('busy');
     try { const r = await api('facture', body); m.close(); toast('Facture enregistrée', 'ok'); if (S.page === 'factures') go('factures'); invoiceDetail(r.id); }
     catch (e) {
@@ -913,10 +942,11 @@ async function invoiceDetail(id, after) {
     <dl class="kv"><dt>Date</dt><dd>${fd(i.doc_date)}</dd><dt>Échéance</dt><dd>${fd(i.due_date) || '—'}</dd><dt>Saisie par</dt><dd>${esc(i.who)} le ${fd(i.created_at)}</dd>
     <dt>Bons rapprochés</dt><dd>${i.bons.map(b => `<span class="tag">${esc(b.number)} · ${da(b.total)}</span>`).join(' ') || '<span class="tag warn">aucun</span>'} ${i.ecart ? `<span class="tag warn">écart ${da(i.ecart)}</span>` : i.bons.length ? '<span class="tag ok">concorde</span>' : ''}</dd>
     <dt>Demandes</dt><dd>${i.requests.map(r => `${esc(r.number)} ${tag(r.status)}`).join(' ') || '—'}</dd></dl>
+    ${i.status === 'active' && i.kind === 'facture' && !i.bons.length ? `<div class="alertbox warn" style="margin-top:12px">Aucun produit lié à cette facture : <b>la marchandise n'est pas entrée dans le stock</b>.${isMag() ? ' Cliquez sur « Ajouter les produits au stock ».' : ''}</div>` : ''}
     ${i.payments.length ? `<h3 style="font-size:16px;margin:14px 0 6px">Paiements</h3><table class="t"><tbody>${i.payments.map(p => `<tr class="${p.cancel_reason ? 'muted' : ''}"><td>${fd(p.paid_on)}</td><td>${MODES[p.mode]} ${esc(p.reference)}</td><td>${esc(p.request)}</td><td class="r">${p.cancel_reason ? `<s>${da(p.amount)}</s> <span class="tag bad">annulé</span>` : da(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${i.credits.length ? `<h3 style="font-size:16px;margin:14px 0 6px">Avoirs</h3><table class="t"><tbody>${i.credits.map(c => `<tr><td>${fd(c.doc_date)}</td><td>${esc(c.number)}</td><td>${esc(c.reason)}</td><td class="r">${da(c.amount)}</td></tr>`).join('')}</tbody></table>` : ''}
     <h3 style="font-size:16px;margin:14px 0 6px">Justificatifs</h3>${attachBlock(i.attachments, 'facture', i.id, i.status === 'active', () => { m.close(); invoiceDetail(id, after); })}`,
-    foot: (i.status === 'active' ? (i.kind === 'facture' ? `<button class="btn" data-a="link">Rapprocher des bons</button>` : '') + (i.due ? `<button class="btn" data-a="credit">＋ Avoir</button>` : '') + (!i.payments.some(p => !p.cancel_reason) ? `<button class="btn bad" data-a="cancel">Annuler la facture…</button>` : '') : '')});
+    foot: (i.status === 'active' ? (i.kind === 'facture' && !i.bons.length && isMag() ? `<button class="btn dark" data-a="prod">＋ Ajouter les produits au stock</button>` : '') + (i.kind === 'facture' ? `<button class="btn" data-a="link">Rapprocher des bons</button>` : '') + (i.due ? `<button class="btn" data-a="credit">＋ Avoir</button>` : '') + (!i.payments.some(p => !p.cancel_reason) ? `<button class="btn bad" data-a="cancel">Annuler la facture…</button>` : '') : '')});
   const b = n => m.querySelector(`[data-a=${n}]`);
   b('credit') && (b('credit').onclick = () => creditForm(i, () => { m.close(); invoiceDetail(id, after); after && after(); }));
   b('link') && (b('link').onclick = async () => {
@@ -929,6 +959,23 @@ async function invoiceDetail(id, after) {
     };
   });
   b('cancel') && (b('cancel').onclick = () => annulerFacture(id, after, m));
+  b('prod') && (b('prod').onclick = () => {
+    const mm = modal({title: `Produits de la facture ${esc(i.number)}`, size: 'w3', body: `<div class="alertbox info small">Montant de la facture : <b>${da(i.amount)}</b>. Saisissez les produits reçus : ils entrent dans le stock et sont liés à cette facture (la dette n'est pas comptée deux fois).</div><div id="pL" style="margin-top:10px"></div>`,
+      foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn dark lg" data-a="ok">Entrer dans le stock</button>`});
+    const ed = lineEditor($('#pL', mm), 'reception', [], () => {});
+    const client_uid = uid();
+    mm.querySelector('[data-a=cancel]').onclick = () => mm.close();
+    mm.querySelector('[data-a=ok]').onclick = async e => {
+      mm.err(''); let lines; try { lines = ed.payload(); } catch (er) { return mm.err(er.message); }
+      const btn = e.currentTarget; btn.classList.add('busy');
+      try {
+        const r = await api('facture/produits', {client_uid, invoice_id: id, lines});
+        if (r.hors_ligne) { mm.close(); m.close(); toast('Pas de Wi-Fi : saisie gardée sur ce PC, elle sera envoyée automatiquement', 'ok'); return; }
+        mm.close(); m.close(); await loadRef(); toast(r.ecart ? `Produits entrés dans le stock — écart avec la facture ${da(r.ecart)}` : 'Produits entrés dans le stock', r.ecart ? '' : 'ok');
+        invoiceDetail(id, after); after && after();
+      } catch (er) { mm.err(er.message); } finally { btn.classList.remove('busy'); }
+    };
+  });
 }
 function creditForm(inv, after) {
   const m = modal({title: 'Avoir fournisseur', body: `<div class="fields c2"><label class="f">N° de l'avoir<input id="cN"></label><label class="f">Date<input type="date" id="cD" value="${today()}"></label>

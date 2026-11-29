@@ -620,6 +620,21 @@ def invoice_link(c, u, d):
     return reconcile(c, iid)
 
 
+def invoice_add_stock(c, u, d):
+    """v1.11.0 : facture saisie sans ses produits -> on saisit les produits, ils entrent dans le stock
+    via un bon de réception créé automatiquement et rapproché de la facture (la dette n'est pas doublée)."""
+    need(u, "magasinier")
+    iid = intid(d, "invoice_id")
+    inv = one(c, "SELECT * FROM invoices WHERE id=?", (iid,))
+    if not inv or inv["status"] != "active" or inv["kind"] != "facture": raise Err("Facture introuvable ou annulée", 404)
+    r = create_receipt(c, u, {"client_uid": d.get("client_uid"), "supplier_id": inv["supplier_id"], "number": "Facture " + inv["number"],
+                              "doc_date": inv["doc_date"], "lines": d.get("lines"), "notes": "Produits de la facture " + inv["number"]})
+    if not r.get("deja_enregistre"):
+        link_receipts(c, iid, inv["supplier_id"], [r["id"]])
+        audit(c, u["id"], "facture_produits_ajoutes", "invoice", iid, {"bon": r["id"], "total": r.get("total")})
+    return {"id": r["id"], "total": r.get("total"), "ecart": reconcile(c, iid)["ecart"]}
+
+
 def cancel_invoice(c, u, d):
     """Magasinier ou direction. Seul blocage : la direction a déjà payé cette facture (même en partie)."""
     iid = intid(d, "invoice_id"); reason = text(d, "reason", 300, False, "Motif") or ("Annulée par " + u["display_name"])

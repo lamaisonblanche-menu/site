@@ -60,6 +60,7 @@ POST = {
     "/api/mouvement": M.create_issue,
     "/api/facture": M.create_invoice,
     "/api/facture/rapprocher": M.invoice_link,
+    "/api/facture/produits": M.invoice_add_stock,
     "/api/facture/annuler": M.cancel_invoice,
     "/api/avoir": M.create_credit,
     "/api/demande": M.save_request,
