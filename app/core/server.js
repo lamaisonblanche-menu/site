@@ -365,9 +365,14 @@ function planningDuJour(userId, ts) {
   const debut = +m[1] * 60 + +m[2]; let fin = +m[3] * 60 + +m[4]; if (fin <= debut) fin += 1440;
   return { texte: v, debut, fin };
 }
+// 3.12.1 : le retard ne se compte que sur la PREMIÈRE arrivée de la journée. Avant, quelqu'un qui pointait son départ
+// pour une pause (ou par erreur) puis revenait était compté « en retard » de plusieurs heures (retour à 15:30 pour un
+// service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
   const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
   if (pl.repos) return { ...p, prevu: 'repos' };
+  const jour = dateLocale(p.in);
+  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
   const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
   return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
 }
@@ -2249,7 +2254,7 @@ const routes = {
   },
   'POST /api/admin/planning': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
-    const ok = v => v === null || /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v);
+    const ok = v => v === null || /^([01]?\d|2[0-3]):[0-5]\d-([01]?\d|2[0-3]):[0-5]\d$/.test(v); // 3.12.1 : heures réelles seulement (25:00 était accepté)
     const n = {};
     for (const [id, j] of Object.entries(b.planning || {})) {
       if (!db.users.some(x => x.id === id) || !Array.isArray(j) || j.length !== 7) continue;

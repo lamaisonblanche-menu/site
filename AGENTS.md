@@ -311,3 +311,14 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Le restaurant ferme désormais à minuit (Mustapha et Abdou 16:00-00:00) ; vendredi ouverture 16h.
 - Gestion → Pointage : tableau du planning modifiable + colonne « Prévu » + retard en minutes (arrivée − début prévu) par pointage
   et total par personne. API : `GET/POST /api/admin/planning`. Zoheir n'a pas de repos fixe (il cumule ses repos).
+
+### 3.12.1 (29/11/2026, Claude) — analyse quotidienne (branche `analyse/2026-11-29`, PR à valider par Manil)
+- Retards au pointage : `avecPlanning()` ne compte le retard que sur la PREMIÈRE arrivée de la journée (par personne, date locale).
+  Avant, un retour de pause (départ pointé à 15:00, retour à 15:30 pour un service prévu à 11:00) comptait +270 min de retard
+  et faussait le total « retards » de la personne. Les autres pointages du jour gardent la colonne « Prévu », sans retard.
+- `POST /api/admin/planning` : heures réelles seulement (00-23 h, 00-59 min) ; « 25:00-30:00 » était accepté.
+- Gestion → Pointage : le tableau du planning tient dans l'écran en 1024 px (le samedi sortait du cadre).
+- Test : `app/tests/planning-retard.test.js`.
+- Vérifié sans rien trouver : commande complète en local, droits (annulation, encaissement, remise totale, planning), prix du site (123 articles).
+- Proposé, non fait : colonnes « Prévu » et « Retard » dans l'export CSV des pointages ; départ avant l'heure prévue signalé comme le retard ;
+  rappel : tickets de la table 18 dans le mail de rase, seuil de remise avec code du responsable.
