@@ -6,6 +6,7 @@ const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const NB = new Intl.NumberFormat('fr-FR', {minimumFractionDigits: 0, maximumFractionDigits: 2});
 const NB3 = new Intl.NumberFormat('fr-FR', {maximumFractionDigits: 3});
 const da = c => NB.format(Math.round(c || 0) / 100) + ' DA';
+const eur = c => NB.format(Math.round(c || 0) / 100) + ' €';
 const qf = (m, u = '') => NB3.format((m || 0) / 1000) + (u ? ' ' + u : '');
 const parseNum = s => { const v = Number(String(s ?? '').replace(/\s| /g, '').replace(',', '.')); return isFinite(v) ? v : NaN; };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '');
@@ -338,7 +339,7 @@ async function start() {
 }
 
 /* ------------------------------------------------------------------ éditeur de lignes d'articles */
-function lineEditor(host, mode, lines = [], onChange = () => {}) {
+function lineEditor(host, mode, lines = [], onChange = () => {}, cur = () => 'DA') {
   // mode : reception (prix + remise), sortie (stock dispo), entree (retour service)
   const L = lines.length ? lines : [{}];
   const priced = mode === 'reception';
@@ -361,9 +362,9 @@ function lineEditor(host, mode, lines = [], onChange = () => {}) {
       <div class="hint">${esc(hint)}</div>${priced && l.itemText && l.itemText.trim() && !it ? `<button class="btn sm" data-new style="margin-top:4px">＋ Créer l'article « ${esc(l.itemText.trim())} »</button>` : ''}</td>
       <td style="width:13%"><input data-k="qty" inputmode="decimal" value="${esc(l.qty ?? '')}" placeholder="Qté" class="${over ? 'bad' : ''}"></td>
       <td style="width:13%"><select data-k="unit">${units.map(u => opt(u.name, u.name + (u.factor !== 1 && !['g', 'mL', 'cL'].includes(u.name) ? ` (${NB3.format(u.factor)} ${it.base_unit})` : ''), unit)).join('')}</select></td>
-      ${priced ? `<td style="width:14%"><input data-k="unit_price" inputmode="decimal" value="${esc(l.unit_price ?? '')}" placeholder="Prix DA / ${esc(unit || 'unité')}"></td>
+      ${priced ? `<td style="width:14%"><input data-k="unit_price" inputmode="decimal" value="${esc(l.unit_price ?? '')}" placeholder="Prix ${cur()} / ${esc(unit || 'unité')}"></td>
       <td style="width:8%"><input data-k="discount_pct" inputmode="decimal" value="${esc(l.discount_pct ?? '')}" placeholder="%"></td>
-      <td class="tot">${tot != null ? NB.format(Math.round(tot * 100) / 100) + ' DA' : '—'}</td>` : ''}
+      <td class="tot">${tot != null ? NB.format(Math.round(tot * 100) / 100) + ' ' + cur() : '—'}</td>` : ''}
       <td style="width:34px"><button class="del" data-del title="Retirer la ligne">×</button></td></tr>`;
   }
   function render() {
@@ -376,7 +377,7 @@ function lineEditor(host, mode, lines = [], onChange = () => {}) {
   function total() {
     if (!priced) return onChange(L);
     let t = 0; L.forEach(l => { const q = parseNum(l.qty), p = parseNum(l.unit_price), d = parseNum(l.discount_pct || 0); if (isFinite(q) && isFinite(p)) t += q * p * (1 - (isFinite(d) ? d : 0) / 100); });
-    const el = host.querySelector('[data-total]'); if (el) el.textContent = NB.format(Math.round(t * 100) / 100) + ' DA';
+    const el = host.querySelector('[data-total]'); if (el) el.textContent = NB.format(Math.round(t * 100) / 100) + ' ' + cur();
     onChange(L, Math.round(t * 100));
   }
   function bind() {
@@ -388,7 +389,7 @@ function lineEditor(host, mode, lines = [], onChange = () => {}) {
           if (k === 'item') {
             const it = S.ref.items.find(x => x.active && x.name.toLowerCase() === inp.value.trim().toLowerCase());
             l.item_id = it ? it.id : null; l.itemText = inp.value; l.unit = null;
-            if (it && priced && !l.unit_price && it.last_cost) { const u = it.custom_units[0]; l.unit_price = String(Math.round(it.last_cost * (u ? u.factor : 1)) / 100); }
+            if (it && priced && !l.unit_price && it.last_cost && cur() === 'DA') { const u = it.custom_units[0]; l.unit_price = String(Math.round(it.last_cost * (u ? u.factor : 1)) / 100); }
             const pos = tr.dataset.i; render(); const nx = host.querySelector(`tr[data-i="${pos}"] [data-k=qty]`); nx && it && nx.focus();
           } else if (k === 'unit') { l.unit = inp.value; render(); }
           else { l[k] = inp.value; if (priced || mode === 'sortie') { const t = tr.querySelector('.tot'); const keep = document.activeElement; partial(tr, l); total(); keep && keep.focus(); } else total(); }
@@ -421,7 +422,7 @@ function lineEditor(host, mode, lines = [], onChange = () => {}) {
   }
   render();
   return {
-    lines: L,
+    lines: L, refresh: render,
     payload() {
       const out = [];
       for (const [i, l] of L.entries()) {
@@ -498,7 +499,7 @@ PAGES.receptions = async (v, p) => {
     let list; try { list = await api('receptions?' + qs); } catch (e) { if (e.status !== 0) throw e; $('#recList').innerHTML = '<div class="alertbox warn">Pas de Wi-Fi : la liste s\'affichera au retour du réseau. Vous pouvez quand même saisir.</div>'; return; }
     $('#recList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N° bon</th><th>Facture</th><th>Saisi par</th><th class="r">Montant</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr class="click" data-id="${r.id}"><td>${fd(r.doc_date)}</td><td>${esc(r.supplier)}</td><td><b>${esc(r.number)}</b>${r.duplicate_reason ? ' <span class="tag warn" title="' + esc(r.duplicate_reason) + '">doublon justifié</span>' : ''}</td>
-      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b></td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
+      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b>${r.devise === 'EUR' ? `<div class="muted small">${eur(r.total_devise)}</div>` : ''}</td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="5">${list.length} bon(s)</td><td class="r">${da(list.filter(r => r.status === 'validee').reduce((a, r) => a + r.total, 0))}</td><td></td></tr></tfoot></table></div>` : empty('Aucun bon', 'Les réceptions validées apparaîtront ici.');
     $$('#recList tr[data-id]').forEach(tr => tr.onclick = () => receptionDetail(tr.dataset.id, load));
     $$('#recList [data-annul]').forEach(b => b.onclick = e => { e.stopPropagation(); annulerBon(+b.dataset.annul, load); });
@@ -518,16 +519,28 @@ function receptionForm() {
   const m = modal({title: 'Nouvelle réception', size: 'w3', body: `
     <div class="fields c4"><label class="f span2">Fournisseur<div class="row" style="flex-wrap:nowrap"><select id="rSup">${supplierOptions('')}</select><button class="btn sm" id="rNewSup" title="Nouveau fournisseur" style="white-space:nowrap">＋ Nouveau</button></div></label>
     <label class="f">N° du bon (facultatif)<input id="rNum" placeholder="laisser vide s'il n'y en a pas"></label><label class="f">Date du bon<input type="date" id="rDate" value="${today()}" max="${today()}"></label></div>
+    <div class="fields c4" style="margin-top:14px"><label class="f span2">Qui a payé ?<select id="rPay"><option value="magasinier">Le magasinier (facture, passe dans la demande de paiement)</option><option value="direction">La direction — argent de la direction, sans facture</option></select></label>
+    <label class="f">Monnaie<select id="rDev"><option value="DA">Dinars (DA)</option><option value="EUR">Euros (€)</option></select></label>
+    <label class="f hidden" id="rTauxF">Taux : 1 € = … DA<input id="rTaux" inputmode="decimal" placeholder="ex. 250" value="${esc(String(S.session?.settings?.taux_euro || '').replace('.', ','))}"></label></div>
+    <div id="rPayInfo" class="alertbox info hidden" style="margin-top:10px">Achat payé par la direction : la marchandise entre dans le stock, mais <b>aucune facture</b> n'est créée et rien ne passe dans la demande de paiement. Le fournisseur est facultatif.</div>
     <label class="row" style="gap:8px;margin-top:14px"><input type="checkbox" id="rDiv"> <span><b>Achat divers</b> — bon sans article de stock (matériel, pressing, prestations, petits achats…)</span></label>
     <h3 id="rLinesT" style="margin:18px 0 6px;font-size:17px">Articles reçus</h3><div id="rLines"></div><div id="rMisc" class="hidden"></div>
     <div class="fields c2" style="margin-top:14px"><label class="f">Notes<textarea id="rNotes" placeholder="Remarques sur la livraison (facultatif)"></textarea></label>
-    <div class="col"><label class="row" style="gap:8px"><input type="checkbox" id="rInv"> <span>Ce bon vaut <b>facture</b> (enregistrer la facture en même temps)</span></label>
+    <div class="col" id="rInvBox"><label class="row" style="gap:8px"><input type="checkbox" id="rInv"> <span>Ce bon vaut <b>facture</b> (enregistrer la facture en même temps)</span></label>
       <div id="rInvF" class="fields c2 hidden"><label class="f">N° de facture<input id="riNum" placeholder="même n° que le bon si vide"></label><label class="f">Échéance<input type="date" id="riDue"></label>
       <label class="f span2">Montant TTC de la facture (si différent du total du bon)<input id="riAmt" inputmode="decimal" placeholder="= total du bon"></label></div>
       <div class="muted small">Après validation, vous pourrez joindre la photo ou le scan du bon.</div></div></div>`,
     foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn dark lg" data-a="ok">Valider la réception</button>`});
-  const ed = lineEditor($('#rLines', m), 'reception');
-  const misc = miscEditor($('#rMisc', m));
+  const cur = () => $('#rDev', m).value === 'EUR' ? '€' : 'DA';
+  const payDir = () => $('#rPay', m).value === 'direction';
+  const ed = lineEditor($('#rLines', m), 'reception', [], () => {}, cur);
+  const misc = miscEditor($('#rMisc', m), cur);
+  $('#rDev', m).onchange = () => { $('#rTauxF', m).classList.toggle('hidden', cur() === 'DA'); ed.refresh(); misc.refresh(); };
+  $('#rPay', m).onchange = () => {
+    $('#rPayInfo', m).classList.toggle('hidden', !payDir()); $('#rInvBox', m).classList.toggle('hidden', payDir());
+    if (payDir()) $('#rInv', m).checked = false;
+    const o = $('#rSup', m).querySelector('option[value=""]'); if (o) o.textContent = payDir() ? '— Aucun (achat direction) —' : '— Choisir —';
+  };
   const isDiv = () => $('#rDiv', m).checked;
   const setDiv = on => {
     $('#rDiv', m).checked = on; $('#rLines', m).classList.toggle('hidden', on); $('#rMisc', m).classList.toggle('hidden', !on);
@@ -545,7 +558,12 @@ function receptionForm() {
     try { if (isDiv()) misc_lines = misc.payload(); else lines = ed.payload(); } catch (e) { return m.err(e.message); }
     const body = {client_uid, supplier_id: $('#rSup', m).value, number: $('#rNum', m).value, doc_date: $('#rDate', m).value, notes: $('#rNotes', m).value, lines, ...extra};
     if (isDiv()) { body.divers = true; body.misc_lines = misc_lines; }
-    if (!body.supplier_id) return m.err('Choisissez le fournisseur');
+    if (payDir()) body.paye_par = 'direction';
+    if (cur() === '€') {
+      const t = parseNum($('#rTaux', m).value); if (!isFinite(t) || t <= 0) return m.err('Indiquez le taux de l\'euro (combien de DA pour 1 €)');
+      body.devise = 'EUR'; body.taux = t; S.session && S.session.settings && (S.session.settings.taux_euro = String(t));
+    }
+    if (!body.supplier_id && !payDir()) return m.err('Choisissez le fournisseur');
     if ($('#rInv', m).checked) body.invoice = {number: $('#riNum', m).value, due_date: $('#riDue', m).value, amount: $('#riAmt', m).value};
     btn.classList.add('busy');
     try {
@@ -564,10 +582,10 @@ function receptionForm() {
 }
 
 /* lignes libres d'un achat divers : désignation + montant */
-function miscEditor(host) {
+function miscEditor(host, cur = () => 'DA') {
   const L = [{label: '', amount: ''}];
   function render() {
-    host.innerHTML = `<table class="lines"><thead><tr><th>Désignation</th><th>Montant (DA)</th><th></th></tr></thead><tbody>
+    host.innerHTML = `<table class="lines"><thead><tr><th>Désignation</th><th>Montant (${cur()})</th><th></th></tr></thead><tbody>
       ${L.map((l, i) => `<tr data-i="${i}"><td style="width:66%"><input data-k="label" value="${esc(l.label)}" placeholder="ex. sacs poubelle, réparation, pressing…"></td>
       <td><input data-k="amount" inputmode="decimal" value="${esc(l.amount)}" placeholder="Montant"></td><td style="width:34px"><button class="del" data-del title="Retirer la ligne">×</button></td></tr>`).join('')}</tbody></table>
       <div class="row" style="margin-top:8px"><button class="btn sm" data-add>＋ Ajouter une ligne</button></div>
@@ -577,9 +595,9 @@ function miscEditor(host) {
     host.querySelector('[data-add]').onclick = () => { L.push({label: '', amount: ''}); render(); host.querySelector(`tr[data-i="${L.length - 1}"] input`).focus(); };
     total();
   }
-  function total() { const t = L.reduce((a, l) => a + (isFinite(parseNum(l.amount)) ? parseNum(l.amount) : 0), 0); host.querySelector('[data-total]').textContent = NB.format(Math.round(t * 100) / 100) + ' DA'; }
+  function total() { const t = L.reduce((a, l) => a + (isFinite(parseNum(l.amount)) ? parseNum(l.amount) : 0), 0); host.querySelector('[data-total]').textContent = NB.format(Math.round(t * 100) / 100) + ' ' + cur(); }
   render();
-  return {
+  return { refresh: render,
     payload() {
       const out = L.filter(l => l.label.trim() || String(l.amount).trim());
       if (!out.length) throw new Error('Ajoutez au moins une ligne (désignation et montant)');
@@ -598,11 +616,12 @@ async function receptionDetail(id, after) {
     ${r.status === 'annulee' ? `<div class="alertbox bad">Bon annulé le ${fd(r.cancelled_at)} : ${esc(r.cancel_reason)}</div>` : ''}
     ${r.duplicate_reason ? `<div class="alertbox warn">Enregistré malgré un doublon probable : ${esc(r.duplicate_reason)}</div>` : ''}
     <dl class="kv"><dt>Date du bon</dt><dd>${fd(r.doc_date)}</dd><dt>Saisi par</dt><dd>${esc(r.who)} le ${fd(r.created_at)}</dd>
-    <dt>Facture</dt><dd>${r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ''}</dl>
+    <dt>Facture</dt><dd>${r.paye_par === 'direction' ? '<span class="tag info">payé par la direction — sans facture</span>' : r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>
+    ${r.devise === 'EUR' ? `<dt>Payé en euros</dt><dd><b>${eur(r.total_devise)}</b> <span class="muted">au taux 1 € = ${NB.format(r.taux)} DA</span></dd>` : ''}${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ''}</dl>
     ${r.misc_lines && r.misc_lines.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Désignation <span class="tag">achat divers · hors stock</span></th><th class="r">Montant</th></tr></thead><tbody>
     ${r.misc_lines.map(l => `<tr><td>${esc(l.label)}</td><td class="r">${da(l.amount)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>` : ''}
     <table class="t ${r.misc_lines && r.misc_lines.length ? 'hidden' : ''}" style="margin-top:14px"><thead><tr><th>Article</th><th class="r">Quantité</th><th class="r">Prix unitaire</th><th class="r">Remise</th><th class="r">Montant</th></tr></thead><tbody>
-    ${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${NB3.format(l.qty_entered)} ${esc(l.unit_name)}${l.unit_name !== l.base_unit ? `<div class="muted small">${qf(l.qty, l.base_unit)}</div>` : ''}</td><td class="r">${da(l.unit_price)}</td><td class="r">${l.discount_pct ? l.discount_pct + ' %' : ''}</td><td class="r">${da(l.total)}</td></tr>`).join('')}
+    ${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${NB3.format(l.qty_entered)} ${esc(l.unit_name)}${l.unit_name !== l.base_unit ? `<div class="muted small">${qf(l.qty, l.base_unit)}</div>` : ''}</td><td class="r">${da(l.unit_price)}${l.unit_price_devise != null ? `<div class="muted small">${eur(l.unit_price_devise)}</div>` : ''}</td><td class="r">${l.discount_pct ? l.discount_pct + ' %' : ''}</td><td class="r">${da(l.total)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4">Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>
     <h3 style="margin:16px 0 8px;font-size:16px">Justificatifs</h3>${attachBlock(r.attachments, 'reception', r.id, r.status === 'validee', () => { m.close(); receptionDetail(id, after); })}`,
     foot: (r.status === 'validee' ? `<button class="btn bad" data-a="cancel">Annuler ce bon…</button>` : '') + `<button class="btn" data-a="doc">Imprimer / PDF</button>`});
@@ -1135,7 +1154,7 @@ PAGES.rapports = async v => {
     $('#subtitle').textContent = `Du ${fd(R.start)} au ${fd(R.end)}`;
     const maxc = Math.max(1, ...R.consommation.map(x => x.total));
     $('#rBody').innerHTML = `
-      <div class="grid g4"><div class="card kpi accent"><b>Achats reçus</b><div class="v">${da(t.achats)}</div><div class="s">marchandises entrées (bons)</div></div>
+      <div class="grid g4"><div class="card kpi accent"><b>Achats reçus</b><div class="v">${da(t.achats)}</div><div class="s">marchandises entrées (bons)${R.achats_direction ? ` · dont ${da(R.achats_direction)} payés par la direction` : ''}</div></div>
       <div class="card kpi"><b>Factures enregistrées</b><div class="v">${da(t.factures)}</div><div class="s">dépenses engagées</div></div>
       <div class="card kpi good"><b>Paiements effectués</b><div class="v">${da(t.paiements)}</div><div class="s">confirmés par la direction</div></div>
       <div class="card kpi ${t.dettes ? 'alert' : ''}"><b>Dettes fournisseurs</b><div class="v">${da(t.dettes)}</div><div class="s">au ${fd(R.end)}</div></div></div>

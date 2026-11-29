@@ -386,7 +386,7 @@ def move(c, u, item_id, kind, qty, value=None, service=None, ref_type="", ref_id
 
 
 # ---------------------------------------------------------------- réceptions
-def receipt_lines_input(c, lines):
+def receipt_lines_input(c, lines, taux=None):
     if not isinstance(lines, list) or not lines: raise Err("Ajoutez au moins un article")
     if len(lines) > 200: raise Err("200 lignes maximum par bon")
     out = []
@@ -397,19 +397,25 @@ def receipt_lines_input(c, lines):
         price = money(x.get("unit_price"), f"Prix ligne {i}", allow_zero=True)
         disc = dec(x.get("discount_pct") or 0, f"Remise ligne {i}", 2)
         if disc < 0 or disc >= 100: raise Err(f"Remise ligne {i} invalide")
+        pdev = None
+        if taux is not None:  # prix saisi en euros : converti en dinars au taux du bon
+            pdev, price = price, int((Decimal(price) * taux).to_integral_value(ROUND_HALF_UP))
         total = int((dq * price * (1 - disc / 100)).to_integral_value(ROUND_HALF_UP))
-        out.append(dict(item=it, unit=uname, factor=f, dq=dq, milli=milli, price=price, disc=disc, total=total))
+        tdev = int((dq * pdev * (1 - disc / 100)).to_integral_value(ROUND_HALF_UP)) if pdev is not None else None
+        out.append(dict(item=it, unit=uname, factor=f, dq=dq, milli=milli, price=price, disc=disc, total=total, pdev=pdev, tdev=tdev))
     return out
 
 
-def misc_lines_input(lines):
+def misc_lines_input(lines, taux=None):
     """Achat divers : lignes libres (désignation + montant), sans article ni mouvement de stock."""
     if not isinstance(lines, list) or not lines: raise Err("Ajoutez au moins une ligne (désignation et montant)")
     if len(lines) > 100: raise Err("Trop de lignes")
     out = []
     for i, x in enumerate(lines, 1):
         if not isinstance(x, dict): raise Err(f"Ligne {i} invalide")
-        out.append(dict(label=text(x, "label", 120, label=f"Désignation ligne {i}"), amount=money(x.get("amount"), f"Montant ligne {i}")))
+        a = money(x.get("amount"), f"Montant ligne {i}")
+        out.append(dict(label=text(x, "label", 120, label=f"Désignation ligne {i}"), amount=a if taux is None else int((Decimal(a) * taux).to_integral_value(ROUND_HALF_UP)),
+                        adev=None if taux is None else a))
     return out
 
 
@@ -427,10 +433,29 @@ def duplicate_check(c, table, supplier, key, total, doc_date, d, label):
     return None
 
 
+FOURNISSEUR_DIRECTION = "Achat direction (sans facture)"
+
+
+def supplier_direction(c):
+    s = one(c, "SELECT id FROM suppliers WHERE name=?", (FOURNISSEUR_DIRECTION,))
+    if s:
+        c.execute("UPDATE suppliers SET active=1 WHERE id=?", (s["id"],)); return s["id"]
+    c.execute("INSERT INTO suppliers(name,notes,created_at) VALUES(?,?,?)", (FOURNISSEUR_DIRECTION, "Achats payés par la direction, sans facture (hors demandes de paiement)", now()))
+    return val(c, "SELECT last_insert_rowid()")
+
+
 def create_receipt(c, u, d):
     need(u, "magasinier")
     ex = existing(c, "receipts", uid(d))
     if ex: return ex
+    direction = d.get("paye_par") == "direction"
+    devise = "EUR" if d.get("devise") == "EUR" else "DA"
+    taux = None
+    if devise == "EUR":
+        taux = dec(d.get("taux"), "Taux de l'euro", 4)
+        if taux <= 0 or taux > 5000: raise Err("Taux de l'euro invalide (combien de DA pour 1 €)")
+        c.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('taux_euro',?)", (str(taux),))
+    if direction and d.get("supplier_id") in (None, "", 0, "0"): d["supplier_id"] = supplier_direction(c)
     sup = intid(d, "supplier_id", "Fournisseur")
     s = one(c, "SELECT * FROM suppliers WHERE id=?", (sup,))
     if not s or not s["active"]: raise Err("Fournisseur inconnu ou désactivé")
@@ -440,21 +465,24 @@ def create_receipt(c, u, d):
     doc_date = day(d, "doc_date", "Date du bon", required=False, default=date.today().isoformat())
     if doc_date > date.today().isoformat(): raise Err("La date du bon ne peut pas être dans le futur")
     divers = bool(d.get("divers"))
-    if divers: misc, lines = misc_lines_input(d.get("misc_lines")), []
-    else: misc, lines = [], receipt_lines_input(c, d.get("lines"))
+    if divers: misc, lines = misc_lines_input(d.get("misc_lines"), taux), []
+    else: misc, lines = [], receipt_lines_input(c, d.get("lines"), taux)
     total = sum(x["total"] for x in lines) + sum(x["amount"] for x in misc)
+    total_dev = (sum(x["tdev"] for x in lines) + sum(x["adev"] for x in misc)) if taux is not None else None
     dup = duplicate_check(c, "receipts", sup, key, total, doc_date, d, "bon")
-    inv = d.get("invoice") if isinstance(d.get("invoice"), dict) else None
-    c.execute("INSERT INTO receipts(supplier_id,number,number_key,doc_date,status,total,notes,duplicate_reason,created_by,created_at,client_uid,divers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-              (sup, number, key, doc_date, "validee", total, text(d, "notes", 500, False), dup, u["id"], now(), uid(d), 1 if divers else 0))
+    inv = d.get("invoice") if isinstance(d.get("invoice"), dict) and not direction else None  # payé par la direction : jamais de facture ni de dette
+    c.execute("INSERT INTO receipts(supplier_id,number,number_key,doc_date,status,total,notes,duplicate_reason,created_by,created_at,client_uid,divers,paye_par,devise,taux,total_devise) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+              (sup, number, key, doc_date, "validee", total, text(d, "notes", 500, False), dup, u["id"], now(), uid(d), 1 if divers else 0,
+               "direction" if direction else "magasinier", devise, float(taux) if taux is not None else None, total_dev))
     rid = val(c, "SELECT last_insert_rowid()")
     for x in misc:
-        c.execute("INSERT INTO receipt_misc_lines(receipt_id,label,amount) VALUES(?,?,?)", (rid, x["label"], x["amount"]))
+        c.execute("INSERT INTO receipt_misc_lines(receipt_id,label,amount,amount_devise) VALUES(?,?,?,?)", (rid, x["label"], x["amount"], x["adev"]))
     for x in lines:
-        c.execute("INSERT INTO receipt_lines(receipt_id,item_id,qty_entered,unit_name,factor,qty,unit_price,discount_pct,total) VALUES(?,?,?,?,?,?,?,?,?)",
-                  (rid, x["item"]["id"], float(x["dq"]), x["unit"], float(x["factor"]), x["milli"], x["price"], float(x["disc"]), x["total"]))
+        c.execute("INSERT INTO receipt_lines(receipt_id,item_id,qty_entered,unit_name,factor,qty,unit_price,discount_pct,total,unit_price_devise) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (rid, x["item"]["id"], float(x["dq"]), x["unit"], float(x["factor"]), x["milli"], x["price"], float(x["disc"]), x["total"], x["pdev"]))
         move(c, u, x["item"]["id"], "reception", x["milli"], x["total"], None, "reception", rid)
-    audit(c, u["id"], "reception_validee", "receipt", rid, {"supplier": s["name"], "number": number, "total": total, "lignes": len(lines) + len(misc), "divers": divers, "doublon_force": dup})
+    audit(c, u["id"], "reception_validee", "receipt", rid, {"supplier": s["name"], "number": number, "total": total, "lignes": len(lines) + len(misc), "divers": divers, "doublon_force": dup,
+                                                     "paye_par": "direction" if direction else "magasinier", "devise": devise, "taux": str(taux) if taux else None, "total_devise": total_dev})
     out = {"id": rid, "total": total}
     if inv:  # le bon vaut facture
         amount = money(inv.get("amount"), "Montant de la facture") if inv.get("amount") not in (None, "") else total
@@ -543,6 +571,7 @@ def link_receipts(c, inv_id, supplier, ids):
     for r in ids:
         rec = one(c, "SELECT * FROM receipts WHERE id=?", (r,))
         if not rec or rec["status"] != "validee" or rec["supplier_id"] != supplier: raise Err(f"Bon {r} : introuvable, annulé ou d'un autre fournisseur")
+        if val(c, "SELECT paye_par FROM receipts WHERE id=?", (r,)) == "direction": raise Err("Ce bon a été payé par la direction : il ne se rattache à aucune facture")
         other = one(c, "SELECT i.number FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=? AND ir.invoice_id<>? AND i.status='active'", (r, inv_id))
         if other: raise Err(f"Le bon {rec['number']} est déjà rapproché de la facture {other['number']}", 409)
         c.execute("DELETE FROM invoice_receipts WHERE receipt_id=?", (r,))
@@ -964,6 +993,7 @@ def report(c, d):
     R = {"period": kind, "start": start, "end": end}
     R["achats"] = rows(c, """SELECT s.name supplier, COUNT(*) nb, SUM(r.total) total FROM receipts r JOIN suppliers s ON s.id=r.supplier_id
                             WHERE r.status='validee' AND r.doc_date BETWEEN ? AND ? GROUP BY s.id ORDER BY total DESC""", (start, end))
+    R["achats_direction"] = val(c, "SELECT COALESCE(SUM(total),0) FROM receipts WHERE status='validee' AND paye_par='direction' AND doc_date BETWEEN ? AND ?", (start, end))
     R["factures"] = rows(c, """SELECT s.name supplier, COUNT(*) nb, SUM(i.amount) total FROM invoices i JOIN suppliers s ON s.id=i.supplier_id
                               WHERE i.status='active' AND i.kind='facture' AND i.doc_date BETWEEN ? AND ? GROUP BY s.id ORDER BY total DESC""", (start, end))
     R["paiements"] = rows(c, """SELECT s.name supplier, p.mode, COUNT(*) nb, SUM(p.amount) total FROM payments p JOIN invoices i ON i.id=p.invoice_id
@@ -1038,5 +1068,5 @@ def dashboard(c, u):
         "demandes": rows(c, "SELECT status,COUNT(*) n FROM payment_requests WHERE status IN ('brouillon','soumise','a_corriger','approuvee','partiellement_payee') GROUP BY status"),
         "inventaires_a_valider": val(c, "SELECT COUNT(*) FROM inventories WHERE status='soumis'"),
         "factures_sans_bon": val(c, "SELECT COUNT(*) FROM invoices i WHERE status='active' AND kind='facture' AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=i.id)"),
-        "bons_sans_facture": val(c, "SELECT COUNT(*) FROM receipts r WHERE status='validee' AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE receipt_id=r.id)"),
+        "bons_sans_facture": val(c, "SELECT COUNT(*) FROM receipts r WHERE status='validee' AND paye_par<>'direction' AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE receipt_id=r.id)"),
     }

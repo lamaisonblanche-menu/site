@@ -516,6 +516,27 @@ class T9ProduitsEtBilan(Base):
         x = next(a for a in R["achats_articles"] if a["item"] == "Saumon frais test")
         self.assertEqual(x["qty"], 22000)
 
+    def test_achat_direction_euros_et_dinars(self):
+        """v1.10.0 : achat payé par la direction, sans facture, en € (converti en DA) ou en DA."""
+        chaise = self.item("Chaise terrasse test", "u")
+        r = self.ok(self.m("reception", {"paye_par": "direction", "devise": "EUR", "taux": "250", "lines": [{"item_id": chaise, "qty": "36", "unit": "u", "unit_price": "45,50"}],
+                                         "invoice": {"number": "X"}, "client_uid": U()}))
+        self.assertEqual(r["total"], 36 * 4550 * 250)  # 1 638 € x 250 = 409 500 DA
+        self.assertNotIn("invoice_id", r)
+        self.assertEqual(self.stock(chaise), (36000, 36 * 4550 * 250))
+        b = self.m("reception/%d" % r["id"])
+        self.assertEqual((b["paye_par"], b["devise"], b["total_devise"], b["supplier"]), ("direction", "EUR", 36 * 4550, "Achat direction (sans facture)"))
+        self.assertEqual(b["lines"][0]["unit_price_devise"], 4550)
+        self.assertNotIn(r["id"], [x["id"] for x in self.m("receptions?sans_facture=1")])
+        self.assertEqual(self.m("session")["settings"]["taux_euro"], "250")
+        sup = self.supplier("Fournisseur direction DA test")
+        r2 = self.ok(self.m("reception", {"paye_par": "direction", "supplier_id": sup, "lines": [{"item_id": chaise, "qty": "2", "unit": "u", "unit_price": "12000"}], "client_uid": U()}))
+        self.assertEqual(r2["total"], 2400000)
+        inv = self.m("facture", {"supplier_id": sup, "number": "F-DIR", "amount": "24000", "receipt_ids": [r2["id"]], "client_uid": U()})
+        self.assertEqual(inv.get("status"), 400)
+        self.assertGreaterEqual(self.m("rapport?period=semaine")["achats_direction"], 36 * 4550 * 250 + 2400000)
+        self.assertEqual(self.m("reception", {"paye_par": "direction", "devise": "EUR", "lines": [{"item_id": chaise, "qty": "1", "unit": "u", "unit_price": "1"}], "client_uid": U()}).get("status"), 400)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

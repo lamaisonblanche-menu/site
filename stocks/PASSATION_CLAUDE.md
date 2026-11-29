@@ -131,3 +131,9 @@ Le prototype a été réécrit (v1.0.0). État, tests et anomalies restantes : `
 - Nouveau produit SANS facture : bouton « ＋ Nouveau produit » (page Stock) ; le produit entre dans la liste avec un stock 0, puis se retrouve dans les bons. Marche aussi SANS Wi-Fi : `OQ.addItem` (numéro provisoire négatif dans `S.ref.items`, `provisoire: true`), envoyé avant les bons de la file ; `OQ.remap` remplace le numéro provisoire par le vrai. Le serveur accepte `reprendre_existant` (renvoie l'article actif de même nom et même unité au lieu d'un 409).
 - Bilan d'un produit : fiche article (clic dans Stock) → « Achats et consommation » : 1/3/6 mois, 1 an, depuis le début ou dates libres ; quantité achetée, montant, prix moyen, par mois, par fournisseur, sorties par service, liste des bons. API `GET /api/article/<id>/bilan?start&end` (`M.item_summary`, dates des bons). Rapports : tableau « Achats par article » (`achats_articles`).
 - Pages Réceptions/Sorties : sans Wi-Fi et sans liste en cache, la page reste utilisable (bouton de saisie gardé).
+
+## 1.10.0 (29/11/2026, Claude) — achats payés par la direction, en DA ou en €
+- Nouvelle réception : « Qui a payé ? » (magasinier / direction) et « Monnaie » (DA / €, avec le taux 1 € = … DA, retenu pour la fois suivante dans `settings.taux_euro`).
+- Payé par la direction (`receipts.paye_par='direction'`) : la marchandise entre dans le stock, jamais de facture ni de dette, exclu des « bons sans facture » et du rapprochement ; fournisseur facultatif (fournisseur automatique « Achat direction (sans facture) »).
+- En euros : prix saisis en €, convertis en DA au taux du bon pour le stock (CUMP) ; montants d'origine gardés (`receipts.devise/taux/total_devise`, `receipt_lines.unit_price_devise`, `receipt_misc_lines.amount_devise`). Migration SCHEMA_V4.
+- Rapport : `achats_direction` (« dont … payés par la direction »). Bon PDF : mention direction + montant en €.

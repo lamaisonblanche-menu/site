@@ -109,7 +109,7 @@ def items_full(c):
 def get_routes(c, u, path, q):
     if path == "/api/session":
         return {"user": {k: u[k] for k in ("id", "username", "display_name", "role", "must_change")}, "version": VERSION,
-                "settings": {"week_start": int(D.setting(c, "week_start"))}, "services": D.SERVICES, "issue_kinds": M.ISSUE_KINDS, "pay_modes": DOC.MODES,
+                "settings": {"week_start": int(D.setting(c, "week_start")), "taux_euro": D.setting(c, "taux_euro") or ""}, "services": D.SERVICES, "issue_kinds": M.ISSUE_KINDS, "pay_modes": DOC.MODES,
                 "base_units": D.BASE_UNITS, "pdf": bool(DOC.find_browser()), "today": date.today().isoformat()}
     if path == "/api/referentiel":
         return {"suppliers": rows(c, "SELECT * FROM suppliers ORDER BY name"), "items": items_full(c)}
@@ -121,7 +121,7 @@ def get_routes(c, u, path, q):
         if q1(q, "supplier"): sql += " AND r.supplier_id=?"; args.append(q1(q, "supplier"))
         if q1(q, "start"): sql += " AND r.doc_date>=?"; args.append(q1(q, "start"))
         if q1(q, "end"): sql += " AND r.doc_date<=?"; args.append(q1(q, "end"))
-        if q1(q, "sans_facture"): sql += " AND r.status='validee' AND NOT EXISTS(SELECT 1 FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=r.id AND i.status='active')"
+        if q1(q, "sans_facture"): sql += " AND r.status='validee' AND r.paye_par<>'direction' AND NOT EXISTS(SELECT 1 FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=r.id AND i.status='active')"
         if q1(q, "q"): sql += " AND (r.number LIKE ? OR s.name LIKE ?)"; args += ["%" + q1(q, "q") + "%"] * 2
         return rows(c, sql + " ORDER BY r.doc_date DESC,r.id DESC LIMIT 500", args)
     m = re.fullmatch(r"/api/reception/(\d+)", path)

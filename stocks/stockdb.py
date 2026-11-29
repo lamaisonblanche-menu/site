@@ -182,7 +182,16 @@ DROP TABLE issue_slips;
 ALTER TABLE issue_slips_v3 RENAME TO issue_slips;
 """  # v1.7.0 : service Pâtisserie
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
+SCHEMA_V4 = """
+ALTER TABLE receipts ADD COLUMN paye_par TEXT NOT NULL DEFAULT 'magasinier';
+ALTER TABLE receipts ADD COLUMN devise TEXT NOT NULL DEFAULT 'DA';
+ALTER TABLE receipts ADD COLUMN taux REAL;
+ALTER TABLE receipts ADD COLUMN total_devise INTEGER;
+ALTER TABLE receipt_lines ADD COLUMN unit_price_devise INTEGER;
+ALTER TABLE receipt_misc_lines ADD COLUMN amount_devise INTEGER;
+"""  # v1.10.0 : achat payé par la direction (sans facture), en dinars ou en euros
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
 
 DEFAULT_SETTINGS = {
     "week_start": "0",            # 0 = dimanche … 6 = samedi (semaine algérienne : dimanche → samedi)
