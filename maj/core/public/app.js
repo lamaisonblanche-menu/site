@@ -1799,14 +1799,48 @@ Object.assign(A, {
 // ------------------------------------------------------------ Commandes QR des clients (3.6.0)
 // Bouton flottant en bas à droite + petit panneau : n'empêche jamais de travailler sur le reste de l'écran.
 S.qr = { ouvert: false, retirer: {}, refus: null, vus: null };
-function qrSurveiller() {
-  const q = S.etat && S.etat.qr; if (!q) return;
-  const ids = new Set(q.attente.filter(x => x.statut === 'attente').map(x => x.id));
-  if (S.qr.vus) {
-    const nv = q.attente.filter(x => x.statut === 'attente' && !S.qr.vus.has(x.id));
-    if (nv.length && q.son) bip(3);
-  }
+// 3.12.1 : sonnerie bien audible (3 fois ding-dong) à chaque nouvelle commande, rappel toutes les 30 s tant qu'elle attend
+function sonQr() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    for (let r = 0; r < 3; r++) [1319, 988].forEach((f, i) => {
+      const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      const t = actx.currentTime + r * .9 + i * .35; g.gain.setValueAtTime(.001, t); g.gain.exponentialRampToValueAtTime(.7, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + .5); o.start(t); o.stop(t + .52);
+    });
+  } catch (e) {}
+}
+function qrSonner(attente, son) {
+  if (!son) { S.qr.vus = new Set(attente.map(x => x.id)); return; }
+  const ids = new Set(attente.map(x => x.id));
+  const nv = S.qr.vus ? attente.filter(x => !S.qr.vus.has(x.id)) : [];
+  if (nv.length || (attente.length && Date.now() - (S.qr.dernierSon || 0) > 30000 && S.qr.vus)) { sonQr(); S.qr.dernierSon = Date.now(); }
   S.qr.vus = ids;
+}
+function qrSurveiller() {
+  const q = S.etat && S.etat.qr; if (!q || !q.actif) return;
+  qrSonner(q.attente.filter(x => x.statut === 'attente'), q.son);
+}
+// 3.12.1 : même sans personne de connecté (écran de connexion, écran laissé en veille), les commandes QR s'affichent et sonnent
+S.qrVeille = null;
+async function qrVeiller() {
+  if (S.token && S.etat && S.view !== 'login') return;
+  try {
+    const r = await fetch('/api/qr/alerte'); if (!r.ok) return;
+    const j = await r.json();
+    const avant = JSON.stringify(S.qrVeille && S.qrVeille.attente.map(x => x.id));
+    S.qrVeille = j.actif ? j : null;
+    if (j.actif) qrSonner(j.attente, j.son);
+    if (S.view === 'login' && avant !== JSON.stringify(S.qrVeille && S.qrVeille.attente.map(x => x.id))) render();
+  } catch (e) {}
+}
+setInterval(qrVeiller, 3000);
+function qrBanniereVeille() {
+  const q = S.qrVeille; if (!q || !q.attente.length) return '';
+  const p = q.attente[0], n = q.attente.length;
+  const titre = (p.type === 'addition' ? 'Addition demandée' : 'Nouvelle commande QR') + (n > 1 ? ' (+' + (n - 1) + ')' : '');
+  return `<div id="qralerte" class="veille"><span class="tx"><span class="ti">📱 ${titre}</span>
+    <span class="li">${esc(p.salleNom)} · Table ${esc(p.table || '?')} — connectez-vous (badge ou code) pour la valider</span></span></div>`;
 }
 function qrWidget() {
   if (!peut('serveur')) return '';
@@ -1885,6 +1919,7 @@ function render() {
     }
   }
   if (S.etat && S.view !== 'login') h += qrWidget();
+  else if (S.view === 'login') h += qrBanniereVeille();
   const qp = app.querySelector('.qr-panel'), qrScroll = qp ? qp.scrollTop : 0;
   app.innerHTML = h;
   { const np = app.querySelector('.qr-panel'); if (np) np.scrollTop = qrScroll; }

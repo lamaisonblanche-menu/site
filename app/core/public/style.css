@@ -693,3 +693,4 @@ body.vkb-on .mbox{max-height:100%}
 #qralerte .li{font-size:clamp(16px,2.3vw,26px);margin-top:6px}
 #qralerte .ok{flex:none;background:#fff;color:var(--bad);font-weight:800;font-size:clamp(16px,2.2vw,24px);padding:10px clamp(10px,2vw,24px);border-radius:12px}
 .qr-fab.alerte ~ .qr-panel,.qr-panel{bottom:112px;max-height:calc(100vh - 140px)}
+#qralerte.veille{cursor:default;animation:qrpulse 1.2s infinite}

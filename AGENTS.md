@@ -311,3 +311,8 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Le restaurant ferme désormais à minuit (Mustapha et Abdou 16:00-00:00) ; vendredi ouverture 16h.
 - Gestion → Pointage : tableau du planning modifiable + colonne « Prévu » + retard en minutes (arrivée − début prévu) par pointage
   et total par personne. API : `GET/POST /api/admin/planning`. Zoheir n'a pas de repos fixe (il cumule ses repos).
+
+### 3.12.1 (29/11/2026, Claude) — commandes QR visibles sans être connecté + sonnerie (demande de Manil)
+- `GET /api/qr/alerte` (publique, dans la liste `publique` de server.js, `alerte()` dans qr.js) : commandes QR en attente sans le détail des plats (salle, table, type).
+- Écran de connexion : `qrVeiller()` interroge toutes les 3 s ; grand bandeau rouge `qrBanniereVeille()` « Nouvelle commande QR · Table X — connectez-vous pour la valider ». La validation demande toujours un serveur/caissier connecté.
+- Son : `sonQr()` (3 × ding-dong, fort) à chaque nouvelle commande, connecté ou non, puis rappel toutes les 30 s tant qu'une commande attend (`qrSonner`). Toujours coupé par la case « Son à chaque nouvelle commande ».

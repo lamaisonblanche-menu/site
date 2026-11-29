@@ -229,10 +229,18 @@ module.exports = function qrCommandes(K) {
       pauses: c.pauses || {},
     };
   }
+  // 3.12.1 : alerte visible même quand personne n'est connecté (écran de connexion) — sans le détail des plats
+  function alerte() {
+    const c = cfg(); if (!c.actif) return { actif: false, son: false, attente: [] };
+    const limite = now() - 12 * 3600000;
+    return { actif: true, son: c.son !== false, attente: D().qrInbox.filter(x => x.recu > limite && x.statut === 'attente').slice(-20)
+      .map(x => ({ id: x.id, type: x.type, salleNom: x.salle ? salleNom(x.salle) : '?', table: x.table, recu: x.recu })) };
+  }
   function trouver(id) { const it = D().qrInbox.find(x => x.id === id); if (!it) E('Demande introuvable', 404); return it; }
   const ouverteDe = it => Object.values(D().commandes).find(x => x.statut === 'ouverte' && x.salle === it.salle && x.table === it.table);
 
   const R = K.routes;
+  R['GET /api/qr/alerte'] = () => alerte();
   const impressionsEnCours = new Set();
   R['POST /api/qr/accepter'] = async (b, u) => {
     if (!peut(u, 'serveur')) E('Non autorisé', 403);

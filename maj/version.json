@@ -1,11 +1,11 @@
 {
- "version": "3.12.0",
- "date": "2026-11-28T14:57:39.454Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.1",
+ "date": "2026-11-29T18:13:58.194Z",
+ "notes": "Commandes QR affichées même si personne n'est connecté, avec une sonnerie plus forte répétée toutes les 30 s tant qu'elles attendent",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "4ee3cbf41cc9299a8d53e8f0b03b6ab94af15583b82e386a10bd47aa51ca0d95"
+   "sha256": "c8c2a4fcdcd5ec75f9eb086a77f24fef63084a6c3d3d39e9b94341da2319bdf6"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "38be4b430a83851efbbb43d88b92db03fc96c60e165d3321e09739b2a2dccec4"
+   "sha256": "623f2b565775ab8a9b18a6fee410cc316ee13510c8dc0f551cd7ddd4e7ce0fb5"
   },
   {
    "chemin": "public/index.html",
@@ -33,7 +33,7 @@
   },
   {
    "chemin": "public/style.css",
-   "sha256": "cb1dbfa124b8ead13c6f486d71d8d331f3f84fd3b5cc4b67e7f72c38dc6feaca"
+   "sha256": "e01dc415056fecefdbff634b81383275d0c06598c9deccbd6b779cc4da279de5"
   },
   {
    "chemin": "public/suivi-client.js",
@@ -49,7 +49,7 @@
   },
   {
    "chemin": "qr.js",
-   "sha256": "30c731e7b2621fbb69f244939e06143b79c5ca0435c3b250dcd15a0b6dd57458"
+   "sha256": "7f9029f520091de9aa6dc5038fef70ed43e6ffecb459a2fbbb90096e97d2b497"
   },
   {
    "chemin": "seed-menu.json",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "5a6cbae528b19b1e0d033444785bd8f246db3bccf58fe8a5adbdf2021f3c47eb"
+   "sha256": "cdb87f6c289b8847a55848e3ffd2be30a5118710b11401232767680477c8e729"
   },
   {
    "chemin": "suivi.js",
