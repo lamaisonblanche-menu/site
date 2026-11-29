@@ -1,11 +1,11 @@
 {
- "version": "3.12.1",
- "date": "2026-11-29T18:14:08.442Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.2",
+ "date": "2026-11-29T18:19:12.895Z",
+ "notes": "Une commande à emporter peut passer directement sur une table (bouton Passer sur une table), la cuisine est prévenue de ne pas emballer",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "c8c2a4fcdcd5ec75f9eb086a77f24fef63084a6c3d3d39e9b94341da2319bdf6"
+   "sha256": "657062bd6c016c431fe7658173ba3611697eeb21357fd82faef0b7d21a491c3f"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "623f2b565775ab8a9b18a6fee410cc316ee13510c8dc0f551cd7ddd4e7ce0fb5"
+   "sha256": "f077904fbd133c067069720228236fbc581f49d7a05be8b5997cc17d7262201f"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "cdb87f6c289b8847a55848e3ffd2be30a5118710b11401232767680477c8e729"
+   "sha256": "0ddb5b1e648d57d6f8eee4e2485978d3c4d5ccfbc1078d1884df42200fcbd9f5"
   },
   {
    "chemin": "suivi.js",

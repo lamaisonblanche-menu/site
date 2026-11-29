@@ -843,6 +843,23 @@ const heure = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', 
 const dateH = ts => new Date(ts).toLocaleDateString('fr-FR') + ' ' + heure(ts);
 function salleNom(id) { const s = db.config.salles.find(x => x.id === id); return s ? s.nom : (id === 'comptoir' ? 'Comptoir' : id === 'emporter' ? 'À emporter' : id); }
 // titre d'une commande sur les bons : « TABLE 7 » ou « À EMPORTER E3 »
+// 3.12.2 : bon « MESSAGE » aux postes qui ont déjà reçu la commande à emporter : elle est maintenant servie sur place
+async function avisSurPlace(avis, c, u) {
+  const erreurs = [];
+  if (!avis || !avis.postes.length) return erreurs;
+  const texte = 'ETAIT ' + avis.ancien + ' -> MAINTENANT SUR PLACE ' + titreCmd(c) + '. NE PAS EMBALLER';
+  for (const poste of avis.postes) {
+    db.seq.bon++;
+    db.bons.push({ id: 'B' + db.seq.bon, cmdId: c.id, salle: c.salle, table: c.table, serveurId: u.id, poste, ts: now(), suite: 0, type: 'message', etat: 'a_faire', lignes: [{ qte: '', nom: texte, opts: [], note: '' }] });
+    const d = new Doc().fonce();
+    d.center(1).size(2).bold(1).t('MESSAGE').size(0).bold(0).center(0).line('=');
+    d.size(2).bold(1).t(titreCmd(c)).size(0).bold(0).t(nomUser(u.id) + '   ' + heure(now())).line();
+    d.tw(texte, 2).line().cut();
+    const r = await imprimer(poste, d); if (!r.ok) erreurs.push(r.erreur);
+  }
+  save();
+  return erreurs;
+}
 function titreCmd(c) { return c.salle === 'emporter' ? 'À EMPORTER ' + c.table : c.salle === 'comptoir' ? 'COMPTOIR' : 'TABLE ' + c.table; }
 function infosEmporter(d, c) {
   if (c.salle !== 'emporter') return;
@@ -1895,8 +1912,12 @@ const routes = {
   },
   'POST /api/commande/modifier': async (b, u) => {
     const c = getCmd(b.id);
-    if (b.salle && b.table && !peut(u, 'maitre')) E('Seuls la caisse et le maître d\'hôtel peuvent transférer ou regrouper une table', 403);
+    // 3.12.2 : une commande à emporter peut passer sur une table par tout serveur (le client finalement mange sur place)
+    const versTable = c.salle === 'emporter' && b.salle && b.table && b.salle !== 'emporter' && b.salle !== 'comptoir';
+    if (b.salle && b.table && !peut(u, 'maitre') && !(versTable && peut(u, 'serveur'))) E('Seuls la caisse et le maître d\'hôtel peuvent transférer ou regrouper une table', 403);
     if (b.couverts) c.couverts = Math.max(1, +b.couverts);
+    let avis = null;
+    if (versTable) avis = { ancien: 'A EMPORTER ' + c.table, postes: [...new Set(db.bons.filter(bn => bn.cmdId === c.id && bn.type !== 'message').map(bn => bn.poste))].filter(p => postesBons().includes(p)) };
     if (b.salle && b.table) {
       const t = String(b.table);
       const occ = Object.values(db.commandes).find(x => x.statut === 'ouverte' && x.id !== c.id && x.salle === b.salle && x.table === t);
@@ -1922,8 +1943,9 @@ const routes = {
           for (const bn of db.bons) if (bn.cmdId === occ.id && bn.etat === 'attente' && bn.lignes.some(x => ids.has(x.id))) { bn.etat = 'a_faire'; bn.ts = now(); bn.reclame = true; }
         }
         save();
+        const erreursAvis = avis ? await avisSurPlace(avis, occ, u) : [];
         if (aLancer.length) {
-          const erreurs = [];
+          const erreurs = [...erreursAvis];
           for (const poste of postesBons()) {
             const lp = aLancer.filter(l => postesDe(l.pid).includes(poste));
             if (!lp.length) continue;
@@ -1936,16 +1958,19 @@ const routes = {
           }
           if (erreurs.length) return { ...occ, erreurs };
         }
+        if (erreursAvis.length) return { ...occ, erreurs: erreursAvis };
         return occ;
       }
       journal(u, 'transfert table', salleNom(c.salle) + ' ' + c.table + ' -> ' + salleNom(b.salle) + ' ' + t);
       c.salle = b.salle; c.table = t;
+      if (versTable) { c.retrait = null; for (const bn of db.bons) if (bn.cmdId === c.id) { bn.salle = c.salle; bn.table = c.table; } }
     }
     if (b.serveurId && peut(u, 'caissier')) c.serveurId = b.serveurId;
     if (b.note !== undefined) c.note = String(b.note).slice(0, 160);
     if (b.client) c.client = { nom: String(b.client.nom || '').slice(0, 40), tel: String(b.client.tel || '').slice(0, 20) };
     if (b.retrait !== undefined) c.retrait = +b.retrait || null;
     save();
+    if (avis) { const erreurs = await avisSurPlace(avis, c, u); if (erreurs.length) return { ...c, erreurs }; }
     return c;
   },
   'POST /api/commande/fermer-vide': (b, u) => {

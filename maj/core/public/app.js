@@ -410,7 +410,8 @@ function viewCommande() {
         <button class="ib ${c.note ? 'on' : ''}" onclick="A.noteCmd()" title="Note pour toute la commande">💬</button>
         <button class="ib" onclick="A.menuCmd()" title="Plus d'actions">⋯</button>
       </div>
-      ${c.salle === 'emporter' ? `<div class="tk-b emp" onclick="A.infosEmporter()">🥡 <b>${esc((c.client && c.client.nom) || 'Client')}</b>${c.client && c.client.tel ? ' · ' + esc(c.client.tel) : ''} · retrait ${c.retrait ? hm(c.retrait) : 'dès que possible'} <span class="lk">modifier</span></div>` : ''}
+      ${c.salle === 'emporter' ? `<div class="tk-b emp" onclick="A.infosEmporter()">🥡 <b>${esc((c.client && c.client.nom) || 'Client')}</b>${c.client && c.client.tel ? ' · ' + esc(c.client.tel) : ''} · retrait ${c.retrait ? hm(c.retrait) : 'dès que possible'} <span class="lk">modifier</span></div>
+        <div class="tk-b emp"><button class="btn sm dark" style="width:100%" onclick="A.transfert()">🍽 Passer sur une table (le client mange sur place)</button></div>` : ''}
       ${c.note ? `<div class="tk-b note" onclick="A.noteCmd()">💬 ${esc(c.note)}</div>` : ''}
       ${prets.length ? `<div class="tk-b pret">🔔 Prêt : ${prets.map(p => esc(p.lignes.join(', '))).join(' — ')}<button class="btn sm ok" onclick="A.servi()">Servi</button></div>` : ''}
       ${att.length ? `<div class="tk-b wait">⏸ ${prochaine} en attente<button class="btn sm blue" onclick="A.reclamer()">Réclamer ${prochaine.toLowerCase()}</button></div>` : ''}
@@ -1183,15 +1184,15 @@ const A = window.A = {
       <button class="btn ghost" onclick="A.close()">Fermer</button></div>`);
   },
   transfert() {
-    const c = cmd(); let salle = c.salle === 'comptoir' ? S.etat.config.salles[0].id : c.salle;
-    const draw = () => { const s = S.etat.config.salles.find(x => x.id === salle); modal(mh('Transférer vers…') + `<div class="chips">${S.etat.config.salles.map(x => `<button class="chip ${x.id === salle ? 'on' : ''}" onclick="A.ts('${x.id}')">${esc(x.nom)}</button>`).join('')}</div>
+    const c = cmd(); let salle = S.etat.config.salles.some(x => x.id === c.salle) ? c.salle : (S.salle && S.etat.config.salles.some(x => x.id === S.salle) ? S.salle : S.etat.config.salles[0].id);
+    const draw = () => { const s = S.etat.config.salles.find(x => x.id === salle); modal(mh(c.salle === 'emporter' ? 'Passer sur une table (sur place)' : 'Transférer vers…') + `<div class="chips">${S.etat.config.salles.map(x => `<button class="chip ${x.id === salle ? 'on' : ''}" onclick="A.ts('${x.id}')">${esc(x.nom)}</button>`).join('')}</div>
       <p class="muted">Les tables en noir sont occupées : si vous en choisissez une, les deux tables sont regroupées.</p>
       <div class="chips">${s.tables.map(t => { const occ = S.etat.commandes.find(k => k.salle === salle && k.table === t.n && k.id !== c.id); return `<button class="chip ${occ ? 'on' : ''}" onclick="A.tt('${jsq(t.n)}')">${esc(t.n)}</button>`; }).join('')}</div>`, true); };
     A.ts = id => { salle = id; draw(); };
     A.tt = t => act(async () => {
       const occupee = S.etat.commandes.some(k => k.salle === salle && k.table === t && k.id !== c.id);
       if (occupee && !confirm('Regrouper ces deux tables ?')) return;
-      const r = await api('/api/commande/modifier', { id: c.id, salle, table: t, confirmerFusion: occupee }); closeModal(); S.cmdId = r.id; S.salle = salle; if (r.erreurs && r.erreurs.length) showErrs(r); else toast('Table transférée ✓'); refresh(); });
+      const r = await api('/api/commande/modifier', { id: c.id, salle, table: t, confirmerFusion: occupee }); closeModal(); S.cmdId = r.id; S.salle = salle; if (r.erreurs && r.erreurs.length) showErrs(r); else toast(c.salle === 'emporter' ? 'Commande passée sur la table ' + t + ' ✓' : 'Table transférée ✓'); refresh(); });
     draw();
   },
   couverts() { const c = cmd(); let n = c.couverts; const draw = () => modal(mh('Couverts') + `<div class="qty"><button onclick="A.cv(-1)">−</button><span>${n}</span><button onclick="A.cv(1)">+</button></div><div class="mf"><button class="btn dark" onclick="A.ok()">OK</button></div>`); A.cv = d => { n = Math.max(1, n + d); draw(); }; A.ok = () => act(async () => { await api('/api/commande/modifier', { id: c.id, couverts: n }); closeModal(); refresh(); }); draw(); },
@@ -1661,7 +1662,7 @@ Object.assign(A, {
     const c = cmd(); const caisse = peut('caissier');
     const b = (ic, t, fn, cls = '') => `<button class="gb ${cls}" onclick="A.close();${fn}">${ic}<span>${t}</span></button>`;
     modal(mh(esc(titreCmd(c))) + `<div class="grille">
-      ${b('🧾', 'Addition', 'A.addition()')}${peut('maitre') ? b('⇄', 'Transférer / regrouper', 'A.transfert()') : ''}${b('👥', 'Couverts', 'A.couverts()')}
+      ${b('🧾', 'Addition', 'A.addition()')}${peut('maitre') ? b('⇄', 'Transférer / regrouper', 'A.transfert()') : c.salle === 'emporter' ? b('🍽', 'Passer sur une table', 'A.transfert()') : ''}${b('👥', 'Couverts', 'A.couverts()')}
       ${b('✉', 'Message à la cuisine', 'A.message()')}${b('🖨', 'Réimprimer les bons', 'A.rebons()')}${enAttente(c).length ? b('⏩', 'Tout lancer maintenant', 'A.toutEnvoyer()') : ''}
       ${c.salle === 'emporter' ? b('🥡', 'Client et heure de retrait', 'A.infosEmporter()') : ''}
       ${caisse ? b('✂', 'Séparer l’addition', 'A.separer()') + b('％', 'Remise', 'A.encaisser(\'especes\',null,true)') + b('💳', 'Autres paiements', 'A.encaisser(\'tpe\')') + b('🧑‍🍳', 'Changer de serveur', 'A.chServeur()') + b('⛔', 'Ruptures', 'A.ruptures()') : ''}

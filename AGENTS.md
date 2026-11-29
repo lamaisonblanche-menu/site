@@ -316,3 +316,8 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - `GET /api/qr/alerte` (publique, dans la liste `publique` de server.js, `alerte()` dans qr.js) : commandes QR en attente sans le détail des plats (salle, table, type).
 - Écran de connexion : `qrVeiller()` interroge toutes les 3 s ; grand bandeau rouge `qrBanniereVeille()` « Nouvelle commande QR · Table X — connectez-vous pour la valider ». La validation demande toujours un serveur/caissier connecté.
 - Son : `sonQr()` (3 × ding-dong, fort) à chaque nouvelle commande, connecté ou non, puis rappel toutes les 30 s tant qu'une commande attend (`qrSonner`). Toujours coupé par la case « Son à chaque nouvelle commande ».
+
+### 3.12.2 (29/11/2026, Claude) — commande à emporter passée sur une table (demande de Manil)
+- Commande À emporter : bouton « 🍽 Passer sur une table (le client mange sur place) » sous le bandeau client, et dans le menu ⋯. Ouvre la fenêtre de transfert (qui plantait avant pour une commande à emporter : la salle « emporter » n'existe pas dans le plan).
+- `POST /api/commande/modifier` : à emporter → table autorisé pour tout serveur (`versTable`) ; table → table reste réservé à la caisse et au maître d'hôtel. Table occupée = regroupement (confirmation). `retrait` vidé, bons rattachés à la nouvelle table.
+- `avisSurPlace()` : si des bons étaient déjà partis, bon « MESSAGE » aux mêmes postes : « ETAIT A EMPORTER E3 -> MAINTENANT SUR PLACE TABLE 17. NE PAS EMBALLER ».
