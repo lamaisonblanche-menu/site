@@ -1,7 +1,7 @@
 {
  "version": "3.12.3",
- "date": "2026-11-29T18:39:52.161Z",
- "notes": "Avant chaque bon, la caisse vérifie que l'imprimante a du papier et le capot fermé ; sinon alerte rouge et réimpression automatique dès que c'est réglé",
+ "date": "2026-11-29T18:40:04.520Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
