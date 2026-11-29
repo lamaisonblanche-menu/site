@@ -1,7 +1,7 @@
 {
  "version": "3.12.2",
- "date": "2026-11-29T18:19:12.895Z",
- "notes": "Une commande à emporter peut passer directement sur une table (bouton Passer sur une table), la cuisine est prévenue de ne pas emballer",
+ "date": "2026-11-29T18:19:31.527Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
