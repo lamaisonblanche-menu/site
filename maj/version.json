@@ -1,11 +1,11 @@
 {
- "version": "3.12.4",
- "date": "2026-11-30T02:55:17.136Z",
- "notes": "À emporter passée sur une table : la commande suivante ne rouvre plus celle d'un autre client ; retards au pointage comptés une seule fois par jour",
+ "version": "3.12.5",
+ "date": "2026-11-30T09:01:42.967Z",
+ "notes": "À emporter passée sur une table : plus de commandes mélangées ; retards au pointage justes ; détail de la table 18 dans le mail de rase",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "5cc778d1706795315f05298c95d77eed576a5cdc850b2eb0b71870e5ed669e17"
+   "sha256": "6950a3d7a481c16de40e3c721441564e076496a28665a045f00a74c85cc231f1"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "4a75a92fe8b62edb56bf14cb93681a19cafd85824032e932af27df50dd2e2845"
+   "sha256": "f142272478287f4e797846378bcbfa9362ceedaa1b8f63a435562084e6059c45"
   },
   {
    "chemin": "suivi.js",

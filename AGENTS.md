@@ -342,3 +342,13 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Proposé, non fait : un serveur peut toujours ouvrir la table 18 (offerte) ou y passer une commande à emporter — lister les tickets de la
   table 18 dans le mail de rase ; « Prévu » et « Retard » dans l'export des pointages ; seuil de remise avec code du responsable.
 
+### 3.12.5 (30/11/2026, Claude) — suite de l'analyse (demande de Manil : « corrige tout », même branche et même PR #30)
+- Mail de rase (`mailRase`) : bloc « Table 18 offerte — détail » (heure, n° de ticket, montant, serveur, caissier) juste avant la ligne
+  `DONNEES-CAISSE`, qui ne change pas. Rien de plus sur le rapport Z imprimé.
+- Export des pointages : colonnes « Prévu » et « Retard (min) » ajoutées à la fin (`avecPlanning`).
+- `avantEnvoi` : pause de 150 ms entre la question d'état à l'imprimante et l'envoi du bon (même délai qu'entre deux bons). Précaution,
+  testée seulement avec une fausse imprimante.
+- Test : `app/tests/detail-patron-export.test.js`.
+- Non fait, en attente de la réponse de Manil : code du responsable au-dessus d'un seuil de remise (quel seuil ?) ; interdire aux serveurs
+  d'ouvrir la table 18.
+

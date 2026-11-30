@@ -835,6 +835,9 @@ async function avantEnvoi(p) {
   const e = await etatImprimanteReseau(p, 1200).catch(() => ({ etat: 'inconnu' }));
   if (e.etat === 'inconnu') { sansEtat.set(cle, now() + 600000); return null; }
   if (e.etat === 'probleme' && /PLUS DE PAPIER|hors ligne/.test(e.detail)) return e.detail;
+  // 3.12.5 : petite pause après la question d'état, comme entre deux bons (150 ms) : beaucoup d'imprimantes n'acceptent
+  // qu'une connexion à la fois et il leur faut un instant pour libérer celle qu'on vient de fermer.
+  if (e.etat !== 'injoignable') await new Promise(ok => setTimeout(ok, 150));
   return null; // ok, ou injoignable (géré par l'envoi normal)
 }
 function essaiReseau(p, buf) {
@@ -1161,7 +1164,12 @@ function mailRase(j, r, rase) {
   const m = db.config.mail || {};
   const d = raseAppli(j, r, rase);
   const jour = new Date(j.date + 'T12:00').toLocaleDateString('fr-FR');
-  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') +
+  // 3.12.5 : détail des tickets de la table du patron (toujours offerte, sans code) : heure, montant, serveur, caissier.
+  // Dans le mail seulement, avant la ligne DONNEES-CAISSE (qui ne change pas).
+  const tkPatron = db.tickets.filter(t => t.jour === j.id && !t.annule && t.patron);
+  const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
+    tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
+  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\n';
   const auto = rase.compte === null || rase.automatique;
   return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
@@ -2634,8 +2642,9 @@ const server = http.createServer(async (req, res) => {
         nom = 'tickets'; rows = [['Ticket', 'Date', 'Heure', 'Salle', 'Table', 'Couverts', 'Serveur', 'Caissier', 'Total', 'Remise', 'Net', 'Paiement', 'Société', 'Annulé']];
         for (const t of db.tickets) if (t.date >= du && t.date <= au) rows.push([t.num, t.date, heure(t.ts), salleNom(t.salle), t.table, t.couverts, t.serveur, t.caissier, t.total, t.remise, t.net, paiementsDe(t).map(p => MODES[p.mode] + ' ' + p.montant).join(' + '), [t.societe, t.reference].filter(Boolean).join(' '), t.annule ? 'oui' : '']);
       } else if (url.pathname === '/export/pointages.csv') {
-        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par']];
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '']); }
+        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)']];
+        // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard]); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {
