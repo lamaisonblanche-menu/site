@@ -744,8 +744,8 @@ function admPlanning() {
   const ids = adm.planning.users.filter(u => P[u.id] || S.planAjout === u.id);
   const autres = adm.planning.users.filter(u => !ids.includes(u));
   return `<div class="panel"><h3>Planning (horaires prévus) <span class="pill">vide = repos</span></h3>
-    <table class="l"><tr><th>Nom</th>${J.map(j => `<th>${j}</th>`).join('')}</tr>
-    ${ids.map(u => `<tr><td>${esc(u.nom)}</td>${J.map((_, i) => `<td><input value="${esc((P[u.id] || [])[i] || '')}" placeholder="repos" style="width:118px" onchange="A.planSet('${u.id}',${i},this.value)"></td>`).join('')}</tr>`).join('')}</table>
+    <table class="l" style="table-layout:fixed;width:100%"><tr><th style="width:92px">Nom</th>${J.map(j => `<th>${j}</th>`).join('')}</tr>
+    ${ids.map(u => `<tr><td>${esc(u.nom)}</td>${J.map((_, i) => `<td><input value="${esc((P[u.id] || [])[i] || '')}" placeholder="repos" style="width:100%;min-width:0;padding-left:5px;padding-right:5px;font-size:14px" onchange="A.planSet('${u.id}',${i},this.value)"></td>`).join('')}</tr>`).join('')}</table>
     <div class="row" style="margin-top:10px"><select onchange="S.planAjout=this.value;render()"><option value="">+ Ajouter une personne…</option>${autres.map(u => `<option value="${u.id}">${esc(u.nom)}</option>`).join('')}</select>
     <span class="grow muted">Format 11:00-23:00 · « 00:00 » en fin = minuit</span><button class="btn dark" onclick="A.planSave()">Enregistrer le planning</button></div></div>`;
 }

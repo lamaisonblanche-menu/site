@@ -1,11 +1,11 @@
 {
- "version": "3.12.3",
- "date": "2026-11-29T18:40:04.520Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.4",
+ "date": "2026-11-30T02:55:17.136Z",
+ "notes": "À emporter passée sur une table : la commande suivante ne rouvre plus celle d'un autre client ; retards au pointage comptés une seule fois par jour",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "fa682ae9d943f5c8076e68335c9ba3ab4d063ad035c07ac6928653dd4ac50af7"
+   "sha256": "5cc778d1706795315f05298c95d77eed576a5cdc850b2eb0b71870e5ed669e17"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "f077904fbd133c067069720228236fbc581f49d7a05be8b5997cc17d7262201f"
+   "sha256": "1e8623c9dcf05f6c8fe2eebebc90d0c1677c660a672af37c241f2e2f8763035a"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "ff7ff1626a7ad65f78f0212f04f3b5d24efbf8cebe762acdd281d043fff41482"
+   "sha256": "4a75a92fe8b62edb56bf14cb93681a19cafd85824032e932af27df50dd2e2845"
   },
   {
    "chemin": "suivi.js",

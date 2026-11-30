@@ -326,3 +326,19 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Commande rejouée à l'identique en test : bons cuisine et asiatique bien produits → pas de bug d'aiguillage. Cause la plus probable : imprimante cuisine sans papier / capot ouvert, qui accepte le bon sur le réseau sans l'imprimer (noté « transmis »).
 - `avantEnvoi(p)` dans `imprimerReseau` : avant chaque envoi réseau, état demandé (`etatImprimanteReseau(p, 1200)`, DLE EOT 1/4). « PLUS DE PAPIER » ou « hors ligne » → échec « … — rien imprimé » (alertes, carte QR rouge, `reessayerBons` toutes les 20 s). Imprimante qui ne répond pas à la question d'état : envoi normal, plus interrogée pendant 10 min (`sansEtat`).
 - À vérifier au restaurant : Gestion → Diagnostic → historique des impressions de la commande du 29/11 vers 19h30.
+
+### 3.12.4 (30/11/2026, Claude) — analyse quotidienne (branche `analyse/2026-11-30`, PR à valider par Manil)
+- BUG corrigé : numéro des commandes à emporter (`POST /api/commande/ouvrir`). Il était calculé en comptant les commandes à emporter du jour :
+  après « Passer sur une table » (3.12.2) le compte baissait, le numéro suivant était déjà pris et « Nouvelle commande à emporter » (ou
+  l'acceptation d'une livraison du site) rouvrait la commande à emporter d'un autre client. Le numéro suit maintenant le plus grand numéro
+  donné dans la journée ; une commande passée sur une table garde son ancien numéro dans `exEmporter` (nouveau champ, facultatif).
+- « Passer sur une table » par un serveur : refusé si la table est réservée (bloquée), comme l'ouverture d'une table. Caisse et maître d'hôtel : inchangé.
+- Reprise de la PR #29 (jamais fusionnée, son numéro 3.12.1 a été pris depuis) : retard au pointage compté seulement à la première arrivée
+  du jour (`avecPlanning`), heures impossibles refusées dans le planning, tableau du planning qui tient en 1024 px.
+- Tests : `app/tests/emporter-table.test.js`, `app/tests/planning-retard.test.js`.
+- À observer au restaurant (non modifié) : depuis 3.12.3, la caisse ouvre une première connexion pour demander l'état de l'imprimante, la coupe,
+  puis en ouvre une seconde tout de suite pour le bon. Testé seulement avec une fausse imprimante. Si une imprimante de bons sort moins de bons
+  qu'avant ou affiche « hors ligne » à tort, le signaler (piste : petite pause entre les deux connexions, ou contrôle désactivable par imprimante).
+- Proposé, non fait : un serveur peut toujours ouvrir la table 18 (offerte) ou y passer une commande à emporter — lister les tickets de la
+  table 18 dans le mail de rase ; « Prévu » et « Retard » dans l'export des pointages ; seuil de remise avec code du responsable.
+

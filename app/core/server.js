@@ -365,9 +365,14 @@ function planningDuJour(userId, ts) {
   const debut = +m[1] * 60 + +m[2]; let fin = +m[3] * 60 + +m[4]; if (fin <= debut) fin += 1440;
   return { texte: v, debut, fin };
 }
+// 3.12.1 : le retard ne se compte que sur la PREMIÈRE arrivée de la journée. Avant, quelqu'un qui pointait son départ
+// pour une pause (ou par erreur) puis revenait était compté « en retard » de plusieurs heures (retour à 15:30 pour un
+// service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
   const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
   if (pl.repos) return { ...p, prevu: 'repos' };
+  const jour = dateLocale(p.in);
+  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
   const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
   return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
 }
@@ -1751,7 +1756,17 @@ const routes = {
     const salle = b.salle;
     let table = String(b.table || '');
     // numéro du jour pour les commandes à emporter : E1, E2…
-    if (salle === 'emporter') { const jj = jourCourant(true); table = 'E' + (Object.values(db.commandes).filter(x => x.salle === 'emporter' && x.jour === jj.id).length + 1); }
+    // 3.12.4 : le numéro suit le plus grand numéro déjà donné dans la journée. Avant, on comptait les commandes à emporter :
+    // après « Passer sur une table » (3.12.2) le compte baissait, le numéro suivant était déjà pris et « Nouvelle commande »
+    // rouvrait la commande à emporter d'un autre client (ses plats et ceux du nouveau client se mélangeaient).
+    if (salle === 'emporter') {
+      const jj = jourCourant(true), duJour = Object.values(db.commandes).filter(x => x.jour === jj.id);
+      let n = duJour.filter(x => x.salle === 'emporter').length;
+      for (const x of duJour) { const m = /^E(\d+)$/.exec(String(x.salle === 'emporter' ? x.table : x.exEmporter || '')); if (m) n = Math.max(n, +m[1]); }
+      n++;
+      while (Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === 'emporter' && x.table === 'E' + n)) n++;
+      table = 'E' + n;
+    }
     if (!table) E('Table manquante');
     // 3.8.0 : la salle et la table doivent exister sur le plan (sauf comptoir et à emporter)
     if (salle !== 'emporter' && salle !== 'comptoir') {
@@ -1934,6 +1949,13 @@ const routes = {
       const t = String(b.table);
       const occ = Object.values(db.commandes).find(x => x.statut === 'ouverte' && x.id !== c.id && x.salle === b.salle && x.table === t);
       if (!occ && b.salle !== 'emporter' && b.salle !== 'comptoir') { const sl = db.config.salles.find(x => x.id === b.salle); if (!sl) E('Salle inconnue'); if (!(sl.tables || []).some(k => String(k.n) === t)) E('La table ' + t + ' n\'existe pas en ' + sl.nom); }
+      // 3.12.4 : un serveur ne peut pas passer une commande à emporter sur une table réservée (bloquée) : comme pour
+      // l'ouverture d'une table, c'est la caisse ou le maître d'hôtel qui décide. Avant, « Passer sur une table » contournait le blocage.
+      if (!occ && versTable && !peut(u, 'maitre')) {
+        const h = new Date(), mn = h.getHours() * 60 + h.getMinutes(), auj = dateLocale(now());
+        const rs = db.reservations.find(x => x.date === auj && x.salle === b.salle && x.table === t && x.statut === 'prevue' && mn >= minutes(x.heure) - 30 && mn <= minutes(x.heure) + 60);
+        if (rs) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : choisissez une autre table ou demandez à la caisse', 403);
+      }
       if (occ) {
         if (b.confirmerFusion !== true) E('La table est occupée. Confirmez le regroupement.', 409);
         // fusion des deux tables
@@ -1974,6 +1996,7 @@ const routes = {
         return occ;
       }
       journal(u, 'transfert table', salleNom(c.salle) + ' ' + c.table + ' -> ' + salleNom(b.salle) + ' ' + t);
+      if (versTable) c.exEmporter = c.table; // 3.12.4 : on garde son numéro E… (il ne doit pas être redonné dans la journée)
       c.salle = b.salle; c.table = t;
       if (versTable) { c.retrait = null; for (const bn of db.bons) if (bn.cmdId === c.id) { bn.salle = c.salle; bn.table = c.table; } }
     }
@@ -2286,7 +2309,7 @@ const routes = {
   },
   'POST /api/admin/planning': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
-    const ok = v => v === null || /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v);
+    const ok = v => v === null || /^([01]?\d|2[0-3]):[0-5]\d-([01]?\d|2[0-3]):[0-5]\d$/.test(v); // 3.12.1 : heures réelles seulement (25:00 était accepté)
     const n = {};
     for (const [id, j] of Object.entries(b.planning || {})) {
       if (!db.users.some(x => x.id === id) || !Array.isArray(j) || j.length !== 7) continue;
