@@ -352,3 +352,16 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Non fait, en attente de la réponse de Manil : code du responsable au-dessus d'un seuil de remise (quel seuil ?) ; interdire aux serveurs
   d'ouvrir la table 18.
 
+
+### 3.12.6 (01/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-01`, PR à valider par Manil ; contient aussi 3.12.4 et 3.12.5 de la PR #30)
+- BUG corrigé (`POST /api/ticket/annuler`, « Remettre les articles sur la table ») : si la table avait été regroupée sur une autre après un
+  paiement partiel, l'annulation de ce ticket rouvrait l'ancienne table (vide) et les articles restaient marqués « payés » par un ticket annulé :
+  le chiffre baissait et les articles n'étaient plus jamais réclamés. On suit maintenant `fusionDans` jusqu'à la table d'arrivée ; si les articles
+  du ticket ne sont plus sur aucune table, l'annulation « avec remise sur la table » est refusée avec un message (rien n'est modifié).
+- Sécurité : `etatPublic()` masque `config.qr.secret` (clé du relais des commandes QR), comme le mot de passe du mail. Elle partait en clair dans
+  `GET /api/etat` vers tous les écrans connectés (serveurs et cuisine compris). L'écran Gestion → Commandes QR utilise `GET /api/qr/admin` (déjà masqué).
+- Test : `app/tests/annulation-regroupee.test.js`.
+- Vu, non changé : `verifierLignes` accepte un article désactivé si un écran l'envoie encore (l'interface ne le propose pas) ; les comptes
+  « cuisine » peuvent appeler réclame / message / addition par l'API (pas de bouton pour eux).
+- Proposé, non fait : changer la clé du relais QR si un doute existe (elle a été visible des écrans depuis 3.6.0) ; rappel : seuil de remise avec
+  code du responsable, table 18 réservée à la caisse, essais limités sur les codes d'autorisation.

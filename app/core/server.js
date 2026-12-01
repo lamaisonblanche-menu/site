@@ -1569,6 +1569,9 @@ function etatPublic(u) {
   const c = { ...db.config };
   // le mot de passe du mail ne quitte jamais la caisse principale
   if (c.mail) c.mail = { ...c.mail, pass: c.mail.pass ? '••••••••' : '' };
+  // 3.12.6 : la clé secrète du relais des commandes QR non plus (elle partait en clair vers tous les écrans, serveurs et cuisine compris).
+  // Gestion → Commandes QR lit ses réglages par GET /api/qr/admin (clé déjà masquée) : rien ne change à l'écran.
+  if (c.qr) c.qr = { ...c.qr, secret: c.qr.secret ? '••••••••' : '' };
   return {
     user: { id: u.id, nom: u.nom, role: u.role },
     rupturesAFaire: rupturesAFaire(u),
@@ -2157,7 +2160,11 @@ const routes = {
     if (!b.motif) E('Motif obligatoire');
     // 3.8.0 : toutes les vérifications AVANT de toucher aux données. Avant, le ticket était marqué annulé puis
     // l'erreur « table occupée » partait : le CA baissait alors que l'écran disait que rien n'était fait.
-    const c = b.rouvrir ? db.commandes[tk.cmdId] : null;
+    let c = b.rouvrir ? db.commandes[tk.cmdId] : null;
+    // 3.12.6 : table regroupée depuis ce ticket (paiement partiel, puis regroupement) : ses articles sont sur la table d'arrivée.
+    // Avant, on rouvrait l'ancienne table (vide) et les articles restaient « payés » par un ticket annulé : plus jamais réclamés au client.
+    for (let n = 0; c && c.statut === 'fusionnee' && c.fusionDans && n < 50; n++) c = db.commandes[c.fusionDans];
+    if (b.rouvrir && (!c || !c.lignes.some(l => l.paye === tk.num))) E('Les articles de ce ticket ne sont plus sur la table : décochez « Remettre les articles sur la table », annulez, puis retapez-les.');
     if (c && c.statut !== 'ouverte' && Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === c.salle && x.table === c.table && x.id !== c.id)) E('La table ' + c.table + ' est de nouveau occupée : impossible de la rouvrir. Annulez sans rouvrir.');
     tk.annule = { par: chef.nom, motif: String(b.motif).slice(0, 120), ts: now() };
     if (c) {
