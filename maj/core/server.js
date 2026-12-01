@@ -760,7 +760,7 @@ function imprimerBrut(poste, doc) {
   // connexion : deux écrans qui envoyaient en même temps au même poste pouvaient faire échouer un des deux bons.
   const cle = p.ip + ':' + (+p.port || 9100);
   const r = (filesReseau[cle] || Promise.resolve()).then(() => imprimerReseau(p, poste, doc));
-  filesReseau[cle] = r.then(() => new Promise(ok => setTimeout(ok, 150)), () => {});
+  filesReseau[cle] = r.then(() => new Promise(ok => setTimeout(ok, 400)), () => new Promise(ok => setTimeout(ok, 400)));
   return r;
 }
 const filesReseau = {};
@@ -822,37 +822,50 @@ function imprimerReseau(p, poste, doc) {
   const buf = doc.buf();
   // 3.9.2 : seulement si elle a refusé tout de suite. Si elle ne répond pas du tout (éteinte, câble débranché), on n'insiste pas :
   // sinon « Envoyer » restait bloqué 20 à 40 s sur l'écran du serveur. Le bon est de toute façon réessayé seul toutes les 20 s.
-  const essai = n => essaiReseau(p, buf).then(r => (r.ok || r.connecte || r.muette || n >= 2) ? r : new Promise(ok => setTimeout(ok, n ? 4000 : 1500)).then(() => essai(n + 1)));
-  // 3.12.3 : avant d'envoyer, on demande à l'imprimante si elle a du papier et si son capot est fermé. Sans papier, une imprimante
-  // accepte le bon sur le réseau mais ne l'imprime pas : la caisse le croyait « transmis ». Maintenant c'est un ÉCHEC (alerte rouge,
-  // nouvel essai automatique toutes les 20 s une fois le papier remis). Une imprimante qui ne donne pas son état n'est plus interrogée pendant 10 min.
-  return avantEnvoi(p).then(pb => pb ? { ok: false, erreur: 'Imprimante ' + p.nom + ' : ' + pb + ' — rien imprimé' } : essai(0).then(({ connecte, muette, ...r }) => r));
+  // 3.12.7 : la question d'état (papier, capot) et le bon passent maintenant par la MÊME connexion. Depuis 3.12.3, la caisse ouvrait
+  // une 1re connexion pour l'état, la coupait, puis en rouvrait une 2e aussitôt pour le bon : certaines imprimantes (signalé sur
+  // l'Asiatique le 01/12) acceptaient cette 2e connexion sans imprimer, et le bon était noté « transmis » sans jamais sortir.
+  const cle = p.ip + ':' + (+p.port || 9100);
+  const essai = n => essaiReseau(p, buf, (sansEtat.get(cle) || 0) <= now()).then(r => (r.ok || r.connecte || r.muette || n >= 2) ? r : new Promise(ok => setTimeout(ok, n ? 4000 : 1500)).then(() => essai(n + 1)));
+  return essai(0).then(({ connecte, muette, ...r }) => r);
 }
 const sansEtat = new Map(); // ip:port -> date jusqu'à laquelle on ne demande plus l'état
-async function avantEnvoi(p) {
-  const cle = p.ip + ':' + (+p.port || 9100);
-  if ((sansEtat.get(cle) || 0) > now()) return null;
-  const e = await etatImprimanteReseau(p, 1200).catch(() => ({ etat: 'inconnu' }));
-  if (e.etat === 'inconnu') { sansEtat.set(cle, now() + 600000); return null; }
-  if (e.etat === 'probleme' && /PLUS DE PAPIER|hors ligne/.test(e.detail)) return e.detail;
-  // 3.12.5 : petite pause après la question d'état, comme entre deux bons (150 ms) : beaucoup d'imprimantes n'acceptent
-  // qu'une connexion à la fois et il leur faut un instant pour libérer celle qu'on vient de fermer.
-  if (e.etat !== 'injoignable') await new Promise(ok => setTimeout(ok, 150));
-  return null; // ok, ou injoignable (géré par l'envoi normal)
+function lireEtat(recu) {
+  const s1 = recu[0], s4 = recu[1];
+  if (s1 & 0x08) return 'hors ligne (capot ouvert ou erreur)';
+  if ((s4 & 0x60) === 0x60) return 'PLUS DE PAPIER';
+  return null;
 }
-function essaiReseau(p, buf) {
+function essaiReseau(p, buf, verifier) {
+  const cle = p.ip + ':' + (+p.port || 9100);
   return new Promise(resolve => {
     const sock = net.connect({ host: p.ip, port: +p.port || 9100 });
-    let fini = false, connecte = false, ecrit = false, attente = null;
+    let fini = false, connecte = false, ecrit = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
     const fin = r => { if (fini) return; fini = true; clearTimeout(attente); try { sock.destroy(); } catch (e) {} resolve({ ...r, connecte }); };
-    // 3.9.1 : on lit (et jette) ce que l'imprimante renvoie. Avant, ces octets restaient non lus et la fermeture brutale
-    // de la connexion 200 ms après l'envoi (RST) pouvait faire jeter le bon par l'imprimante : bon « transmis » mais jamais sorti.
-    sock.on('data', () => {});
+    const envoyer = () => {
+      if (fini || ecrit) return;
+      phaseEtat = false; clearTimeout(attente);
+      sock.setTimeout(5000);
+      sock.end(buf, () => { ecrit = true; attente = setTimeout(() => fin({ ok: true }), 2000); });
+    };
+    // 3.9.1 : on lit tout ce que l'imprimante renvoie (sinon la fermeture brutale pouvait lui faire jeter le bon)
+    sock.on('data', d => {
+      if (!phaseEtat) return;
+      recu = Buffer.concat([recu, d]);
+      if (recu.length < 2) return;
+      const pb = lireEtat(recu);
+      if (pb) return fin({ ok: false, erreur: 'Imprimante ' + p.nom + ' : ' + pb + ' — rien imprimé' });
+      setTimeout(envoyer, 50);
+    });
     sock.setTimeout(5000, () => fin(ecrit ? { ok: true } : { ok: false, muette: !connecte, erreur: 'Imprimante ' + p.nom + ' (' + p.ip + ') ne répond pas' }));
     sock.on('error', e => fin(ecrit ? { ok: true } : { ok: false, erreur: 'Imprimante ' + p.nom + ' (' + p.ip + ') : ' + e.code }));
     sock.on('connect', () => {
       connecte = true;
-      sock.end(buf, () => { ecrit = true; attente = setTimeout(() => fin({ ok: true }), 2000); });
+      if (!verifier) return envoyer();
+      // état demandé sur la même connexion (DLE EOT 1 et 4) ; sans réponse en 1,2 s : on imprime quand même et on ne redemande plus pendant 10 min
+      phaseEtat = true;
+      sock.write(Buffer.from([0x10, 0x04, 0x01, 0x10, 0x04, 0x04]));
+      attente = setTimeout(() => { if (phaseEtat) { sansEtat.set(cle, now() + 600000); envoyer(); } }, 1200);
     });
     // l'imprimante ferme elle-même la connexion quand elle a tout reçu : c'est la fin propre
     sock.on('close', () => fin(ecrit ? { ok: true } : { ok: false, erreur: 'Imprimante ' + p.nom + ' (' + p.ip + ') : connexion coupée pendant l\'envoi' }));

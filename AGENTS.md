@@ -365,3 +365,11 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   « cuisine » peuvent appeler réclame / message / addition par l'API (pas de bouton pour eux).
 - Proposé, non fait : changer la clé du relais QR si un doute existe (elle a été visible des écrans depuis 3.6.0) ; rappel : seuil de remise avec
   code du responsable, table 18 réservée à la caisse, essais limités sur les codes d'autorisation.
+
+### 3.12.7 (01/12/2026, Claude) — bons de serveurs qui ne sortaient pas à l'Asiatique (signalé par Manil, au hasard, autres imprimantes OK)
+- Cause la plus probable : depuis 3.12.3, `avantEnvoi` ouvrait une 1re connexion pour l'état (DLE EOT), la fermait, puis en rouvrait une 2e
+  150 ms après pour le bon. Certaines imprimantes acceptent cette 2e connexion sans imprimer → bon « transmis » jamais sorti (risque déjà noté en 3.12.4).
+- `essaiReseau(p, buf, verifier)` : état demandé puis bon envoyé sur la MÊME connexion. Sans réponse à l'état en 1,2 s → bon envoyé quand même,
+  état plus demandé pendant 10 min (`sansEtat`). « PLUS DE PAPIER » / « hors ligne » → échec, alerte et réessai auto comme avant. `avantEnvoi` supprimé.
+- Pause entre deux bons sur la même imprimante : 150 → 400 ms (aussi après un échec).
+- Testé avec de fausses imprimantes (répond / muette / sans papier / éteinte) : 1 seule connexion par bon. À vérifier au restaurant.

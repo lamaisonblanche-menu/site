@@ -1,11 +1,11 @@
 {
- "version": "3.12.6",
- "date": "2026-12-01T03:13:44.936Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.7",
+ "date": "2026-12-01T14:21:18.850Z",
+ "notes": "Bons réseau : état de l'imprimante et bon envoyés sur une seule connexion (bons de l'Asiatique qui ne sortaient pas)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "bd867648bab22fce24d12e0faa50af6ee5c1d81fcb33ef4083e73dbaa913589f"
+   "sha256": "5327a40401de3c82bbc3c066c9f8272fd6ce56b99825b5e76fea5b7463729d55"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "1e34616b2a5cdb727b814c018e873f550b88da82bf3dd1b71c4527b45fdabcb9"
+   "sha256": "d932ba3dd6a95e3d410a07736fec5a7da559777f3dd954f22b9e140419edbd13"
   },
   {
    "chemin": "suivi.js",
