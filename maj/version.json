@@ -1,11 +1,11 @@
 {
- "version": "3.13.0",
- "date": "2026-12-01T14:44:10.296Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.13.1",
+ "date": "2026-12-01T14:45:30.220Z",
+ "notes": "Rayan peut aussi créer et changer les codes des employés",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "3713acffd953d571bccbe163951aeef988a75f945c049b7fba53f080311267fa"
+   "sha256": "775b7eb1f0c63876a8e68d85bf955a2738b0ef9e1b1d5c46278f506bd1fc04ca"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0395e4e164d93b8557b5f5f25a2cff819eda1e7882f2d5024897568465261ab7"
+   "sha256": "708c8d83dd1c0e25dc67cac29e584e42dc7e4f28bbaac2c90760d0e7ec3e41ed"
   },
   {
    "chemin": "suivi.js",

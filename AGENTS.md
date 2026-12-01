@@ -375,6 +375,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Testé avec de fausses imprimantes (répond / muette / sans papier / éteinte) : 1 seule connexion par bon. À vérifier au restaurant.
 
 ### 3.13.0 (01/12/2026, Claude) — Wafi gère les codes (demande de Manil)
-- Champ utilisateur `gereCodes: true` (migration `db.codes313`, donné à Wafi). `gereCodes(u)` = responsable, ou caissier avec ce champ. Gardé par `POST /api/admin/users`.
+- Champ utilisateur `gereCodes: true` (migration `db.codes313`, donné à Wafi ; Rayan en 3.13.1, `db.codes3131`). `gereCodes(u)` = responsable, ou caissier avec ce champ. Gardé par `POST /api/admin/users`.
 - Onglet « Codes » du rail (`viewCodes`, `A.codeNouveau/codeChanger/codeEnregistrer`) : `GET /api/equipe/codes` (sans les responsables) et `POST /api/equipe/code`
   ({id, pin} = changer le code seulement, le rôle envoyé est ignoré ; {nom, role, pin} = créer, rôle serveur/maitre/caissier/cuisine, jamais admin). Code unique (409), journalisé.

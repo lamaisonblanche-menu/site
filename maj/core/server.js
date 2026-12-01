@@ -340,6 +340,13 @@ if (!db.codes313) {
   db.codes313 = true;
   setTimeout(() => saveNow(), 0);
 }
+// Version 3.13.1 : Rayan (caissier) a aussi le droit « codes ». Demande du gérant du 01/12/2026.
+if (!db.codes3131) {
+  const r = db.users.find(x => ['rayan', 'rayen'].includes(x.nom.toLowerCase()));
+  if (r) r.gereCodes = true;
+  db.codes3131 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // Version 3.12.0 : planning des serveurs (feuille du 28/11/2026) : comparaison avec le pointage (retards)
 // Jours : 0 = dimanche … 6 = samedi ; null = repos. Restaurant ouvert jusqu'à minuit, le vendredi à partir de 16h.
 if (!db.planning1) {
