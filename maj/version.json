@@ -1,7 +1,7 @@
 {
  "version": "3.13.3",
- "date": "2026-12-01T17:08:20.709Z",
- "notes": "Wael (commis de salle) peut créer des codes et changer le code des employés, comme Wafi et Rayan (pas ceux des responsables).",
+ "date": "2026-12-01T17:08:40.731Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
