@@ -1,7 +1,7 @@
 {
  "version": "3.12.6",
- "date": "2026-12-01T02:53:00.997Z",
- "notes": "Ticket annulé après un regroupement de tables : les articles reviennent bien sur la table ; clé des commandes QR protégée ; corrections du 30/11 incluses",
+ "date": "2026-12-01T03:13:44.936Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
