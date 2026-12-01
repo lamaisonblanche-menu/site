@@ -499,7 +499,7 @@ PAGES.receptions = async (v, p) => {
     let list; try { list = await api('receptions?' + qs); } catch (e) { if (e.status !== 0) throw e; $('#recList').innerHTML = '<div class="alertbox warn">Pas de Wi-Fi : la liste s\'affichera au retour du réseau. Vous pouvez quand même saisir.</div>'; return; }
     $('#recList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N° bon</th><th>Facture</th><th>Saisi par</th><th class="r">Montant</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr class="click" data-id="${r.id}"><td>${fd(r.doc_date)}</td><td>${esc(r.supplier)}</td><td><b>${esc(r.number)}</b>${r.duplicate_reason ? ' <span class="tag warn" title="' + esc(r.duplicate_reason) + '">doublon justifié</span>' : ''}</td>
-      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction</span>' : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b>${r.devise === 'EUR' ? `<div class="muted small">${eur(r.total_devise)}</div>` : ''}</td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
+      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction</span>' : r.paye_par === 'credit' ? (r.invoice ? '<span class="tag gold">non payé · dette</span>' : '<span class="tag">non payé</span>') : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b>${r.devise === 'EUR' ? `<div class="muted small">${eur(r.total_devise)}</div>` : ''}</td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="5">${list.length} bon(s)</td><td class="r">${da(list.filter(r => r.status === 'validee').reduce((a, r) => a + r.total, 0))}</td><td></td></tr></tfoot></table></div>` : empty('Aucun bon', 'Les réceptions validées apparaîtront ici.');
     $$('#recList tr[data-id]').forEach(tr => tr.onclick = () => receptionDetail(tr.dataset.id, load));
     $$('#recList [data-annul]').forEach(b => b.onclick = e => { e.stopPropagation(); annulerBon(+b.dataset.annul, load); });
@@ -519,10 +519,11 @@ function receptionForm() {
   const m = modal({title: 'Nouvelle réception', size: 'w3', body: `
     <div class="fields c4"><label class="f span2">Fournisseur<div class="row" style="flex-wrap:nowrap"><select id="rSup">${supplierOptions('')}</select><button class="btn sm" id="rNewSup" title="Nouveau fournisseur" style="white-space:nowrap">＋ Nouveau</button></div></label>
     <label class="f">N° du bon (facultatif)<input id="rNum" placeholder="laisser vide s'il n'y en a pas"></label><label class="f">Date du bon<input type="date" id="rDate" value="${today()}" max="${today()}"></label></div>
-    <div class="fields c4" style="margin-top:14px"><label class="f span2">Qui a payé ?<select id="rPay"><option value="magasinier">Le magasinier (facture, passe dans la demande de paiement)</option><option value="direction">La direction — argent de la direction, sans facture</option></select></label>
+    <div class="fields c4" style="margin-top:14px"><label class="f span2">Qui a payé ?<select id="rPay"><option value="magasinier">Le magasinier (facture, passe dans la demande de paiement)</option><option value="credit">Pas encore payé — le fournisseur sera payé plus tard (bon non payé)</option><option value="direction">La direction — argent de la direction, sans facture</option></select></label>
     <label class="f">Monnaie<select id="rDev"><option value="DA">Dinars (DA)</option><option value="EUR">Euros (€)</option></select></label>
     <label class="f hidden" id="rTauxF">Taux : 1 € = … DA<input id="rTaux" inputmode="decimal" placeholder="ex. 250" value="${esc(String(S.session?.settings?.taux_euro || '').replace('.', ','))}"></label></div>
     <div id="rPayInfo" class="alertbox info hidden" style="margin-top:10px">Achat payé par la direction : la marchandise entre dans le stock, mais <b>aucune facture</b> n'est créée et rien ne passe dans la demande de paiement. Le fournisseur est facultatif.</div>
+    <div id="rCredInfo" class="alertbox warn hidden" style="margin-top:10px"><b>Bon non payé</b> : la marchandise entre dans le stock et le montant du bon devient une <b>dette chez ce fournisseur</b>, sans facture. Vous pourrez la mettre dans une demande de paiement quand il faudra le payer.</div>
     <label class="row" style="gap:8px;margin-top:14px"><input type="checkbox" id="rDiv"> <span><b>Achat divers</b> — bon sans article de stock (matériel, pressing, prestations, petits achats…)</span></label>
     <h3 id="rLinesT" style="margin:18px 0 6px;font-size:17px">Articles reçus</h3><div id="rLines"></div><div id="rMisc" class="hidden"></div>
     <div class="fields c2" style="margin-top:14px"><label class="f">Notes<textarea id="rNotes" placeholder="Remarques sur la livraison (facultatif)"></textarea></label>
@@ -533,12 +534,14 @@ function receptionForm() {
     foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn dark lg" data-a="ok">Valider la réception</button>`});
   const cur = () => $('#rDev', m).value === 'EUR' ? '€' : 'DA';
   const payDir = () => $('#rPay', m).value === 'direction';
+  const payCred = () => $('#rPay', m).value === 'credit';
   const ed = lineEditor($('#rLines', m), 'reception', [], () => {}, cur);
   const misc = miscEditor($('#rMisc', m), cur);
   $('#rDev', m).onchange = () => { $('#rTauxF', m).classList.toggle('hidden', cur() === 'DA'); ed.refresh(); misc.refresh(); };
   $('#rPay', m).onchange = () => {
-    $('#rPayInfo', m).classList.toggle('hidden', !payDir()); $('#rInvBox', m).classList.toggle('hidden', payDir());
-    if (payDir()) $('#rInv', m).checked = false;
+    $('#rPayInfo', m).classList.toggle('hidden', !payDir()); $('#rCredInfo', m).classList.toggle('hidden', !payCred());
+    $('#rInvBox', m).classList.toggle('hidden', payDir() || payCred());
+    if (payDir() || payCred()) { $('#rInv', m).checked = false; $('#rInvF', m).classList.add('hidden'); }
     const o = $('#rSup', m).querySelector('option[value=""]'); if (o) o.textContent = payDir() ? '— Aucun (achat direction) —' : '— Choisir —';
   };
   const isDiv = () => $('#rDiv', m).checked;
@@ -559,12 +562,13 @@ function receptionForm() {
     const body = {client_uid, supplier_id: $('#rSup', m).value, number: $('#rNum', m).value, doc_date: $('#rDate', m).value, notes: $('#rNotes', m).value, lines, ...extra};
     if (isDiv()) { body.divers = true; body.misc_lines = misc_lines; }
     if (payDir()) body.paye_par = 'direction';
+    if (payCred()) body.paye_par = 'credit';
     if (cur() === '€') {
       const t = parseNum($('#rTaux', m).value); if (!isFinite(t) || t <= 0) return m.err('Indiquez le taux de l\'euro (combien de DA pour 1 €)');
       body.devise = 'EUR'; body.taux = t; S.session && S.session.settings && (S.session.settings.taux_euro = String(t));
     }
     if (!body.supplier_id && !payDir()) return m.err('Choisissez le fournisseur');
-    if ($('#rInv', m).checked) body.invoice = {number: $('#riNum', m).value, due_date: $('#riDue', m).value, amount: $('#riAmt', m).value};
+    if ($('#rInv', m).checked && !payCred()) body.invoice = {number: $('#riNum', m).value, due_date: $('#riDue', m).value, amount: $('#riAmt', m).value};
     btn.classList.add('busy');
     try {
       const r = await api('reception', body);
@@ -616,7 +620,7 @@ async function receptionDetail(id, after) {
     ${r.status === 'annulee' ? `<div class="alertbox bad">Bon annulé le ${fd(r.cancelled_at)} : ${esc(r.cancel_reason)}</div>` : ''}
     ${r.duplicate_reason ? `<div class="alertbox warn">Enregistré malgré un doublon probable : ${esc(r.duplicate_reason)}</div>` : ''}
     <dl class="kv"><dt>Date du bon</dt><dd>${fd(r.doc_date)}</dd><dt>Saisi par</dt><dd>${esc(r.who)} le ${fd(r.created_at)}</dd>
-    <dt>Facture</dt><dd>${r.paye_par === 'direction' ? '<span class="tag info">payé par la direction — sans facture</span>' : r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>
+    <dt>Facture</dt><dd>${r.paye_par === 'credit' && r.invoices.some(i => i.status === 'active') ? '<span class="tag gold">bon non payé — dette chez le fournisseur</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction — sans facture</span>' : r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>
     ${r.devise === 'EUR' ? `<dt>Payé en euros</dt><dd><b>${eur(r.total_devise)}</b> <span class="muted">au taux 1 € = ${NB.format(r.taux)} DA</span></dd>` : ''}${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ''}</dl>
     ${r.misc_lines && r.misc_lines.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Désignation <span class="tag">achat divers · hors stock</span></th><th class="r">Montant</th></tr></thead><tbody>
     ${r.misc_lines.map(l => `<tr><td>${esc(l.label)}</td><td class="r">${da(l.amount)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>` : ''}
@@ -624,7 +628,15 @@ async function receptionDetail(id, after) {
     ${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${NB3.format(l.qty_entered)} ${esc(l.unit_name)}${l.unit_name !== l.base_unit ? `<div class="muted small">${qf(l.qty, l.base_unit)}</div>` : ''}</td><td class="r">${da(l.unit_price)}${l.unit_price_devise != null ? `<div class="muted small">${eur(l.unit_price_devise)}</div>` : ''}</td><td class="r">${l.discount_pct ? l.discount_pct + ' %' : ''}</td><td class="r">${da(l.total)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4">Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>
     <h3 style="margin:16px 0 8px;font-size:16px">Justificatifs</h3>${attachBlock(r.attachments, 'reception', r.id, r.status === 'validee', () => { m.close(); receptionDetail(id, after); })}`,
-    foot: (r.status === 'validee' ? `<button class="btn bad" data-a="cancel">Annuler ce bon…</button>` : '') + `<button class="btn" data-a="doc">Imprimer / PDF</button>`});
+    foot: (r.status === 'validee' && r.paye_par !== 'direction' && !r.invoices.some(i => i.status === 'active') && isMag() ? `<button class="btn" data-a="credit">Marquer « non payé » (dette)</button>` : '')
+      + (r.status === 'validee' ? `<button class="btn bad" data-a="cancel">Annuler ce bon…</button>` : '') + `<button class="btn" data-a="doc">Imprimer / PDF</button>`});
+  const cr = m.querySelector('[data-a=credit]');
+  if (cr) cr.onclick = async () => {
+    const ok = await confirmBox('Bon non payé', `Le montant de ce bon (<b>${da(r.total)}</b>) devient une dette chez <b>${esc(r.supplier)}</b>, sans facture. Elle pourra être mise dans une demande de paiement.`, 'Marquer non payé', 'dark');
+    if (!ok) return;
+    try { await save('reception/non-paye', {receipt_id: id, client_uid: uid()}); toast('Bon marqué non payé : dette enregistrée', 'ok'); m.close(); after && after(); }
+    catch (e) { toast(e.message, 'bad'); }
+  };
   m.querySelector('[data-a=doc]').onclick = () => showDoc('reception/' + id, `Bon de réception ${r.number}`);
   const c = m.querySelector('[data-a=cancel]');
   if (c) c.onclick = () => annulerBon(id, after, m);

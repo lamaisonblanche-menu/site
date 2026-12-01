@@ -59,6 +59,7 @@ POST = {
     "/api/reception/annuler": M.cancel_receipt,
     "/api/mouvement": M.create_issue,
     "/api/facture": M.create_invoice,
+    "/api/reception/non-paye": M.receipt_mark_unpaid,
     "/api/facture/rapprocher": M.invoice_link,
     "/api/facture/produits": M.invoice_add_stock,
     "/api/facture/annuler": M.cancel_invoice,

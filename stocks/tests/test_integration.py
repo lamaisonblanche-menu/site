@@ -255,6 +255,24 @@ class T2Paiements(Base):
                                          "lines": [{"item_id": it, "qty": "5", "unit": "kg", "unit_price": "1000"}], "invoice": {"number": "FV-78", "amount": ""}}))
         self.assertEqual(self.stock(it)[0], 15000); self.assertEqual(self.m(f"facture/{r2['invoice_id']}")["due"], 500000)
 
+    def test_06_bon_non_paye(self):
+        """v1.12.0 : bon non payé = stock + dette chez le fournisseur sans facture, payable par une demande ; un ancien bon peut devenir non payé."""
+        s = self.supplier("Poissonnerie Test"); it = self.item("Saumon test")
+        r = self.ok(self.m("reception", {"supplier_id": s, "number": "", "doc_date": date.today().isoformat(), "client_uid": U(), "paye_par": "credit",
+                                         "lines": [{"item_id": it, "qty": "4", "unit": "kg", "unit_price": "3000"}]}))
+        self.assertEqual(self.stock(it)[0], 4000)
+        inv = r["invoice_id"]; self.assertEqual(self.m(f"facture/{inv}")["due"], 1200000)
+        self.assertIn(inv, {x["id"] for x in self.m("a-payer")})
+        self.assertEqual(self.m(f"reception/{r['id']}")["paye_par"], "credit")
+        # bon déjà saisi sans facture -> « Marquer non payé »
+        r2 = self.ok(self.m("reception", {"supplier_id": s, "number": "BL-9", "doc_date": date.today().isoformat(), "client_uid": U(),
+                                          "lines": [{"item_id": it, "qty": "1", "unit": "kg", "unit_price": "2500"}]}))
+        d2 = self.ok(self.m("reception/non-paye", {"receipt_id": r2["id"], "client_uid": U()}))
+        self.assertEqual(self.m(f"facture/{d2['id']}")["due"], 250000)
+        self.assertEqual(self.m("reception/non-paye", {"receipt_id": r2["id"], "client_uid": U()})["status"], 409)
+        rid = self.ok(self.m("demande", {"lines": [{"invoice_id": inv}, {"invoice_id": d2["id"]}], "submit": True, "client_uid": U()}))["id"]
+        self.assertEqual(self.m(f"demande/{rid}")["total_requested"], 1450000)
+
     def test_02_anciens_soldes_et_verrou(self):
         s = self.supplier("Grossiste 2")
         old = self.invoice(s, "F-OLD", 3000, (date.today() - timedelta(days=20)).isoformat())

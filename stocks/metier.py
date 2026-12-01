@@ -449,6 +449,7 @@ def create_receipt(c, u, d):
     ex = existing(c, "receipts", uid(d))
     if ex: return ex
     direction = d.get("paye_par") == "direction"
+    credit = d.get("paye_par") == "credit"  # v1.12.0 : bon non payé (fournisseur payé plus tard) -> dette sans facture
     devise = "EUR" if d.get("devise") == "EUR" else "DA"
     taux = None
     if devise == "EUR":
@@ -471,9 +472,10 @@ def create_receipt(c, u, d):
     total_dev = (sum(x["tdev"] for x in lines) + sum(x["adev"] for x in misc)) if taux is not None else None
     dup = duplicate_check(c, "receipts", sup, key, total, doc_date, d, "bon")
     inv = d.get("invoice") if isinstance(d.get("invoice"), dict) and not direction else None  # payé par la direction : jamais de facture ni de dette
+    if credit and not inv: inv = {"number": number}  # le bon lui-même devient la dette (montant = total du bon)
     c.execute("INSERT INTO receipts(supplier_id,number,number_key,doc_date,status,total,notes,duplicate_reason,created_by,created_at,client_uid,divers,paye_par,devise,taux,total_devise) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
               (sup, number, key, doc_date, "validee", total, text(d, "notes", 500, False), dup, u["id"], now(), uid(d), 1 if divers else 0,
-               "direction" if direction else "magasinier", devise, float(taux) if taux is not None else None, total_dev))
+               "direction" if direction else ("credit" if credit else "magasinier"), devise, float(taux) if taux is not None else None, total_dev))
     rid = val(c, "SELECT last_insert_rowid()")
     for x in misc:
         c.execute("INSERT INTO receipt_misc_lines(receipt_id,label,amount,amount_devise) VALUES(?,?,?,?)", (rid, x["label"], x["amount"], x["adev"]))
@@ -482,13 +484,30 @@ def create_receipt(c, u, d):
                   (rid, x["item"]["id"], float(x["dq"]), x["unit"], float(x["factor"]), x["milli"], x["price"], float(x["disc"]), x["total"], x["pdev"]))
         move(c, u, x["item"]["id"], "reception", x["milli"], x["total"], None, "reception", rid)
     audit(c, u["id"], "reception_validee", "receipt", rid, {"supplier": s["name"], "number": number, "total": total, "lignes": len(lines) + len(misc), "divers": divers, "doublon_force": dup,
-                                                     "paye_par": "direction" if direction else "magasinier", "devise": devise, "taux": str(taux) if taux else None, "total_devise": total_dev})
+                                                     "paye_par": "direction" if direction else ("credit" if credit else "magasinier"), "devise": devise, "taux": str(taux) if taux else None, "total_devise": total_dev})
     out = {"id": rid, "total": total}
     if inv:  # le bon vaut facture
         amount = money(inv.get("amount"), "Montant de la facture") if inv.get("amount") not in (None, "") else total
         out["invoice_id"] = create_invoice(c, u, {"supplier_id": sup, "number": inv.get("number") or number, "doc_date": doc_date,
                                                   "due_date": inv.get("due_date"), "amount": Decimal(amount) / 100, "receipt_ids": [rid],
+                                                  "notes": "Bon non payé (à crédit)" if credit else None,
                                                   "force": d.get("force"), "duplicate_reason": d.get("duplicate_reason")})["id"]
+    return out
+
+
+def receipt_mark_unpaid(c, u, d):
+    """v1.12.0 : un bon déjà saisi, sans facture, devient « non payé » : son montant devient une dette chez le fournisseur."""
+    need(u, "magasinier")
+    rid = intid(d, "receipt_id")
+    r = one(c, "SELECT * FROM receipts WHERE id=?", (rid,))
+    if not r or r["status"] != "validee": raise Err("Bon introuvable ou annulé", 404)
+    if r["paye_par"] == "direction": raise Err("Ce bon a été payé par la direction : il ne peut pas devenir une dette")
+    if val(c, "SELECT COUNT(*) FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=? AND i.status='active'", (rid,)):
+        raise Err("Ce bon a déjà une facture ou une dette", 409)
+    out = create_invoice(c, u, {"client_uid": uid(d), "supplier_id": r["supplier_id"], "number": r["number"], "doc_date": r["doc_date"],
+                                "amount": Decimal(r["total"]) / 100, "receipt_ids": [rid], "notes": "Bon non payé (à crédit)"})
+    c.execute("UPDATE receipts SET paye_par='credit' WHERE id=?", (rid,))
+    audit(c, u["id"], "bon_non_paye", "receipt", rid, {"invoice": out.get("id"), "total": r["total"]})
     return out
 
 
