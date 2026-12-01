@@ -310,7 +310,8 @@ function renderNav() {
     `<button data-p="${n[0]}" class="${S.page === n[0] ? 'on' : ''}"><span class="ic">${n[1]}</span>${n[2]}${badges[n[0]] ? `<span class="pill">${badges[n[0]]}</span>` : ''}</button>`).join('');
   $$('#nav button').forEach(b => b.onclick = () => { document.body.classList.remove('menu'); go(b.dataset.p); });
   const u = S.session.user;
-  $('#me').innerHTML = `<b>${esc(u.display_name)}</b><span>${u.role === 'direction' ? 'Direction' : 'Magasinier'}</span><div class="row"><button id="mePw">Mot de passe</button><button id="meOut">Déconnexion</button></div>`;
+  $('#me').innerHTML = `<b>${esc(u.display_name)}</b><span>${u.role === 'direction' ? 'Direction' : 'Magasinier'}</span><div class="row"><button id="mePw">Mot de passe</button><button id="meOut">Déconnexion</button><button id="meLang" data-notr>${I18N.on ? 'Français' : 'عربي'}</button></div>`;
+  $('#meLang').onclick = () => I18N.toggle();
   $('#mePw').onclick = () => passwordModal(false); $('#meOut').onclick = () => logout();
 }
 async function refreshBadges() {
@@ -331,6 +332,7 @@ async function go(page, params = {}) {
 }
 async function start() {
   S.session = await api('session');
+  I18N.forRole(S.session.user.role);
   $('#login').classList.add('hidden'); $('#shell').classList.remove('hidden');
   await loadRef(); renderNav(); refreshBadges(); setInterval(refreshBadges, 60000);
   if (S.session.user.must_change) forcePassword();
