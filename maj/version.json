@@ -1,7 +1,7 @@
 {
  "version": "3.13.2",
- "date": "2026-12-01T16:44:32.967Z",
- "notes": "Caisse principale : un caissier ou le responsable inactif 30 s revient à l'écran du code (2 min si une fenêtre est ouverte) ; après Envoyer, retour à l'écran du code sur les écrans de salle et pour les serveurs.",
+ "date": "2026-12-01T16:44:44.267Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
