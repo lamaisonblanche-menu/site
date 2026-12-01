@@ -382,3 +382,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 ### 3.13.2 (01/12/2026, Claude) — veille de la caisse principale (demande de Manil)
 - `verifierInactivite` : à la caisse principale, un caissier ou le responsable est maintenant DÉCONNECTÉ (écran du code) après 30 s sans toucher l'écran, comme partout ailleurs. Avant, il revenait seulement au plan de salle, connecté : n'importe qui pouvait ouvrir une table sous son nom. Fenêtre ouverte (encaissement…) : 2 min (`VEILLE_FENETRE_SEC`). Brouillon gardé comme avant.
 - `A.envoyer` : envoi réussi (toutes les impressions OK) → retour à l'écran du code, sauf caissier/responsable à la caisse principale (il reste sur le plan, la veille de 30 s s'applique). Si une imprimante n'a pas répondu, on reste sur le plan avec la fenêtre « Réimprimer les bons » (la veille déconnecte ensuite).
+
+### 3.13.3 (01/12/2026, Claude) — Wael gère les codes (demande de Manil)
+- `gereCodes(u)` accepte maintenant un serveur / maître d'hôtel qui a `gereCodes: true` (jamais un compte cuisine). Migration `db.codes3133` : Wael (serveur) reçoit le droit. Onglet « Codes » du rail, mêmes règles que Wafi/Rayan : pas les responsables, pas de changement de poste.

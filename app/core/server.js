@@ -371,6 +371,13 @@ if (!db.planning1) {
   db.planning1 = true;
   setTimeout(() => saveNow(), 0);
 }
+// Version 3.13.3 : Wael (commis de salle, serveur) a aussi le droit « codes » (sauf responsables). Demande du gérant du 01/12/2026.
+if (!db.codes3133) {
+  const w = db.users.find(x => x.nom.toLowerCase() === 'wael');
+  if (w) w.gereCodes = true;
+  db.codes3133 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // minutes depuis minuit ; « 00:00 » en fin = minuit (1440)
 function planningDuJour(userId, ts) {
   const j = db.planning && db.planning[userId]; if (!j) return null;
@@ -633,7 +640,8 @@ function jourRuptures() { return dateLocale(now() - 5 * 3600e3); }
 function rupturesAFaire(u) { return !!(u && u.role === 'caissier' && (db.rupturesJour || {}).date !== jourRuptures()); }
 const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/valider', 'POST /api/logout']);
 // 3.13.0 : droit « codes » (créer un employé avec son code, changer le code d'un employé ; jamais le poste ni un responsable)
-function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'caissier'))); }
+// 3.13.3 : le droit « codes » marche aussi pour un serveur / maître d'hôtel (Wael), jamais pour un compte cuisine.
+function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'serveur'))); }
 function pinAdmin(pin) { const u = parCode(pin); return u && u.role === 'admin' ? u : null; }
 // 3.10.0 : maître d'hôtel (maitre) = serveur + réservations + transfert de tables, sans argent ni annulation
 const ROLES = { cuisine: 0, serveur: 1, maitre: 1.5, caissier: 2, admin: 3 };
