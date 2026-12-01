@@ -378,3 +378,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Champ utilisateur `gereCodes: true` (migration `db.codes313`, donné à Wafi ; Rayan en 3.13.1, `db.codes3131`). `gereCodes(u)` = responsable, ou caissier avec ce champ. Gardé par `POST /api/admin/users`.
 - Onglet « Codes » du rail (`viewCodes`, `A.codeNouveau/codeChanger/codeEnregistrer`) : `GET /api/equipe/codes` (sans les responsables) et `POST /api/equipe/code`
   ({id, pin} = changer le code seulement, le rôle envoyé est ignoré ; {nom, role, pin} = créer, rôle serveur/maitre/caissier/cuisine, jamais admin). Code unique (409), journalisé.
+
+### 3.13.2 (01/12/2026, Claude) — veille de la caisse principale (demande de Manil)
+- `verifierInactivite` : à la caisse principale, un caissier ou le responsable est maintenant DÉCONNECTÉ (écran du code) après 30 s sans toucher l'écran, comme partout ailleurs. Avant, il revenait seulement au plan de salle, connecté : n'importe qui pouvait ouvrir une table sous son nom. Fenêtre ouverte (encaissement…) : 2 min (`VEILLE_FENETRE_SEC`). Brouillon gardé comme avant.
+- `A.envoyer` : envoi réussi (toutes les impressions OK) → retour à l'écran du code, sauf caissier/responsable à la caisse principale (il reste sur le plan, la veille de 30 s s'applique). Si une imprimante n'a pas répondu, on reste sur le plan avec la fenêtre « Réimprimer les bons » (la veille déconnecte ensuite).

@@ -1,11 +1,11 @@
 {
- "version": "3.13.1",
- "date": "2026-12-01T14:45:45.813Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.13.2",
+ "date": "2026-12-01T16:44:32.967Z",
+ "notes": "Caisse principale : un caissier ou le responsable inactif 30 s revient à l'écran du code (2 min si une fenêtre est ouverte) ; après Envoyer, retour à l'écran du code sur les écrans de salle et pour les serveurs.",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "775b7eb1f0c63876a8e68d85bf955a2738b0ef9e1b1d5c46278f506bd1fc04ca"
+   "sha256": "f8237a9fc32a95b709a7ebe37ce43ffe209e90001405f777fc6075d93bce1eb8"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "a63b246030497cd73413d7949ae62898e66787d72a899237ce28509a29611fff"
+   "sha256": "e60d1a017754ee219cda3c3b88c1e10fe37bd46502a2af7ef83bafd25f6bb35d"
   },
   {
    "chemin": "public/index.html",

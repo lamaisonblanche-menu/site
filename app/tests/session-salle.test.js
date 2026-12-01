@@ -39,19 +39,30 @@ test('Le poste de salle verrouille après 30 secondes et rend le brouillon à so
   assert.equal(evaluer('S.draft.length'), 1);
 });
 
-test('Caisse principale : un serveur est déconnecté, un caissier garde sa session mais sort de la table (brouillon gardé)', () => {
+test('Caisse principale : serveur ET caissier reviennent à l’écran du code après 30 s (brouillon gardé)', () => {
   const evaluer = ecran('127.0.0.1');
   connecter(evaluer, 'serveur');
   evaluer('lastTouch = Date.now() - 31000; verifierInactivite()');
   assert.equal(evaluer('S.view'), 'login');
-  const ev2 = ecran('127.0.0.1');
-  connecter(ev2, 'caissier');
-  ev2("document.querySelector = () => ({ hidden: true, addEventListener() {} })");
-  ev2('lastTouch = Date.now() - 31000; verifierInactivite()');
-  assert.equal(ev2('S.view'), 'tables');
-  assert.equal(ev2('S.token'), 'session');
-  ev2("A.voir('T1')");
-  assert.equal(ev2('S.draft.length'), 1);
+  for (const role of ['caissier', 'admin']) {
+    const ev2 = ecran('127.0.0.1');
+    connecter(ev2, role);
+    ev2("document.querySelector = () => ({ hidden: true, addEventListener() {} })");
+    ev2('lastTouch = Date.now() - 31000; verifierInactivite()');
+    assert.equal(ev2('S.view'), 'login');
+    assert.equal(ev2('S.token'), '');
+    connecter(ev2, role); ev2('S.draft = []');
+    ev2("A.voir('T1')");
+    assert.equal(ev2('S.draft.length'), 1);
+  }
+  // Fenêtre ouverte (encaissement) : 2 min de délai
+  const ev3 = ecran('127.0.0.1');
+  connecter(ev3, 'caissier');
+  ev3("document.querySelector = () => ({ hidden: false, addEventListener() {} })");
+  ev3('lastTouch = Date.now() - 60000; verifierInactivite()');
+  assert.equal(ev3('S.view'), 'commande');
+  ev3('lastTouch = Date.now() - 121000; verifierInactivite()');
+  assert.equal(ev3('S.view'), 'login');
 });
 
 test('Écran de salle : un caissier ou le responsable est aussi déconnecté après 30 s, même si le réglage dit 0', () => {
@@ -77,10 +88,18 @@ test('Envoyer quitte toujours la table pour tous les rôles, même si une imprim
     assert.equal(evaluer('S.draft.length'), 0);
     connecter(evaluer, role);
     await evaluer("api = async () => ({ erreurs: [] }); A.envoyer()");
-    assert.equal(evaluer('S.view'), 'tables');
+    assert.equal(evaluer('S.view'), 'login', 'envoi réussi sur un écran de salle : retour à l’écran du code');
+    assert.equal(evaluer('S.token'), '');
     connecter(evaluer, role);
     await evaluer("api = async () => { throw new Error('réseau'); }; A.envoyer()");
     assert.equal(evaluer('S.view'), 'commande', 'sans réponse de la caisse, on reste sur la table avec les articles');
     assert.equal(evaluer('S.draft.length'), 1);
+  }
+  // Caisse principale : le caissier reste sur le plan après Envoyer, le serveur revient au code
+  for (const [role, vue] of [['caissier', 'tables'], ['serveur', 'login']]) {
+    const evaluer = ecran('127.0.0.1');
+    connecter(evaluer, role);
+    await evaluer("api = async () => ({ erreurs: [] }); A.envoyer()");
+    assert.equal(evaluer('S.view'), vue);
   }
 });

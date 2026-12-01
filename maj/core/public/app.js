@@ -217,6 +217,7 @@ function touch() { lastTouch = Date.now(); }
 //   (retour au plan) après 30 s, sauf pendant un encaissement ou une fenêtre ouverte.
 // Les articles pas encore envoyés sont gardés et rendus à la même personne quand elle rouvre la table.
 const VEILLE_SEC = 30;
+const VEILLE_FENETRE_SEC = 120;
 function garderBrouillon() {
   if (S.cmdId && S.draft.length) brouillonsVerrouilles.set(S.etat.user.id, { table: S.cmdId, lignes: S.draft, envoi: S.envoiOperation });
 }
@@ -228,12 +229,11 @@ function verifierInactivite() {
   const inactif = Date.now() - lastTouch >= sec * 1000;
   if (inactif && role !== 'cuisine' && !S.envoiEnCours) {
     if (!CAISSE_PRINCIPALE || role === 'serveur' || role === 'maitre') { garderBrouillon(); logout(); return; }
-    if (S.view === 'commande' && $('#modal').hidden) {
-      garderBrouillon();
-      S.view = 'tables'; S.cmdId = null; S.draft = []; S.sel = null; S.qty = ''; S.envoiOperation = null;
-      render();
-      return;
-    }
+    // 3.13.2 (demande du gérant) : à la caisse principale aussi, un caissier ou le responsable revient à l'écran
+    // du code (avant : simple retour au plan, et n'importe qui pouvait ouvrir une table sous son nom).
+    // Fenêtre ouverte (ex. encaissement, compte des billets) : 2 min au lieu de 30 s.
+    const fenetre = $('#modal') && !$('#modal').hidden;
+    if (!fenetre || Date.now() - lastTouch >= VEILLE_FENETRE_SEC * 1000) { garderBrouillon(); logout(); return; }
   }
   const c = $('#clock'); if (c) c.textContent = hm(Date.now());
 }
@@ -1183,6 +1183,9 @@ const A = window.A = {
     // Si une imprimante n'a pas répondu, une fenêtre le dit clairement avec un bouton pour réimprimer les bons.
     S.envoiOperation = null; S.draft = []; S.sel = null; S.qty = '';
     closeModal(); S.view = 'tables'; S.cmdId = null;
+    // 3.13.2 : tout s'est bien imprimé → retour à l'écran du code (sauf caissier/responsable à la caisse principale).
+    const role = S.etat.user.role;
+    if (!r.erreurs.length && (!CAISSE_PRINCIPALE || role === 'serveur' || role === 'maitre')) { logout(); toast('Commande envoyée ✓'); refresh(); return; }
     render();
     if (!r.erreurs.length) toast('Commande envoyée ✓');
     else {
