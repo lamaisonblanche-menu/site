@@ -333,6 +333,13 @@ if (!db.equipe6) {
   db.equipe6 = true;
   setTimeout(() => saveNow(), 0);
 }
+// Version 3.13.0 : Wafi (caissier) peut créer des codes et changer le code des employés (pas leur poste). Demande du gérant du 01/12/2026.
+if (!db.codes313) {
+  const w = db.users.find(x => x.nom.toLowerCase() === 'wafi');
+  if (w) w.gereCodes = true;
+  db.codes313 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // Version 3.12.0 : planning des serveurs (feuille du 28/11/2026) : comparaison avec le pointage (retards)
 // Jours : 0 = dimanche … 6 = samedi ; null = repos. Restaurant ouvert jusqu'à minuit, le vendredi à partir de 16h.
 if (!db.planning1) {
@@ -618,6 +625,8 @@ function parCode(code) { code = String(code || '').trim(); if (!code) return nul
 function jourRuptures() { return dateLocale(now() - 5 * 3600e3); }
 function rupturesAFaire(u) { return !!(u && u.role === 'caissier' && (db.rupturesJour || {}).date !== jourRuptures()); }
 const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/valider', 'POST /api/logout']);
+// 3.13.0 : droit « codes » (créer un employé avec son code, changer le code d'un employé ; jamais le poste ni un responsable)
+function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'caissier'))); }
 function pinAdmin(pin) { const u = parCode(pin); return u && u.role === 'admin' ? u : null; }
 // 3.10.0 : maître d'hôtel (maitre) = serveur + réservations + transfert de tables, sans argent ni annulation
 const ROLES = { cuisine: 0, serveur: 1, maitre: 1.5, caissier: 2, admin: 3 };
@@ -1586,7 +1595,7 @@ function etatPublic(u) {
   // Gestion → Commandes QR lit ses réglages par GET /api/qr/admin (clé déjà masquée) : rien ne change à l'écran.
   if (c.qr) c.qr = { ...c.qr, secret: c.qr.secret ? '••••••••' : '' };
   return {
-    user: { id: u.id, nom: u.nom, role: u.role },
+    user: { id: u.id, nom: u.nom, role: u.role, gereCodes: gereCodes(u) },
     rupturesAFaire: rupturesAFaire(u),
     rupturesJour: db.rupturesJour || null,
     config: c,
@@ -2520,9 +2529,41 @@ const routes = {
       if (x.actif) { unique(String(x.pin), x.nom); unique(String(x.badge || '').trim(), x.nom); }
     }
     if (!list.some(x => x.actif && x.role === 'admin')) E('Il faut garder au moins un responsable actif');
-    db.users = list.map((x, i) => ({ id: x.id || ('u' + now() + i), nom: String(x.nom).slice(0, 30), role: x.role, pin: String(x.pin), badge: String(x.badge || '').trim().slice(0, 64), actif: !!x.actif }));
+    const droitsCodes = new Set(db.users.filter(x => x.gereCodes).map(x => x.id));
+    db.users = list.map((x, i) => ({ id: x.id || ('u' + now() + i), nom: String(x.nom).slice(0, 30), role: x.role, pin: String(x.pin), badge: String(x.badge || '').trim().slice(0, 64), actif: !!x.actif, ...(droitsCodes.has(x.id) ? { gereCodes: true } : {}) }));
     journal(u, 'équipe modifiée', db.users.length + ' personnes');
     save(); return db.users;
+  },
+  // 3.13.0 : écran « Codes de l'équipe » (Wafi et le responsable). Le poste ne se change pas ici, les responsables n'apparaissent pas.
+  'GET /api/equipe/codes': (b, u) => {
+    if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
+    return db.users.filter(x => x.role !== 'admin').map(x => ({ id: x.id, nom: x.nom, role: x.role, pin: x.pin, actif: x.actif !== false }));
+  },
+  'POST /api/equipe/code': (b, u) => {
+    if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
+    const pin = String(b.pin || '').trim();
+    if (!/^\d{4,6}$/.test(pin)) E('Le code doit avoir 4 à 6 chiffres');
+    let cible = null;
+    if (b.id) {
+      cible = db.users.find(x => x.id === b.id);
+      if (!cible) E('Employé introuvable', 404);
+      if (cible.role === 'admin') E('Le code d\'un responsable ne se change pas ici', 403);
+    }
+    const pris = db.users.find(x => x !== cible && x.actif && (x.pin === pin || (x.badge && x.badge === pin)));
+    if (pris) E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    if (cible) {
+      cible.pin = pin;
+      journal(u, 'code changé', cible.nom);
+    } else {
+      const nom = String(b.nom || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+      if (!nom) E('Écrivez le prénom');
+      if (!['serveur', 'maitre', 'caissier', 'cuisine'].includes(b.role)) E('Choisissez le poste');
+      if (db.users.some(x => x.actif && x.nom.toLowerCase() === nom.toLowerCase())) E(nom + ' existe déjà : changez son code au lieu d\'en créer un nouveau', 409);
+      cible = { id: 'u' + now(), nom, role: b.role, pin, badge: '', actif: true };
+      db.users.push(cible);
+      journal(u, 'employé créé', nom + ' (' + b.role + ')');
+    }
+    save(); return { id: cible.id, nom: cible.nom, role: cible.role, pin: cible.pin, actif: cible.actif };
   },
   'POST /api/admin/carte': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);

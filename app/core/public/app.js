@@ -256,6 +256,7 @@ const ICO = {
   kds: '<svg viewBox="0 0 24 24"><path d="M4 18h16M6 18c0-4 2.7-7 6-7s6 3 6 7M12 11V8M10 6h4"/></svg>',
   admin: '<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   resa: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 14h3"/></svg>',
+  codes: '<svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-9M17 5l3 3M15 7l2 2"/></svg>',
   out: '<svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>',
 };
 function rail() {
@@ -268,6 +269,7 @@ function rail() {
     ${peut('caissier') ? it('caisse', 'Caisse', v === 'caisse', "A.go('caisse')") : ''}
     ${u.role === 'cuisine' || peut('caissier') ? it('kds', 'Cuisine', v === 'kds', "A.go('kds')") : ''}
     ${peut('admin') ? it('admin', 'Gestion', v === 'admin', "A.go('admin')") : ''}
+    ${u.gereCodes && !peut('admin') ? it('codes', 'Codes', v === 'codes', "A.go('codes')") : ''}
     <div class="rme"><div class="av">${esc(ini)}</div><b>${esc(u.nom)}</b><small>${ROLE[u.role]}</small><span class="clock" id="clock">${hm(Date.now())}</span></div>
     ${it('out', 'Sortir', false, 'A.logout()')}</nav>`;
 }
@@ -591,6 +593,18 @@ function viewCaisse() {
       ${C.tickets.map(t => `<tr class="${t.annule ? 'x' : ''}"><td>${t.num}</td><td>${hm(t.ts)}</td><td>${t.salle === 'comptoir' ? 'Comptoir' : esc(t.table)}${t.patron ? ' ★' : ''}${t.partiel ? ' <span class="pill">partiel</span>' : ''}</td><td>${esc(t.serveur)}</td><td>${MODES[t.mode] || t.mode}${t.societe ? ' · ' + esc(t.societe) : ''}${t.reference ? ' · ' + esc(t.reference) : ''}${t.remise ? ' <span class="pill">remise ' + fmt(t.remise) + '</span>' : ''}</td><td class="r num">${da(t.net)}</td>
         <td class="r" style="white-space:nowrap">${t.annule ? '<span class="pill bad">annulé</span>' : `<button class="btn sm" onclick="A.dup(${t.num})">Duplicata</button> <button class="btn sm ghost" onclick="A.annTicket(${t.num})">Annuler</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun ticket pour le moment.</p>'}
     </div></div>`;
+}
+
+// ------------------------------------------------------------ Codes de l'équipe (3.13.0)
+// Pour la personne chargée des codes (Wafi) : créer un employé avec son code, changer le code d'un employé. Jamais le poste.
+function viewCodes() {
+  const L = S.codes;
+  if (!L) return topbar() + '<div class="main"><p>Chargement…</p></div>';
+  const tri = L.slice().sort((a, b) => (b.actif - a.actif) || a.nom.localeCompare(b.nom, 'fr'));
+  const lignes = tri.map(x => `<tr style="${x.actif ? '' : 'opacity:.45'}"><td style="padding:10px"><b>${esc(x.nom)}</b>${x.actif ? '' : ' <span class="muted">(désactivé)</span>'}</td><td style="padding:10px">${ROLE[x.role] || esc(x.role)}</td><td style="padding:10px" class="num"><b>${esc(x.pin)}</b></td><td style="padding:10px;text-align:right"><button class="btn" onclick="A.codeChanger('${jsq(x.id)}')">Changer le code</button></td></tr>`).join('');
+  return topbar() + `<div class="main"><div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h3 style="margin:0">Codes de l’équipe</h3><button class="btn dark" onclick="A.codeNouveau()">+ Nouvel employé</button></div>
+    <p class="muted" style="margin-top:0">Vous pouvez créer un code pour un nouvel employé ou changer le code d’un employé. Le poste ne se change pas ici (demandez au responsable).</p>
+    <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#666"><th style="padding:10px">Nom</th><th style="padding:10px">Poste</th><th style="padding:10px">Code</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div></div>`;
 }
 
 // ------------------------------------------------------------ Gestion (admin)
@@ -1009,6 +1023,29 @@ const A = window.A = {
   pinTouch(k) { A.pin(k); },
   reporterRase() { act(async () => { await api('/api/rase-auto/reporter', {}); toast('Rase reportée de 30 minutes'); await refresh(); }); },
   modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); },
+  codeChanger(id) {
+    const x = (S.codes || []).find(y => y.id === id); if (!x) return;
+    modal(mh('Nouveau code pour ' + esc(x.nom)) + `<div class="field"><label>Nouveau code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="A.close()">Annuler</button><button class="btn dark" onclick="A.codeEnregistrer('${jsq(id)}')">Enregistrer</button></div>`);
+  },
+  codeNouveau() {
+    const postes = ['serveur', 'maitre', 'caissier', 'cuisine'];
+    modal(mh('Nouvel employé') + `<div class="field"><label>Prénom</label><input id="cd-nom" type="text" autocomplete="off"></div>
+      <div class="field"><label>Poste</label><select id="cd-role">${postes.map(r => `<option value="${r}">${ROLE[r]}</option>`).join('')}</select></div>
+      <div class="field"><label>Code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="A.close()">Annuler</button><button class="btn dark" onclick="A.codeEnregistrer()">Créer</button></div>`);
+  },
+  codeEnregistrer(id) {
+    const pin = String(($('#cd-pin') || {}).value || '').trim();
+    const body = id ? { id, pin } : { nom: ($('#cd-nom') || {}).value || '', role: ($('#cd-role') || {}).value, pin };
+    act(async () => {
+      const r = await api('/api/equipe/code', body);
+      closeModal(); vkbCacher();
+      S.codes = await api('/api/equipe/codes');
+      toast((id ? 'Code de ' : 'Employé créé : ') + r.nom + ' → ' + r.pin + ' ✓');
+      render();
+    });
+  },
   logout() { if (S.draft.length && !confirm('Des articles ne sont pas envoyés. Sortir quand même ?')) return; logout(); },
   close: closeModal,
   async go(v) {
@@ -1018,6 +1055,7 @@ const A = window.A = {
     if (v === 'caisse') await loadCaisse();
     if (v === 'kds') await loadKds();
     if (v === 'resa') await loadResa();
+    if (v === 'codes') { S.codes = await act(() => api('/api/equipe/codes')); }
     if (v === 'admin') { adm = {}; A.atab(S.adminTab); return; }
     render();
   },
@@ -1897,6 +1935,7 @@ function render() {
   else if (S.view === 'caisse') h = viewCaisse();
   else if (S.view === 'admin' && peut('admin')) h = viewAdmin();
   else if (S.view === 'maj' && peut('caissier')) h = topbar() + `<div class="main"><div class="panel"><h3>Mises à jour</h3>${admApp(false)}</div><button class="btn" onclick="A.go('caisse')">Retour à la caisse</button></div>`;
+  else if (S.view === 'codes' && S.etat.user.gereCodes) h = viewCodes();
   else if (S.view === 'resa' && S.etat.user.role !== 'cuisine') h = viewResa();
   else if (S.view === 'kds' || S.etat.user.role === 'cuisine') { S.view = 'kds'; h = viewKds(); }
   else { S.view = 'tables'; h = viewTables(); }

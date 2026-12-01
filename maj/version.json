@@ -1,11 +1,11 @@
 {
- "version": "3.12.7",
- "date": "2026-12-01T14:21:32.390Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.13.0",
+ "date": "2026-12-01T14:43:58.808Z",
+ "notes": "Wafi peut créer des codes et changer le code des employés (onglet Codes), sans toucher au poste",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "5327a40401de3c82bbc3c066c9f8272fd6ce56b99825b5e76fea5b7463729d55"
+   "sha256": "3713acffd953d571bccbe163951aeef988a75f945c049b7fba53f080311267fa"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "1e8623c9dcf05f6c8fe2eebebc90d0c1677c660a672af37c241f2e2f8763035a"
+   "sha256": "a63b246030497cd73413d7949ae62898e66787d72a899237ce28509a29611fff"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "d932ba3dd6a95e3d410a07736fec5a7da559777f3dd954f22b9e140419edbd13"
+   "sha256": "0395e4e164d93b8557b5f5f25a2cff819eda1e7882f2d5024897568465261ab7"
   },
   {
    "chemin": "suivi.js",
