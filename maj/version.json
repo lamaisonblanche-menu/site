@@ -1,7 +1,7 @@
 {
  "version": "3.13.0",
- "date": "2026-12-01T14:43:58.808Z",
- "notes": "Wafi peut créer des codes et changer le code des employés (onglet Codes), sans toucher au poste",
+ "date": "2026-12-01T14:44:10.296Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
