@@ -326,3 +326,42 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Commande rejouée à l'identique en test : bons cuisine et asiatique bien produits → pas de bug d'aiguillage. Cause la plus probable : imprimante cuisine sans papier / capot ouvert, qui accepte le bon sur le réseau sans l'imprimer (noté « transmis »).
 - `avantEnvoi(p)` dans `imprimerReseau` : avant chaque envoi réseau, état demandé (`etatImprimanteReseau(p, 1200)`, DLE EOT 1/4). « PLUS DE PAPIER » ou « hors ligne » → échec « … — rien imprimé » (alertes, carte QR rouge, `reessayerBons` toutes les 20 s). Imprimante qui ne répond pas à la question d'état : envoi normal, plus interrogée pendant 10 min (`sansEtat`).
 - À vérifier au restaurant : Gestion → Diagnostic → historique des impressions de la commande du 29/11 vers 19h30.
+
+### 3.12.4 (30/11/2026, Claude) — analyse quotidienne (branche `analyse/2026-11-30`, PR à valider par Manil)
+- BUG corrigé : numéro des commandes à emporter (`POST /api/commande/ouvrir`). Il était calculé en comptant les commandes à emporter du jour :
+  après « Passer sur une table » (3.12.2) le compte baissait, le numéro suivant était déjà pris et « Nouvelle commande à emporter » (ou
+  l'acceptation d'une livraison du site) rouvrait la commande à emporter d'un autre client. Le numéro suit maintenant le plus grand numéro
+  donné dans la journée ; une commande passée sur une table garde son ancien numéro dans `exEmporter` (nouveau champ, facultatif).
+- « Passer sur une table » par un serveur : refusé si la table est réservée (bloquée), comme l'ouverture d'une table. Caisse et maître d'hôtel : inchangé.
+- Reprise de la PR #29 (jamais fusionnée, son numéro 3.12.1 a été pris depuis) : retard au pointage compté seulement à la première arrivée
+  du jour (`avecPlanning`), heures impossibles refusées dans le planning, tableau du planning qui tient en 1024 px.
+- Tests : `app/tests/emporter-table.test.js`, `app/tests/planning-retard.test.js`.
+- À observer au restaurant (non modifié) : depuis 3.12.3, la caisse ouvre une première connexion pour demander l'état de l'imprimante, la coupe,
+  puis en ouvre une seconde tout de suite pour le bon. Testé seulement avec une fausse imprimante. Si une imprimante de bons sort moins de bons
+  qu'avant ou affiche « hors ligne » à tort, le signaler (piste : petite pause entre les deux connexions, ou contrôle désactivable par imprimante).
+- Proposé, non fait : un serveur peut toujours ouvrir la table 18 (offerte) ou y passer une commande à emporter — lister les tickets de la
+  table 18 dans le mail de rase ; « Prévu » et « Retard » dans l'export des pointages ; seuil de remise avec code du responsable.
+
+### 3.12.5 (30/11/2026, Claude) — suite de l'analyse (demande de Manil : « corrige tout », même branche et même PR #30)
+- Mail de rase (`mailRase`) : bloc « Table 18 offerte — détail » (heure, n° de ticket, montant, serveur, caissier) juste avant la ligne
+  `DONNEES-CAISSE`, qui ne change pas. Rien de plus sur le rapport Z imprimé.
+- Export des pointages : colonnes « Prévu » et « Retard (min) » ajoutées à la fin (`avecPlanning`).
+- `avantEnvoi` : pause de 150 ms entre la question d'état à l'imprimante et l'envoi du bon (même délai qu'entre deux bons). Précaution,
+  testée seulement avec une fausse imprimante.
+- Test : `app/tests/detail-patron-export.test.js`.
+- Non fait, en attente de la réponse de Manil : code du responsable au-dessus d'un seuil de remise (quel seuil ?) ; interdire aux serveurs
+  d'ouvrir la table 18.
+
+
+### 3.12.6 (01/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-01`, PR à valider par Manil ; contient aussi 3.12.4 et 3.12.5 de la PR #30)
+- BUG corrigé (`POST /api/ticket/annuler`, « Remettre les articles sur la table ») : si la table avait été regroupée sur une autre après un
+  paiement partiel, l'annulation de ce ticket rouvrait l'ancienne table (vide) et les articles restaient marqués « payés » par un ticket annulé :
+  le chiffre baissait et les articles n'étaient plus jamais réclamés. On suit maintenant `fusionDans` jusqu'à la table d'arrivée ; si les articles
+  du ticket ne sont plus sur aucune table, l'annulation « avec remise sur la table » est refusée avec un message (rien n'est modifié).
+- Sécurité : `etatPublic()` masque `config.qr.secret` (clé du relais des commandes QR), comme le mot de passe du mail. Elle partait en clair dans
+  `GET /api/etat` vers tous les écrans connectés (serveurs et cuisine compris). L'écran Gestion → Commandes QR utilise `GET /api/qr/admin` (déjà masqué).
+- Test : `app/tests/annulation-regroupee.test.js`.
+- Vu, non changé : `verifierLignes` accepte un article désactivé si un écran l'envoie encore (l'interface ne le propose pas) ; les comptes
+  « cuisine » peuvent appeler réclame / message / addition par l'API (pas de bouton pour eux).
+- Proposé, non fait : changer la clé du relais QR si un doute existe (elle a été visible des écrans depuis 3.6.0) ; rappel : seuil de remise avec
+  code du responsable, table 18 réservée à la caisse, essais limités sur les codes d'autorisation.

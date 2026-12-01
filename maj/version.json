@@ -1,11 +1,11 @@
 {
- "version": "3.12.3",
- "date": "2026-11-29T18:40:04.520Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.12.6",
+ "date": "2026-12-01T02:53:00.997Z",
+ "notes": "Ticket annulé après un regroupement de tables : les articles reviennent bien sur la table ; clé des commandes QR protégée ; corrections du 30/11 incluses",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "fa682ae9d943f5c8076e68335c9ba3ab4d063ad035c07ac6928653dd4ac50af7"
+   "sha256": "bd867648bab22fce24d12e0faa50af6ee5c1d81fcb33ef4083e73dbaa913589f"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "f077904fbd133c067069720228236fbc581f49d7a05be8b5997cc17d7262201f"
+   "sha256": "1e8623c9dcf05f6c8fe2eebebc90d0c1677c660a672af37c241f2e2f8763035a"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "ff7ff1626a7ad65f78f0212f04f3b5d24efbf8cebe762acdd281d043fff41482"
+   "sha256": "1e34616b2a5cdb727b814c018e873f550b88da82bf3dd1b71c4527b45fdabcb9"
   },
   {
    "chemin": "suivi.js",

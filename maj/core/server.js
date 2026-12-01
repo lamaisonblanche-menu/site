@@ -365,9 +365,14 @@ function planningDuJour(userId, ts) {
   const debut = +m[1] * 60 + +m[2]; let fin = +m[3] * 60 + +m[4]; if (fin <= debut) fin += 1440;
   return { texte: v, debut, fin };
 }
+// 3.12.1 : le retard ne se compte que sur la PREMIÈRE arrivée de la journée. Avant, quelqu'un qui pointait son départ
+// pour une pause (ou par erreur) puis revenait était compté « en retard » de plusieurs heures (retour à 15:30 pour un
+// service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
   const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
   if (pl.repos) return { ...p, prevu: 'repos' };
+  const jour = dateLocale(p.in);
+  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
   const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
   return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
 }
@@ -830,6 +835,9 @@ async function avantEnvoi(p) {
   const e = await etatImprimanteReseau(p, 1200).catch(() => ({ etat: 'inconnu' }));
   if (e.etat === 'inconnu') { sansEtat.set(cle, now() + 600000); return null; }
   if (e.etat === 'probleme' && /PLUS DE PAPIER|hors ligne/.test(e.detail)) return e.detail;
+  // 3.12.5 : petite pause après la question d'état, comme entre deux bons (150 ms) : beaucoup d'imprimantes n'acceptent
+  // qu'une connexion à la fois et il leur faut un instant pour libérer celle qu'on vient de fermer.
+  if (e.etat !== 'injoignable') await new Promise(ok => setTimeout(ok, 150));
   return null; // ok, ou injoignable (géré par l'envoi normal)
 }
 function essaiReseau(p, buf) {
@@ -1156,7 +1164,12 @@ function mailRase(j, r, rase) {
   const m = db.config.mail || {};
   const d = raseAppli(j, r, rase);
   const jour = new Date(j.date + 'T12:00').toLocaleDateString('fr-FR');
-  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') +
+  // 3.12.5 : détail des tickets de la table du patron (toujours offerte, sans code) : heure, montant, serveur, caissier.
+  // Dans le mail seulement, avant la ligne DONNEES-CAISSE (qui ne change pas).
+  const tkPatron = db.tickets.filter(t => t.jour === j.id && !t.annule && t.patron);
+  const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
+    tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
+  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\n';
   const auto = rase.compte === null || rase.automatique;
   return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
@@ -1556,6 +1569,9 @@ function etatPublic(u) {
   const c = { ...db.config };
   // le mot de passe du mail ne quitte jamais la caisse principale
   if (c.mail) c.mail = { ...c.mail, pass: c.mail.pass ? '••••••••' : '' };
+  // 3.12.6 : la clé secrète du relais des commandes QR non plus (elle partait en clair vers tous les écrans, serveurs et cuisine compris).
+  // Gestion → Commandes QR lit ses réglages par GET /api/qr/admin (clé déjà masquée) : rien ne change à l'écran.
+  if (c.qr) c.qr = { ...c.qr, secret: c.qr.secret ? '••••••••' : '' };
   return {
     user: { id: u.id, nom: u.nom, role: u.role },
     rupturesAFaire: rupturesAFaire(u),
@@ -1751,7 +1767,17 @@ const routes = {
     const salle = b.salle;
     let table = String(b.table || '');
     // numéro du jour pour les commandes à emporter : E1, E2…
-    if (salle === 'emporter') { const jj = jourCourant(true); table = 'E' + (Object.values(db.commandes).filter(x => x.salle === 'emporter' && x.jour === jj.id).length + 1); }
+    // 3.12.4 : le numéro suit le plus grand numéro déjà donné dans la journée. Avant, on comptait les commandes à emporter :
+    // après « Passer sur une table » (3.12.2) le compte baissait, le numéro suivant était déjà pris et « Nouvelle commande »
+    // rouvrait la commande à emporter d'un autre client (ses plats et ceux du nouveau client se mélangeaient).
+    if (salle === 'emporter') {
+      const jj = jourCourant(true), duJour = Object.values(db.commandes).filter(x => x.jour === jj.id);
+      let n = duJour.filter(x => x.salle === 'emporter').length;
+      for (const x of duJour) { const m = /^E(\d+)$/.exec(String(x.salle === 'emporter' ? x.table : x.exEmporter || '')); if (m) n = Math.max(n, +m[1]); }
+      n++;
+      while (Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === 'emporter' && x.table === 'E' + n)) n++;
+      table = 'E' + n;
+    }
     if (!table) E('Table manquante');
     // 3.8.0 : la salle et la table doivent exister sur le plan (sauf comptoir et à emporter)
     if (salle !== 'emporter' && salle !== 'comptoir') {
@@ -1934,6 +1960,13 @@ const routes = {
       const t = String(b.table);
       const occ = Object.values(db.commandes).find(x => x.statut === 'ouverte' && x.id !== c.id && x.salle === b.salle && x.table === t);
       if (!occ && b.salle !== 'emporter' && b.salle !== 'comptoir') { const sl = db.config.salles.find(x => x.id === b.salle); if (!sl) E('Salle inconnue'); if (!(sl.tables || []).some(k => String(k.n) === t)) E('La table ' + t + ' n\'existe pas en ' + sl.nom); }
+      // 3.12.4 : un serveur ne peut pas passer une commande à emporter sur une table réservée (bloquée) : comme pour
+      // l'ouverture d'une table, c'est la caisse ou le maître d'hôtel qui décide. Avant, « Passer sur une table » contournait le blocage.
+      if (!occ && versTable && !peut(u, 'maitre')) {
+        const h = new Date(), mn = h.getHours() * 60 + h.getMinutes(), auj = dateLocale(now());
+        const rs = db.reservations.find(x => x.date === auj && x.salle === b.salle && x.table === t && x.statut === 'prevue' && mn >= minutes(x.heure) - 30 && mn <= minutes(x.heure) + 60);
+        if (rs) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : choisissez une autre table ou demandez à la caisse', 403);
+      }
       if (occ) {
         if (b.confirmerFusion !== true) E('La table est occupée. Confirmez le regroupement.', 409);
         // fusion des deux tables
@@ -1974,6 +2007,7 @@ const routes = {
         return occ;
       }
       journal(u, 'transfert table', salleNom(c.salle) + ' ' + c.table + ' -> ' + salleNom(b.salle) + ' ' + t);
+      if (versTable) c.exEmporter = c.table; // 3.12.4 : on garde son numéro E… (il ne doit pas être redonné dans la journée)
       c.salle = b.salle; c.table = t;
       if (versTable) { c.retrait = null; for (const bn of db.bons) if (bn.cmdId === c.id) { bn.salle = c.salle; bn.table = c.table; } }
     }
@@ -2126,7 +2160,11 @@ const routes = {
     if (!b.motif) E('Motif obligatoire');
     // 3.8.0 : toutes les vérifications AVANT de toucher aux données. Avant, le ticket était marqué annulé puis
     // l'erreur « table occupée » partait : le CA baissait alors que l'écran disait que rien n'était fait.
-    const c = b.rouvrir ? db.commandes[tk.cmdId] : null;
+    let c = b.rouvrir ? db.commandes[tk.cmdId] : null;
+    // 3.12.6 : table regroupée depuis ce ticket (paiement partiel, puis regroupement) : ses articles sont sur la table d'arrivée.
+    // Avant, on rouvrait l'ancienne table (vide) et les articles restaient « payés » par un ticket annulé : plus jamais réclamés au client.
+    for (let n = 0; c && c.statut === 'fusionnee' && c.fusionDans && n < 50; n++) c = db.commandes[c.fusionDans];
+    if (b.rouvrir && (!c || !c.lignes.some(l => l.paye === tk.num))) E('Les articles de ce ticket ne sont plus sur la table : décochez « Remettre les articles sur la table », annulez, puis retapez-les.');
     if (c && c.statut !== 'ouverte' && Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === c.salle && x.table === c.table && x.id !== c.id)) E('La table ' + c.table + ' est de nouveau occupée : impossible de la rouvrir. Annulez sans rouvrir.');
     tk.annule = { par: chef.nom, motif: String(b.motif).slice(0, 120), ts: now() };
     if (c) {
@@ -2286,7 +2324,7 @@ const routes = {
   },
   'POST /api/admin/planning': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
-    const ok = v => v === null || /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(v);
+    const ok = v => v === null || /^([01]?\d|2[0-3]):[0-5]\d-([01]?\d|2[0-3]):[0-5]\d$/.test(v); // 3.12.1 : heures réelles seulement (25:00 était accepté)
     const n = {};
     for (const [id, j] of Object.entries(b.planning || {})) {
       if (!db.users.some(x => x.id === id) || !Array.isArray(j) || j.length !== 7) continue;
@@ -2611,8 +2649,9 @@ const server = http.createServer(async (req, res) => {
         nom = 'tickets'; rows = [['Ticket', 'Date', 'Heure', 'Salle', 'Table', 'Couverts', 'Serveur', 'Caissier', 'Total', 'Remise', 'Net', 'Paiement', 'Société', 'Annulé']];
         for (const t of db.tickets) if (t.date >= du && t.date <= au) rows.push([t.num, t.date, heure(t.ts), salleNom(t.salle), t.table, t.couverts, t.serveur, t.caissier, t.total, t.remise, t.net, paiementsDe(t).map(p => MODES[p.mode] + ' ' + p.montant).join(' + '), [t.societe, t.reference].filter(Boolean).join(' '), t.annule ? 'oui' : '']);
       } else if (url.pathname === '/export/pointages.csv') {
-        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par']];
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '']); }
+        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)']];
+        // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard]); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {
