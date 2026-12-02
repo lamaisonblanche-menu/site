@@ -18,6 +18,14 @@ let majEtat = null;
 if (process.send) process.on('message', m => { if (m && m.type === 'maj') { majEtat = m.etat; broadcast(); } });
 let derniereActivite = 0;
 const DB_FILE = path.join(DATA, 'caisse.json');
+// Version « produit » (vente à d'autres restaurants) : CAISSE_PROFIL = dossier contenant config.json, menu.json,
+// salles.json et equipe.json. Sans profil, la caisse se comporte exactement comme celle de La Maison Blanche.
+const PROFIL = process.env.CAISSE_PROFIL ? path.resolve(process.env.CAISSE_PROFIL) : null;
+const lireProfil = (f, def) => { try { return JSON.parse(fs.readFileSync(path.join(PROFIL, f), 'utf8')); } catch (e) { return def; } };
+// Réglages propres à La Maison Blanche (équipe, carte, prix du site…) : déjà « faits » pour un autre restaurant.
+const REGLAGES_MB = ['equipeInitiale', 'equipe2', 'equipe3', 'equipe4', 'equipe5', 'equipe6', 'postes5', 'partout6', 'postes8',
+  'boissons9', 'boissons10', 'supplementArticle', 'supp1', 'supp3', 'supp4', 'codes313', 'codes3131', 'codes3133', 'planning1',
+  'carte2', 'carte3', 'prixSite6', 'latte7', 'carte8', 'carte311', 'pavlova396'];
 const BACKUPS = path.join(DATA, 'sauvegardes');
 const PRINTS = path.join(DATA, 'impressions-simulees');
 for (const d of [DATA, BACKUPS, PRINTS]) fs.mkdirSync(d, { recursive: true });
@@ -60,8 +68,8 @@ const IMPRIMANTES = () => ({
   comptoir: { nom: 'Comptoir', ip: '', port: 9100 },
 });
 
-function dbInitiale() {
-  const seed = JSON.parse(fs.readFileSync(path.join(DIR, 'seed-menu.json'), 'utf8'));
+function dbInitialeBase() {
+  const seed = PROFIL ? lireProfil('menu.json', []) : JSON.parse(fs.readFileSync(path.join(DIR, 'seed-menu.json'), 'utf8'));
   const categories = [], produits = [];
   seed.forEach(([nom, poste, couleur, items], i) => {
     const id = slug(nom);
@@ -95,6 +103,18 @@ function dbInitiale() {
     bons: [], pointages: [],
     seq: { ticket: 0, cmd: 0, ligne: 0, sortie: 0, jour: 0, bon: 0, pointage: 0, emporter: 0 },
   };
+}
+function dbInitiale() {
+  const d = dbInitialeBase();
+  if (!PROFIL) return d;
+  const cfg = lireProfil('config.json', {});
+  Object.assign(d.config, { tablePatron: '', societes: [], qrLien: '', qrTexte: '' }, cfg);
+  d.config.salles = lireProfil('salles.json', d.config.salles);
+  const equipe = lireProfil('equipe.json', null);
+  if (Array.isArray(equipe) && equipe.length) d.users = equipe.map((u, i) => ({ id: 'u' + (i + 1), badge: '', actif: true, ...u }));
+  for (const k of REGLAGES_MB) d[k] = true;
+  d.profil = path.basename(PROFIL);
+  return d;
 }
 // Suites (ordre d'envoi en cuisine) : 0 = direct (boissons), 1 = entrées, 2 = plats, 3 = desserts
 const SUITES = ['Direct', 'Entrées', 'Plats', 'Desserts', 'Suite 4', 'Suite 5'];
@@ -660,7 +680,7 @@ function enc(str) {
   }
   return Buffer.from(out);
 }
-let LOGO = null; try { LOGO = fs.readFileSync(path.join(DIR, 'logo-ticket.bin')); } catch (e) {}
+let LOGO = null; try { LOGO = fs.readFileSync(PROFIL ? path.join(PROFIL, 'logo-ticket.bin') : path.join(DIR, 'logo-ticket.bin')); } catch (e) {}
 class Doc {
   constructor() { this.parts = [Buffer.from([ESC, 0x40, ESC, 0x74, db.config.pageCode || 16])]; this.w = db.config.largeur || 48; this.txt = []; }
   raw(...b) { this.parts.push(Buffer.from(b)); return this; }
@@ -1155,7 +1175,7 @@ function envoyerMailBrut(dest, sujet, texte) {
     const fin = r => { if (fini) return; fini = true; try { sock.end(); } catch (e) {} resolve(r); };
     const b64 = x => Buffer.from(x, 'utf8').toString('base64');
     const corps = b64(texte).replace(/.{76}/g, '$&\r\n');
-    const msg = ['From: Caisse La Maison Blanche <' + m.user + '>', 'To: ' + dest, 'Subject: =?UTF-8?B?' + b64(sujet) + '?=', 'MIME-Version: 1.0',
+    const msg = ['From: Caisse ' + String(db.config.nom || '').replace(/[<>\r\n]/g, '') + ' <' + m.user + '>', 'To: ' + dest, 'Subject: =?UTF-8?B?' + b64(sujet) + '?=', 'MIME-Version: 1.0',
       'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', 'Date: ' + new Date().toUTCString(), '', corps, '.'].join('\r\n');
     const suite = [
       [220, () => 'EHLO caisse-maison-blanche'], [250, () => 'AUTH LOGIN'], [334, () => b64(m.user)], [334, () => b64(m.pass)],
@@ -2280,7 +2300,7 @@ const routes = {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     const m = db.config.mail || {};
     if (!m.user || !m.pass) E('Indiquez l\'adresse Gmail et le mot de passe d\'application, puis Enregistrer');
-    return envoyerMail(m.dest || m.user, '[Caisse MB] Test d\'envoi', 'La caisse La Maison Blanche sait envoyer des mails. Les rases arriveront ici chaque soir.\n');
+    return envoyerMail(m.dest || m.user, '[Caisse MB] Test d\'envoi', 'La caisse ' + db.config.nom + ' sait envoyer des mails. Les rases arriveront ici chaque soir.\n');
   },
   'POST /api/rase/renvoyer-mail': async (b, u) => {
     if (!peut(u, 'caissier')) E('Non autorisé', 403);
@@ -2761,6 +2781,12 @@ const server = http.createServer(async (req, res) => {
     }
     // fichiers de l'interface
     let p = url.pathname === '/' ? '/index.html' : url.pathname;
+    // version produit : le profil peut remplacer des fichiers de l'interface (logo.png…)
+    const fp = PROFIL && path.normalize(path.join(PROFIL, 'public', p));
+    if (fp && fp.startsWith(path.join(PROFIL, 'public')) && fs.existsSync(fp) && !fs.statSync(fp).isDirectory()) {
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(fp)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      return fs.createReadStream(fp).pipe(res);
+    }
     const f = path.normalize(path.join(DIR, 'public', p));
     if (!f.startsWith(path.join(DIR, 'public')) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end('Introuvable'); }
     res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -2780,7 +2806,7 @@ server.listen(PORT, '0.0.0.0', () => {
   try { reseaux = os.networkInterfaces(); } catch (e) { console.warn('Détection des adresses réseau indisponible : ' + e.message); }
   const ips = Object.values(reseaux).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
   console.log('');
-  console.log('  Caisse La Maison Blanche est lancée.');
+  console.log('  Caisse ' + db.config.nom + ' est lancée.');
   console.log('  Sur ce PC      : http://localhost:' + PORT);
   for (const ip of ips) console.log('  Écrans de salle : http://' + ip + ':' + PORT);
   console.log('  Ne fermez pas cette fenêtre pendant le service.');

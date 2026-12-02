@@ -1,0 +1,8 @@
+[
+  { "nom": "Gérant", "role": "admin", "pin": "1234" },
+  { "nom": "Sofia", "role": "caissier", "pin": "1111" },
+  { "nom": "Karim", "role": "serveur", "pin": "2222" },
+  { "nom": "Nadia", "role": "serveur", "pin": "3333" },
+  { "nom": "Yanis", "role": "maitre", "pin": "4444" },
+  { "nom": "Cuisine", "role": "cuisine", "pin": "5555" }
+]

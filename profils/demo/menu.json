@@ -1,0 +1,140 @@
+[
+ [
+  "Entrées",
+  "cuisine",
+  "#c8ecd9",
+  [
+   [
+    "Salade César",
+    1400
+   ],
+   [
+    "Velouté du jour",
+    900
+   ],
+   [
+    "Bruschetta tomate basilic",
+    1100
+   ],
+   [
+    "Carpaccio de bœuf",
+    1800
+   ]
+  ]
+ ],
+ [
+  "Plats",
+  "cuisine",
+  "#f1d9e3",
+  [
+   [
+    "Entrecôte grillée, frites",
+    3200
+   ],
+   [
+    "Poulet rôti aux herbes",
+    2200
+   ],
+   [
+    "Filet de dorade, légumes",
+    2900
+   ],
+   [
+    "Burger maison",
+    1900
+   ],
+   [
+    "Risotto aux champignons",
+    2100
+   ]
+  ]
+ ],
+ [
+  "Pâtes",
+  "cuisine",
+  "#f2a27a",
+  [
+   [
+    "Tagliatelles carbonara",
+    1900
+   ],
+   [
+    "Penne arrabbiata",
+    1600
+   ],
+   [
+    "Lasagnes maison",
+    2000
+   ]
+  ]
+ ],
+ [
+  "Desserts",
+  "cuisine",
+  "#ddd3f0",
+  [
+   [
+    "Fondant au chocolat",
+    1000
+   ],
+   [
+    "Tiramisu",
+    900
+   ],
+   [
+    "Crème brûlée",
+    900
+   ],
+   [
+    "Salade de fruits",
+    800
+   ]
+  ]
+ ],
+ [
+  "Boissons chaudes",
+  "comptoir",
+  "#cfe3f7",
+  [
+   [
+    "Café",
+    300
+   ],
+   [
+    "Cappuccino",
+    450
+   ],
+   [
+    "Thé à la menthe",
+    350
+   ]
+  ]
+ ],
+ [
+  "Boissons fraîches",
+  "comptoir",
+  "#9fd3c7",
+  [
+   [
+    "Eau minérale",
+    150
+   ],
+   [
+    "Soda",
+    250
+   ],
+   [
+    "Jus d'orange pressé",
+    500
+   ],
+   [
+    "Citronnade maison",
+    450
+   ],
+   [
+    "Mojito sans alcool",
+    650
+   ]
+  ]
+ ]
+]

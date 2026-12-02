@@ -139,7 +139,7 @@ let pin = '';
 function viewLogin() {
   const P = S.pointage;
   return `<div class="login ${P ? 'pointage' : ''}"><div class="login-in">
-    <img src="logo.png" alt="La Maison Blanche">
+    <img src="logo.png" alt="${esc((S.etat && S.etat.config.nom) || '')}">
     <div class="sub">${P ? (S.pointageAutorisation ? 'Pointage · code employé' : 'Pointage · code caissier') : 'Caisse'}</div>
     ${S.pointeMsg ? `<div class="pmsg ${S.pointeMsg.type}">${S.pointeMsg.html}</div>` : ''}
     ${P && S.pointageAutorisation ? `<button class="avcs ${S.ptAvant ? 'on' : ''}" onclick="S.ptAvant=!S.ptAvant;render()"><span class="bx">${S.ptAvant ? '✓' : ''}</span>Arrivé avant le caissier</button>` : ''}
@@ -265,7 +265,7 @@ function rail() {
   const u = S.etat.user, v = S.view;
   const it = (k, lab, on, fn) => `<button class="ri ${on ? 'on' : ''}" onclick="${fn}">${ICO[k]}<span>${lab}</span></button>`;
   const ini = u.nom.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase();
-  return `<nav class="rail"><img src="logo.png" alt="La Maison Blanche">
+  return `<nav class="rail"><img src="logo.png" alt="${esc((S.etat && S.etat.config.nom) || '')}">
     ${u.role !== 'cuisine' ? it('tables', 'Salle', v === 'tables' || v === 'commande', "A.go('tables')") : ''}
     ${u.role !== 'cuisine' ? it('resa', 'Résa' + ((S.etat.reservations || []).length ? ` <i class="rbadge${(S.etat.reservations || []).some(r => r.statut === 'a_confirmer') ? ' warn' : ''}">${S.etat.reservations.length}</i>` : ''), v === 'resa', "A.go('resa')") : ''}
     ${peut('caissier') ? it('caisse', 'Caisse', v === 'caisse', "A.go('caisse')") : ''}
@@ -1406,7 +1406,7 @@ const A = window.A = {
         const res = await api('/api/rase', st);
         showErrs(res);
         const z = res.resume, rz = res.rase;
-        const txt = `Rase La Maison Blanche – journée n° ${z.jour.n} du ${new Date(z.jour.ouvert).toLocaleDateString('fr-FR')}\nCA : ${da(z.ca)} (espèces ${da(z.especes)}, chèques ${da(z.cheque)}, TPE ${da(z.tpe)}, sur facture ${da(z.societe)})\nTickets : ${z.nbTickets} – couverts : ${z.couverts}\nTable ${S.etat.config.tablePatron} offerte : ${da(z.patron)}\nRemises : ${da(z.remises)} – offerts : ${da(z.offert)} – annulations après envoi : ${da(z.totalAnnulations)}\nSorties : ${da(z.totalSorties)}${z.sorties.map(s => '\n  - ' + s.motif + (s.detail ? ' (' + s.detail + ')' : '') + ' : ' + da(s.montant)).join('')}\nEspèces attendues : ${da(rz.attendu)} – comptées : ${da(rz.compte)} – écart : ${da(rz.ecart)}${rz.completePar ? ' (complété par ' + rz.completePar + ')' : ''}\nCaissier : ${rz.par}`;
+        const txt = `Rase ${S.etat.config.nom} – journée n° ${z.jour.n} du ${new Date(z.jour.ouvert).toLocaleDateString('fr-FR')}\nCA : ${da(z.ca)} (espèces ${da(z.especes)}, chèques ${da(z.cheque)}, TPE ${da(z.tpe)}, sur facture ${da(z.societe)})\nTickets : ${z.nbTickets} – couverts : ${z.couverts}\nTable ${S.etat.config.tablePatron} offerte : ${da(z.patron)}\nRemises : ${da(z.remises)} – offerts : ${da(z.offert)} – annulations après envoi : ${da(z.totalAnnulations)}\nSorties : ${da(z.totalSorties)}${z.sorties.map(s => '\n  - ' + s.motif + (s.detail ? ' (' + s.detail + ')' : '') + ' : ' + da(s.montant)).join('')}\nEspèces attendues : ${da(rz.attendu)} – comptées : ${da(rz.compte)} – écart : ${da(rz.ecart)}${rz.completePar ? ' (complété par ' + rz.completePar + ')' : ''}\nCaissier : ${rz.par}`;
         modal(mh('Journée clôturée ✓') + `<p>Le rapport Z est imprimé. Voici le résumé à envoyer pour l’appli de gestion :</p><textarea class="copy" id="ztxt" readonly>${esc(txt)}</textarea>
           <div class="mf"><button class="btn" onclick="A.cp()">Copier</button><a class="btn ok" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank">Envoyer sur WhatsApp</a></div><div class="mf"><button class="btn ghost" onclick="A.close()">Fermer</button></div>`);
         A.cp = () => { const t = $('#ztxt'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } toast('Copié ✓'); };
@@ -1933,6 +1933,7 @@ function qrWidget() {
     ${n ? [...echecs, ...att].map(carte).join('') : '<p class="muted" style="padding:8px">Aucune demande en attente.</p>'}</div>`;
 }
 function render() {
+  if (S.etat && S.etat.config && S.etat.config.nom) document.title = "Caisse – " + S.etat.config.nom;
   if (S.dragging) return;
   const app = $('#app');
   let h;

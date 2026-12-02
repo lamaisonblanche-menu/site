@@ -1,0 +1,14 @@
+{
+  "nom": "Le Jardin d'Olive",
+  "adresse": "12 boulevard des Oliviers - Ville Démo",
+  "tel": "+000 00 00 00 00",
+  "piedTicket": "Merci de votre visite - A bientot !",
+  "fondCaisse": 10000,
+  "imprimantes": {
+    "ticket": { "nom": "Caisse (tickets clients)", "ip": "", "port": 9100 },
+    "cuisine": { "nom": "Cuisine", "ip": "", "port": 9100 },
+    "comptoir": { "nom": "Bar / comptoir", "ip": "", "port": 9100 }
+  },
+  "societes": ["Société Démo SARL", "Entreprise Exemple SPA"],
+  "raseAuto": { "actif": false, "heure": "02:00", "extinction": false }
+}
