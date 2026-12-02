@@ -29,6 +29,7 @@ const REGLAGES_MB = ['equipeInitiale', 'equipe2', 'equipe3', 'equipe4', 'equipe5
 const BACKUPS = path.join(DATA, 'sauvegardes');
 const PRINTS = path.join(DATA, 'impressions-simulees');
 for (const d of [DATA, BACKUPS, PRINTS]) fs.mkdirSync(d, { recursive: true });
+const LICENCE = PROFIL ? require('./licence.js')(DATA) : null;
 
 // ---------------------------------------------------------------- Données
 function slug(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -1625,6 +1626,7 @@ function arriveeAuto(c) {
 }
 function etatPublic(u) {
   const c = { ...db.config };
+  if (LICENCE) c.licence = LICENCE.etat();
   // le mot de passe du mail ne quitte jamais la caisse principale
   if (c.mail) c.mail = { ...c.mail, pass: c.mail.pass ? '••••••••' : '' };
   // 3.12.6 : la clé secrète du relais des commandes QR non plus (elle partait en clair vers tous les écrans, serveurs et cuisine compris).
@@ -2558,6 +2560,12 @@ const routes = {
   },
   'GET /api/journal': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.journal.slice(-500).reverse(); },
   'GET /api/admin/users': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.users; },
+  'GET /api/licence': () => LICENCE ? LICENCE.etat() : { statut: 'active', interne: true },
+  'POST /api/licence/activer': (b) => {
+    if (!LICENCE) return { statut: 'active', interne: true };
+    try { const r = LICENCE.activer(b.cle); journal(null, 'licence activée', r.restaurant + (r.fin ? ' jusqu\'au ' + r.fin : ' (à vie)')); return r; }
+    catch (e) { E(e.message); }
+  },
   'POST /api/admin/logo': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
@@ -2775,10 +2783,12 @@ const server = http.createServer(async (req, res) => {
       const fn = routes[key];
       if (!fn) E('Inconnu', 404);
       const body = req.method === 'POST' ? await lireCorps(req) : {};
-      const publique = key === 'POST /api/login' || key === 'POST /api/pointage' || key === 'POST /api/pointage/autoriser' || key === 'POST /api/code-valide' || key === 'GET /api/version' || key === 'GET /api/calme' || key === 'GET /api/qr/alerte';
+      const publique = key === 'GET /api/licence' || key === 'POST /api/licence/activer' || key === 'POST /api/login' || key === 'POST /api/pointage' || key === 'POST /api/pointage/autoriser' || key === 'POST /api/code-valide' || key === 'GET /api/version' || key === 'GET /api/calme' || key === 'GET /api/qr/alerte';
       if (req.method === 'POST') { derniereActivite = now(); requetesEnCours++; res.on('close', () => { requetesEnCours--; derniereActivite = now(); }); }
       const u = publique ? null : userDe(req);
       if (!publique && !u) E('Session expirée, reconnectez-vous', 401);
+      // version vendue : sans licence (essai terminé), la caisse ne fait plus que consulter
+      if (LICENCE && req.method === 'POST' && !['POST /api/logout', 'POST /api/login', 'POST /api/code-valide', 'POST /api/licence/activer'].includes(key) && LICENCE.etat().statut === 'expiree') E('Licence à activer : demandez votre clé au vendeur (écran de connexion › Activer)', 402);
       if (req.method === 'POST' && rupturesAFaire(u) && !LIBRE_RUPTURES.has(key)) E('Renseignez d’abord les ruptures du jour', 423);
       const out = await fn(body, u, req, q);
       // 3.8.0 : toute modification est écrite sur le disque (fsync) AVANT de répondre « c'est fait » à l'écran.

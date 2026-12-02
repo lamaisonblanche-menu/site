@@ -701,3 +701,9 @@ body.vkb-on .mbox{max-height:100%}
 .avcs.on{border-color:#2563eb;background:#eaf1ff}.avcs.on .bx{background:#2563eb;border-color:#2563eb;color:#fff}
 .pill.avc{background:#eaf1ff;color:#1d4ed8;border:0;cursor:pointer;margin-left:6px}
 .pill.avc.off{background:transparent;color:#c4c4c4}
+
+/* licence (version vendue) */
+.lic{margin:14px 0;padding:12px;border-radius:12px;background:#fff6e0;color:#5a4300;font-size:14px;text-align:left;display:grid;gap:6px}
+.lic.bloque{background:#fde8e8;color:#7a1010}
+.lic a{text-decoration:underline;cursor:pointer;font-weight:600}
+.lic textarea{width:100%;font:12px monospace;border-radius:8px;padding:8px;border:1px solid #ccc}

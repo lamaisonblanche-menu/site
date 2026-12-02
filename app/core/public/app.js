@@ -137,6 +137,17 @@ function onBadge(code) {
 
 // ------------------------------------------------------------ Connexion
 let pin = '';
+// Version vendue : essai / activation de la licence (rien ne s'affiche sur la caisse de La Maison Blanche)
+function licBloc() {
+  const L = S.lic; if (!L || L.interne || L.statut === 'active') return '';
+  if (L.statut === 'essai' && !S.licOuvert) return `<div class="lic essai">Version d'essai : ${L.joursRestants} jour(s) restant(s) · <a onclick="S.licOuvert=1;render()">Activer</a></div>`;
+  return `<div class="lic ${L.statut === 'expiree' ? 'bloque' : ''}">
+    <b>${L.statut === 'expiree' ? esc(L.message || 'Licence à activer') : 'Activer la licence'}</b>
+    <div>Code de ce poste : <b class="num">${esc(L.poste)}</b></div>
+    <div class="muted">Envoyez ce code au vendeur : il vous renvoie votre clé d'activation.</div>
+    <textarea id="lic-cle" rows="3" placeholder="Collez ici la clé d'activation"></textarea>
+    <button class="btn dark" onclick="A.licActiver()">Activer</button></div>`;
+}
 function viewLogin() {
   const P = S.pointage;
   return `<div class="login ${P ? 'pointage' : ''}"><div class="login-in">
@@ -147,6 +158,7 @@ function viewLogin() {
     <div class="dots" id="dots">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button onclick="A.pinTouch('${n}')">${n}</button>`).join('')}
       <button class="k" onclick="A.pin('C')">Effacer</button><button onclick="A.pinTouch('0')">0</button><button class="k" onclick="A.pin('OK')">${P ? (S.pointageAutorisation ? 'Pointer' : 'Autoriser') : 'Entrer'}</button></div>
+    ${licBloc()}
     <div class="err" id="lerr"></div>
     <div class="hl"><b>Passez votre badge</b> sur le lecteur ou tapez votre code</div>
     ${CAISSE_PRINCIPALE ? `<button class="btn ${P ? 'dark' : ''} ptg" onclick="A.modePointage(${P ? 0 : 1})">${P ? '← Retour à la caisse' : '⏱ Pointer mon arrivée / mon départ'}</button>` : ''}
@@ -974,6 +986,12 @@ function askPin(titre, cb, qui) {
 
 // ------------------------------------------------------------ Actions
 const A = window.A = {
+  async licLire() { try { S.lic = await api('/api/licence'); if (S.view === 'login' || !S.etat) render(); } catch (e) {} },
+  async licActiver() {
+    const cle = ($('#lic-cle') || {}).value || '';
+    try { S.lic = await api('/api/licence/activer', { cle }); S.licOuvert = 0; toast('Licence activée' + (S.lic.fin ? ' jusqu\'au ' + S.lic.fin : ' à vie')); render(); }
+    catch (e) { toast(e.message, true, 6000); }
+  },
   // logo du restaurant (Gestion › Réglages) : image PNG ou JPEG, 2 Mo maximum
   logo(inp) {
     const f = inp.files && inp.files[0]; if (!f) return;
@@ -2083,6 +2101,7 @@ document.addEventListener('focusout', ev => {
 
 (async function start() {
   live();
+  A.licLire();
   if (S.token) { try { S.etat = await api('/api/etat'); S.view = S.etat.user.role === 'cuisine' ? 'kds' : 'tables'; if (S.view === 'kds') await loadKds(); alertesPrets(); } catch (e) { S.token = ''; } }
   render();
   setInterval(() => { if ((S.view === 'tables' || S.view === 'kds') && !$('#modal').innerHTML) render(); }, 20000);
