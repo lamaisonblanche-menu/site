@@ -1,7 +1,7 @@
 {
  "version": "3.14.0",
- "date": "2026-12-02T11:21:25.427Z",
- "notes": "3.14.0 : marque « Arrivé avant le caissier » au pointage",
+ "date": "2026-12-02T11:21:41.125Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
