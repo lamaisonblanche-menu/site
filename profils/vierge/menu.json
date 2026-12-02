@@ -1,0 +1,50 @@
+[
+ [
+  "Entrées",
+  "cuisine",
+  "#c8ecd9",
+  [
+   [
+    "Entrée exemple",
+    1000
+   ]
+  ]
+ ],
+ [
+  "Plats",
+  "cuisine",
+  "#f1d9e3",
+  [
+   [
+    "Plat exemple",
+    2000
+   ]
+  ]
+ ],
+ [
+  "Desserts",
+  "cuisine",
+  "#ddd3f0",
+  [
+   [
+    "Dessert exemple",
+    800
+   ]
+  ]
+ ],
+ [
+  "Boissons",
+  "comptoir",
+  "#cfe3f7",
+  [
+   [
+    "Eau minérale",
+    150
+   ],
+   [
+    "Café",
+    300
+   ]
+  ]
+ ]
+]

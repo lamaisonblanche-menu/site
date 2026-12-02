@@ -871,7 +871,7 @@ function admReglages() {
   <div class="cols"><div class="panel"><h3>Commentaires rapides des plats</h3><p class="muted">Proposés quand le serveur touche un plat (un par ligne).</p><textarea style="min-height:220px;width:100%" onchange="adm.cfg.commentaires=this.value.split('\n').map(s=>s.trim()).filter(Boolean)">${esc((c.commentaires || []).join('\n'))}</textarea></div>
   <div class="panel"><h3>Notes de commande</h3><p class="muted">Pour toute la table, imprimées en haut des bons (une par ligne).</p><textarea style="min-height:220px;width:100%" onchange="adm.cfg.commentairesCommande=this.value.split('\n').map(s=>s.trim()).filter(Boolean)">${esc((c.commentairesCommande || []).join('\n'))}</textarea></div></div>
   <div class="panel"><h3>Ticket de caisse</h3>
-    <label class="chk"><input type="checkbox" ${c.logoTicket !== false ? 'checked' : ''} onchange="adm.cfg.logoTicket=this.checked"> Imprimer le logo de La Maison Blanche en haut du ticket</label>
+    <label class="chk"><input type="checkbox" ${c.logoTicket !== false ? 'checked' : ''} onchange="adm.cfg.logoTicket=this.checked"> Imprimer le logo du restaurant en haut du ticket</label>
     <div class="field"><label>Lien du QR code imprimé en bas du ticket et de l’addition (vide = pas de QR code)</label><input value="${esc(c.qrLien || '')}" onchange="adm.cfg.qrLien=this.value.trim()"></div>
     <div class="field"><label>Texte sous le QR code</label><input value="${esc(c.qrTexte || '')}" onchange="adm.cfg.qrTexte=this.value"></div>
     <button class="btn" onclick="A.testPrint('ticket')">Imprimer un ticket d’essai</button></div>

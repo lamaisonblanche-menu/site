@@ -7,7 +7,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const CANAL = process.env.CAISSE_CANAL || 'https://raw.githubusercontent.com/lamaisonblanche-menu/site/caisse/maj/';
+// Version vendue (fichier produit.json livré avec l'application) : aucune mise à jour par internet,
+// sauf si l'acheteur renseigne son propre « canal ».
+let PRODUIT = null; try { PRODUIT = JSON.parse(fs.readFileSync(path.join(__dirname, 'produit.json'), 'utf8')); } catch (e) {}
+const CANAL = process.env.CAISSE_CANAL || (PRODUIT ? String(PRODUIT.canal || '') : 'https://raw.githubusercontent.com/lamaisonblanche-menu/site/caisse/maj/');
 
 function cmp(a, b) {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
@@ -48,6 +51,7 @@ function get(url, binaire, n = 0) {
 
 // Vérifie s'il existe une version plus récente et la télécharge. Renvoie la version prête, ou null.
 async function verifier(cores, versionActuelle) {
+  if (!CANAL) return { a_jour: true, sansCanal: true };
   const m = JSON.parse(await get(CANAL + 'version.json?t=' + Date.now()));
   if (!m.version || cmp(m.version, versionActuelle) <= 0) return { a_jour: true, distante: m.version, notes: m.notes || '' };
   if (mauvaises(cores).includes(m.version)) return { a_jour: true, distante: m.version, refusee: true };
@@ -79,4 +83,4 @@ function nettoyer(cores, garder) {
   } catch (e) {}
 }
 
-module.exports = { cmp, coreAUtiliser, verifier, marquerMauvaise, lireVersion, CANAL };
+module.exports = { cmp, coreAUtiliser, verifier, marquerMauvaise, lireVersion, CANAL, PRODUIT };

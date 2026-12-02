@@ -13,7 +13,9 @@ const { fork } = require('child_process');
 const maj = require('./maj');
 
 const PORT = 8080, PORT_DECOUVERTE = 41234;
-app.setAppUserModelId('dz.lamaisonblanche.caisse');
+// Version vendue : nom du produit et profil de départ livrés avec l'application (aucun lien avec La Maison Blanche)
+const NOM = (maj.PRODUIT && maj.PRODUIT.nom) || 'Caisse La Maison Blanche';
+app.setAppUserModelId(maj.PRODUIT ? (maj.PRODUIT.appId || 'caisse.restaurant') : 'dz.lamaisonblanche.caisse');
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 const USER = app.getPath('userData');
@@ -42,7 +44,7 @@ function fenetre() {
   if (win && !win.isDestroyed()) return win;
   win = new BrowserWindow({
     width: 1280, height: 800, fullscreen: true, autoHideMenuBar: true, backgroundColor: '#111111', show: false,
-    title: 'Caisse La Maison Blanche', icon: ICONE,
+    title: NOM, icon: ICONE,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false },
   });
   win.once('ready-to-show', () => win.show());
@@ -96,7 +98,8 @@ function lancerServeur() {
   fs.mkdirSync(DATA, { recursive: true });
   serveur = fork(path.join(coreActif.dir, 'server.js'), [], {
     cwd: coreActif.dir, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CAISSE_DATA: DATA, PORT: String(PORT), CAISSE_APP: '1' },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CAISSE_DATA: DATA, PORT: String(PORT), CAISSE_APP: '1',
+      ...(maj.PRODUIT ? { CAISSE_PROFIL: app.isPackaged ? path.join(process.resourcesPath, 'profil') : path.join(__dirname, '..', 'profils', 'vierge') } : {}) },
   });
   serveur.stdout.on('data', d => log('[caisse]', String(d).trim()));
   serveur.stderr.on('data', d => log('[caisse ERREUR]', String(d).trim()));
@@ -110,7 +113,7 @@ function lancerServeur() {
     serveur = null;
     if (quitte) return;
     if (code === 3) {
-      dialog.showMessageBox({ type: 'error', title: 'Caisse La Maison Blanche', message: 'Une autre caisse tourne déjà sur ce PC (port ' + PORT + ' occupé).', detail: 'Fermez l\'ancienne caisse (fenêtre noire « Lancer la caisse ») puis relancez l\'application.' }).then(() => app.quit());
+      dialog.showMessageBox({ type: 'error', title: NOM, message: 'Une autre caisse tourne déjà sur ce PC (port ' + PORT + ' occupé).', detail: 'Fermez l\'ancienne caisse (fenêtre noire « Lancer la caisse ») puis relancez l\'application.' }).then(() => app.quit());
       return;
     }
     if (!redemarrageVoulu) {
@@ -183,7 +186,7 @@ function decouvrir() {
 function ecranReglage() {
   if (setupWin && !setupWin.isDestroyed()) return setupWin.focus();
   setupWin = new BrowserWindow({
-    width: 760, height: 640, resizable: false, autoHideMenuBar: true, title: 'Caisse La Maison Blanche — installation', icon: ICONE, backgroundColor: '#f4f3f0',
+    width: 760, height: 640, resizable: false, autoHideMenuBar: true, title: NOM + ' — installation', icon: ICONE, backgroundColor: '#f4f3f0',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
   });
   setupWin.loadFile(path.join(__dirname, 'setup.html'), { query: { mode: conf.mode || '', adresse: conf.adresse || '' } });
