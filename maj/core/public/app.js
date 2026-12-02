@@ -142,6 +142,7 @@ function viewLogin() {
     <img src="logo.png" alt="La Maison Blanche">
     <div class="sub">${P ? (S.pointageAutorisation ? 'Pointage · code employé' : 'Pointage · code caissier') : 'Caisse'}</div>
     ${S.pointeMsg ? `<div class="pmsg ${S.pointeMsg.type}">${S.pointeMsg.html}</div>` : ''}
+    ${P && S.pointageAutorisation ? `<button class="avcs ${S.ptAvant ? 'on' : ''}" onclick="S.ptAvant=!S.ptAvant;render()"><span class="bx">${S.ptAvant ? '✓' : ''}</span>Arrivé avant le caissier</button>` : ''}
     <div class="dots" id="dots">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button onclick="A.pinTouch('${n}')">${n}</button>`).join('')}
       <button class="k" onclick="A.pin('C')">Effacer</button><button onclick="A.pinTouch('0')">0</button><button class="k" onclick="A.pin('OK')">${P ? (S.pointageAutorisation ? 'Pointer' : 'Autoriser') : 'Entrer'}</button></div>
@@ -157,7 +158,7 @@ async function pointer(cred) {
       const a = await api('/api/pointage/autoriser', cred);
       S.pointageAutorisation = a.autorisation;
       clearTimeout(S._autorisationTimer);
-      S._autorisationTimer = setTimeout(() => { S.pointageAutorisation = null; if (S.pointage) render(); }, 60000);
+      S._autorisationTimer = setTimeout(() => { S.pointageAutorisation = null; S.ptAvant = false; if (S.pointage) render(); }, 60000);
       S.pointeMsg = null;
       render();
       return;
@@ -165,13 +166,14 @@ async function pointer(cred) {
     const autorisation = S.pointageAutorisation;
     S.pointageAutorisation = null;
     clearTimeout(S._autorisationTimer);
-    const r = await api('/api/pointage', { ...cred, autorisation });
+    const avantCaissier = !!S.ptAvant; S.ptAvant = false;
+    const r = await api('/api/pointage', { ...cred, autorisation, avantCaissier });
     const h = r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '';
-    S.pointeMsg = { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h) };
+    S.pointeMsg = { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h) };
     bip(1);
   } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; }
   render();
-  clearTimeout(S._pt); S._pt = setTimeout(() => { S.pointeMsg = null; S.pointage = false; S.pointageAutorisation = null; if (S.view === 'login') render(); }, 5000);
+  clearTimeout(S._pt); S._pt = setTimeout(() => { S.pointeMsg = null; S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; if (S.view === 'login') render(); }, 5000);
 }
 async function login(cred) {
   if (!cred) { cred = { pin }; }
@@ -733,7 +735,7 @@ function admPointage() {
   let h = `<div class="row" style="margin-bottom:14px">${per.map(([k, n]) => `<button class="chip ${S.periode === k ? 'on' : ''}" onclick="S.periode='${k}';A.atab('pointage')">${n}</button>`).join('')}
     <input type="date" value="${du}" onchange="A.perso('du',this.value,'pointage')" class="dt"> → <input type="date" value="${au}" onchange="A.perso('au',this.value,'pointage')" class="dt">
     <span class="grow"></span><button class="btn" onclick="A.ptAdd()">+ Ajouter</button><a class="btn" href="/export/pointages.csv?t=${S.token}&du=${du}&au=${au}">Exporter</a></div>
-    <p class="muted">Le caissier autorise avec son code ou badge, puis l’employé pointe après avoir touché « Pointer mon arrivée / mon départ » sur l’écran de connexion de la caisse principale (pas sur les écrans de salle). Vous pouvez corriger les heures ici.</p>`;
+    <p class="muted">Le caissier autorise avec son code ou badge, puis l’employé pointe après avoir touché « Pointer mon arrivée / mon départ » sur l’écran de connexion de la caisse principale (pas sur les écrans de salle). Vous pouvez corriger les heures ici. <b>●</b> = arrivé avant le caissier (coché par le caissier au pointage ; touchez le point pour l’ajouter ou l’enlever).</p>`;
   if (!adm.pointages) return h + '<p>Chargement…</p>';
   h += admPlanning();
   const parNom = {};
@@ -743,10 +745,11 @@ function admPointage() {
   h += Object.entries(parNom).map(([nom, ps]) => {
     const total = ps.reduce((s, p) => s + (p.out ? (p.out - p.in) / 60000 : 0), 0);
     const ret = ps.reduce((s, p) => s + (p.retard || 0), 0);
-    return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span>${ret ? ` <span class="pill warn">retards : ${ret} min</span>` : ''}</h3><table class="l"><tr><th>Date</th><th>Prévu</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
+    const avc = ps.filter(p => p.avantCaissier).length;
+    return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span>${ret ? ` <span class="pill warn">retards : ${ret} min</span>` : ''}${avc ? ` <span class="pill avc">● arrivé avant le caissier : ${avc} fois</span>` : ''}</h3><table class="l"><tr><th>Date</th><th>Prévu</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
       ${ps.map(p => `<tr><td>${new Date(p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
         <td>${p.prevu ? esc(p.prevu === 'repos' ? 'Repos' : p.prevu.replace('-', ' – ')) : '—'}</td>
-        <td><input type="time" value="${t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px">${p.retard ? ` <span class="pill warn">+${p.retard} min</span>` : ''}</td>
+        <td><input type="time" value="${t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px">${p.retard ? ` <span class="pill warn">+${p.retard} min</span>` : ''}<button class="pill avc ${p.avantCaissier ? '' : 'off'}" title="Arrivé avant le caissier" onclick="A.ptAvc('${p.id}',${p.avantCaissier ? 0 : 1})">● ${p.avantCaissier ? 'avant le caissier' : ''}</button></td>
         <td>${p.out ? `<input type="time" value="${t(p.out)}" onchange="A.ptSet('${p.id}','out',this.value)" style="width:120px">` : `<span class="pill warn">présent</span> <button class="btn sm ghost" onclick="A.ptSet('${p.id}','out','maintenant')">Pointer le départ</button>`}</td>
         <td class="r num">${p.out ? dur((p.out - p.in) / 60000) : '—'}</td><td class="r"><button class="btn sm ghost" onclick="A.ptDel('${p.id}')">✕</button></td></tr>`).join('')}</table></div>`;
   }).join('') || '<p class="muted">Aucun pointage sur la période.</p>';
@@ -1022,7 +1025,7 @@ const A = window.A = {
   },
   pinTouch(k) { A.pin(k); },
   reporterRase() { act(async () => { await api('/api/rase-auto/reporter', {}); toast('Rase reportée de 30 minutes'); await refresh(); }); },
-  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); },
+  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); },
   codeChanger(id) {
     const x = (S.codes || []).find(y => y.id === id); if (!x) return;
     modal(mh('Nouveau code pour ' + esc(x.nom)) + `<div class="field"><label>Nouveau code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
@@ -1474,6 +1477,7 @@ const A = window.A = {
   },
   planSet(id, i, v) { const P = adm.planning.planning; P[id] = P[id] || [null, null, null, null, null, null, null]; P[id][i] = v.trim() || null; },
   planSave() { act(async () => { await api('/api/admin/planning', { planning: adm.planning.planning }); adm.planning = null; adm.pointages = null; S.planAjout = null; A.atab('pointage'); toast('Planning enregistré ✓'); }); },
+  ptAvc(id, v) { act(async () => { await api('/api/admin/pointage', { id, avantCaissier: !!v }); adm.pointages = null; A.atab('pointage'); }); },
   ptDel(id) { if (confirm('Supprimer ce pointage ?')) act(async () => { await api('/api/admin/pointage', { id, supprimer: true }); adm.pointages = null; A.atab('pointage'); }); },
   ptAdd() {
     const st = { userId: '', date: ymd(new Date()), a: '09:00', d: '17:00' };

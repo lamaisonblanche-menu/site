@@ -2343,12 +2343,15 @@ const routes = {
       ouvert.out = now(); type = 'depart'; duree = Math.round((ouvert.out - ouvert.in) / 60000);
     } else {
       db.seq.pointage++;
-      db.pointages.push({ id: 'P' + db.seq.pointage, userId: u.id, nom: u.nom, in: now(), out: null });
+      // 3.14.0 : le caissier coche « Arrivé avant le caissier » (l'employé était là avant lui). Simple marque : le retard reste calculé pareil.
+      const avant = !!b.avantCaissier;
+      db.pointages.push({ id: 'P' + db.seq.pointage, userId: u.id, nom: u.nom, in: now(), out: null, ...(avant ? { avantCaissier: true } : {}) });
       type = 'arrivee';
     }
-    journal(u, 'pointage', (type === 'arrivee' ? 'arrivée' : 'départ') + ' · autorisé par ' + accord.caissier);
+    const avc = type === 'arrivee' && !!b.avantCaissier;
+    journal(u, 'pointage', (type === 'arrivee' ? 'arrivée' : 'départ') + (avc ? ' (arrivé avant le caissier)' : '') + ' · autorisé par ' + accord.caissier);
     save();
-    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier };
+    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier, avantCaissier: avc };
   },
   'GET /api/admin/pointages': (b, u, req, q) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
@@ -2384,6 +2387,7 @@ const routes = {
     } else {
       const i = db.pointages.findIndex(p => p.id === b.id); if (i < 0) E('Pointage introuvable');
       if (b.supprimer) db.pointages.splice(i, 1);
+      else if (typeof b.avantCaissier === 'boolean') { if (b.avantCaissier) db.pointages[i].avantCaissier = true; else delete db.pointages[i].avantCaissier; }
       else {
         const p = db.pointages[i], tin = b.in ? +b.in : p.in, tout = b.out ? +b.out : null;
         if (!ok(tin) || (tout !== null && !ok(tout))) E('Heure invalide');
@@ -2718,9 +2722,9 @@ const server = http.createServer(async (req, res) => {
         nom = 'tickets'; rows = [['Ticket', 'Date', 'Heure', 'Salle', 'Table', 'Couverts', 'Serveur', 'Caissier', 'Total', 'Remise', 'Net', 'Paiement', 'Société', 'Annulé']];
         for (const t of db.tickets) if (t.date >= du && t.date <= au) rows.push([t.num, t.date, heure(t.ts), salleNom(t.salle), t.table, t.couverts, t.serveur, t.caissier, t.total, t.remise, t.net, paiementsDe(t).map(p => MODES[p.mode] + ' ' + p.montant).join(' + '), [t.societe, t.reference].filter(Boolean).join(' '), t.annule ? 'oui' : '']);
       } else if (url.pathname === '/export/pointages.csv') {
-        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)']];
+        nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)', 'Arrivé avant le caissier']];
         // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard]); } }
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {

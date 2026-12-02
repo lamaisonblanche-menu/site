@@ -694,3 +694,10 @@ body.vkb-on .mbox{max-height:100%}
 #qralerte .ok{flex:none;background:#fff;color:var(--bad);font-weight:800;font-size:clamp(16px,2.2vw,24px);padding:10px clamp(10px,2vw,24px);border-radius:12px}
 .qr-fab.alerte ~ .qr-panel,.qr-panel{bottom:112px;max-height:calc(100vh - 140px)}
 #qralerte.veille{cursor:default;animation:qrpulse 1.2s infinite}
+
+/* 3.14.0 : arrivé avant le caissier */
+.avcs{display:flex;align-items:center;gap:10px;margin:0 auto 14px;padding:10px 16px;border:2px solid var(--line,#ccc);border-radius:12px;background:#fff;font-size:16px;font-weight:600}
+.avcs .bx{width:24px;height:24px;border:2px solid #555;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;font-size:16px}
+.avcs.on{border-color:#2563eb;background:#eaf1ff}.avcs.on .bx{background:#2563eb;border-color:#2563eb;color:#fff}
+.pill.avc{background:#eaf1ff;color:#1d4ed8;border:0;cursor:pointer;margin-left:6px}
+.pill.avc.off{background:transparent;color:#c4c4c4}

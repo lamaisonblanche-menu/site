@@ -385,3 +385,8 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 
 ### 3.13.3 (01/12/2026, Claude) — Wael gère les codes (demande de Manil)
 - `gereCodes(u)` accepte maintenant un serveur / maître d'hôtel qui a `gereCodes: true` (jamais un compte cuisine). Migration `db.codes3133` : Wael (serveur) reçoit le droit. Onglet « Codes » du rail, mêmes règles que Wafi/Rayan : pas les responsables, pas de changement de poste.
+
+### 3.14.0 (02/12/2026, Claude) — « Arrivé avant le caissier » au pointage (demande de Manil)
+- Écran de pointage (après l'autorisation du caissier) : case « Arrivé avant le caissier » que le caissier coche quand l'employé était là avant lui. Stocké `avantCaissier: true` sur le pointage (arrivée seulement).
+- Simple marque : le retard reste calculé pareil (choix de Manil, il juge à la paie).
+- Gestion → Pointage : pastille « ● avant le caissier » sur la ligne (cliquable pour ajouter/enlever via POST /api/admin/pointage {id, avantCaissier}), total « arrivé avant le caissier : N fois » par personne ; colonne ajoutée à la fin de l'export CSV ; mention dans le journal.

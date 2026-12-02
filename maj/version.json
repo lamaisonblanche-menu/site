@@ -1,11 +1,11 @@
 {
- "version": "3.13.3",
- "date": "2026-12-01T17:08:40.731Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.14.0",
+ "date": "2026-12-02T11:21:25.427Z",
+ "notes": "3.14.0 : marque « Arrivé avant le caissier » au pointage",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "cab2a6ef71f91553b8974b642a96ec579e64be71518251f7f2501dffc228ec55"
+   "sha256": "a3c1031631e89bddd65ef22311f8268e239bee1939a1d9a033e834d4540b4ad9"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "e60d1a017754ee219cda3c3b88c1e10fe37bd46502a2af7ef83bafd25f6bb35d"
+   "sha256": "6d70ba74945ecd129dbbb1eecdcf698009033f7537c8c4ffebc4113892b23f3d"
   },
   {
    "chemin": "public/index.html",
@@ -33,7 +33,7 @@
   },
   {
    "chemin": "public/style.css",
-   "sha256": "e01dc415056fecefdbff634b81383275d0c06598c9deccbd6b779cc4da279de5"
+   "sha256": "6fd484c08159c83d8d4fbceb28743b37362e15885e27a72801934f3802f1e6e3"
   },
   {
    "chemin": "public/suivi-client.js",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0251a38cad47f3c6bc84e3172ed1c8c7aca4a9ca1528e6d8207f640aef94d716"
+   "sha256": "3713ba7a181f95cbb8921acbc014ad80b441ab53ace51de575658a9ec5a62d3c"
   },
   {
    "chemin": "suivi.js",
