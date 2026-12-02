@@ -1,11 +1,11 @@
 {
- "version": "3.13.3",
- "date": "2026-12-01T17:08:40.731Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.13.4",
+ "date": "2026-12-02T02:56:09.166Z",
+ "notes": "Codes de l'équipe : essais de codes déjà pris limités (le code du responsable ne peut plus être deviné) ; bon envoyé une seule fois à l'imprimante",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "cab2a6ef71f91553b8974b642a96ec579e64be71518251f7f2501dffc228ec55"
+   "sha256": "382528e05055c8c4bb78c4723d526faa1b4f98177b385164c045bbb10a4641df"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0251a38cad47f3c6bc84e3172ed1c8c7aca4a9ca1528e6d8207f640aef94d716"
+   "sha256": "b251c73ae3df78219254e361f8e82cae04c33d92cac35eb9a3b50124eecbe491"
   },
   {
    "chemin": "suivi.js",
