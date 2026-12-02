@@ -9,7 +9,8 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const jsq = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
 const fmt = n => String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-const da = n => fmt(n) + ' DA';
+const DEV = () => (S.etat && S.etat.config && S.etat.config.devise) || 'DA';
+const da = n => fmt(n) + ' ' + DEV();
 const hm = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const ROLE = { admin: 'Responsable', caissier: 'Caisse', maitre: 'Maître d’hôtel', serveur: 'Serveur', cuisine: 'Cuisine' };
 const SUITES = ['Direct', 'Entrées', 'Plats', 'Desserts', 'Suite 4', 'Suite 5'];
@@ -339,7 +340,7 @@ function viewTables() {
   const mes = S.etat.commandes.filter(c => c.serveurId === S.etat.user.id).length;
   return topbar() + `<div class="tbar"><div class="tabs">${tabs}</div>
     ${S.salle === 'emporter' ? '' : `<div class="legend"><span><i class="l-libre"></i>Libre</span><span><i class="l-occ"></i>Occupée</span><span><i class="l-add"></i>Addition</span><span><i class="l-mine"></i>Votre table</span><span><i class="l-resv"></i>Réservée</span><span>🔔 Prêt</span><span>⏸ Suite à réclamer</span></div>`}
-    <div class="sum"><div><b>${occ}</b><small>tables ici</small></div><div><b>${S.etat.commandes.length}</b><small>en cours</small></div>${mes ? `<div><b>${mes}</b><small>à moi</small></div>` : ''}${peut('caissier') ? `<div><b class="num">${fmt(enCours)}</b><small>DA à encaisser</small></div>` : ''}</div></div>${body}`;
+    <div class="sum"><div><b>${occ}</b><small>tables ici</small></div><div><b>${S.etat.commandes.length}</b><small>en cours</small></div>${mes ? `<div><b>${mes}</b><small>à moi</small></div>` : ''}${peut('caissier') ? `<div><b class="num">${fmt(enCours)}</b><small>${DEV()} à encaisser</small></div>` : ''}</div></div>${body}`;
 }
 
 // ------------------------------------------------------------ Commande (écran type FrontCash)
@@ -350,7 +351,7 @@ const optsDe = d => (d.opts || []).map(o => { const g = S.etat.options.find(x =>
 const estLibre = p => !!p && (p.id === 'gateau-anniv' || !!p.prixLibre);
 const prixDraft = d => (estLibre(prod(d.pid)) ? (+d.prix || 0) : (prod(d.pid).prix || 0)) + optsDe(d).reduce((s, o) => s + o.prix, 0);
 const suiteDraft = d => d.suite != null ? d.suite : (catDe(prod(d.pid)).suite || 0);
-const optsTxt = os => os.length ? `<small class="o">${os.map(o => (o.g === 'supplements' ? 'Supplément ' : '') + esc(o.nom) + (o.prix ? ' +' + fmt(o.prix) + ' DA' : '')).join(' · ')}</small>` : '';
+const optsTxt = os => os.length ? `<small class="o">${os.map(o => (o.g === 'supplements' ? 'Supplément ' : '') + esc(o.nom) + (o.prix ? ' +' + fmt(o.prix) + ' ' + DEV() : '')).join(' · ')}</small>` : '';
 const titreCmd = c => c.salle === 'emporter' ? 'À emporter ' + c.table : c.salle === 'comptoir' ? 'Comptoir' : 'Table ' + c.table;
 function universListe() { const u = []; for (const k of S.etat.categories) { const x = k.univers || 'La carte'; if (!u.includes(x)) u.push(x); } return u; }
 const SUITE_NOM = s => s === 0 ? 'Direct' : SUITES[s];
@@ -421,7 +422,7 @@ function viewCommande() {
       ${att.length ? `<div class="tk-b wait">⏸ ${prochaine} en attente<button class="btn sm blue" onclick="A.reclamer()">Réclamer ${prochaine.toLowerCase()}</button></div>` : ''}
       <div class="tk-l">${blocs || '<div class="vide">Touchez les plats à droite pour les ajouter.<br><small>Appui long sur un plat = commentaire, à emporter, suite…</small></div>'}</div>
       <div class="tk-f">
-        <div class="tk-tot"><span>Total</span><b class="num">${fmt(total)} <small>DA</small></b></div>
+        <div class="tk-tot"><span>Total</span><b class="num">${fmt(total)} <small>${DEV()}</small></b></div>
         <div class="tk-a${caisse ? ' tk-a3' : ''}">
           <button class="b-env" onclick="A.envoyer()" ${S.draft.length ? '' : 'disabled'}>Envoyer${nbDraft ? ' <span>' + nbDraft + '</span>' : ''}</button>
           ${caisse ? `<button class="b-add" onclick="A.addition()" ${c.lignes.some(l => !l.annule && !l.paye) ? '' : 'disabled'}>🧾 Addition</button><button class="b-cash" onclick="A.payer()" ${aPayer ? '' : 'disabled'}>Encaisser</button>` : `<button class="b-add" onclick="A.addition()" ${c.lignes.some(l => !l.annule && !l.paye) ? '' : 'disabled'}>🧾 Addition</button>`}
@@ -711,7 +712,7 @@ function admCarte() {
       <label class="chk"><input type="checkbox" ${g.obligatoire ? 'checked' : ''} onchange="A.oset(${gi},'obligatoire',this.checked)"> Obligatoire</label>
       <label class="chk"><input type="checkbox" ${g.multiple ? 'checked' : ''} onchange="A.oset(${gi},'multiple',this.checked)"> Plusieurs choix</label>
       <span class="grow"></span><button class="btn sm ghost" onclick="A.delOpt(${gi})">Supprimer</button></div>
-      <div class="chips">${g.choix.map((ch, ci) => `<span class="ch"><input value="${esc(ch.nom)}" onchange="A.chset(${gi},${ci},'nom',this.value)"><input type="number" value="${ch.prix}" title="Supplément (DA)" onchange="A.chset(${gi},${ci},'prix',+this.value)"><button onclick="A.delCh(${gi},${ci})">✕</button></span>`).join('')}<button class="chip" onclick="A.addCh(${gi})">+ choix</button></div>
+      <div class="chips">${g.choix.map((ch, ci) => `<span class="ch"><input value="${esc(ch.nom)}" onchange="A.chset(${gi},${ci},'nom',this.value)"><input type="number" value="${ch.prix}" title="Supplément (${DEV()})" onchange="A.chset(${gi},${ci},'prix',+this.value)"><button onclick="A.delCh(${gi},${ci})">✕</button></span>`).join('')}<button class="chip" onclick="A.addCh(${gi})">+ choix</button></div>
       <p class="muted" style="font-size:13px;margin:0">Utilisé par : ${C.produits.filter(p => (p.options || []).includes(g.id)).map(p => esc(p.nom)).join(', ') || 'aucun plat (cochez-le sur les plats ci-dessous)'}</p></div>`).join('') || '<p class="muted">Aucune option.</p>'}</div>`;
   return `<div class="row" style="margin-bottom:12px"><p class="muted grow">Chaque groupe a sa couleur, son imprimante et sa <b>suite</b> (Direct = part tout de suite, Entrées, Plats, Desserts : les plats attendent que le serveur « réclame »). Stock vide = illimité.</p><button class="btn" onclick="A.addCat()">+ Groupe</button><button class="btn dark" onclick="A.saveCarte()">Enregistrer la carte</button></div>
   <datalist id="univs">${[...new Set(C.categories.map(k => k.univers).filter(Boolean))].map(u => `<option value="${esc(u)}">`).join('')}</datalist>
@@ -722,7 +723,7 @@ function admCarte() {
     <select onchange="A.cset(${ci},'poste',this.value)" class="hsel">${postes().map(([pk, p]) => `<option value="${pk}" ${k.poste === pk ? 'selected' : ''}>→ ${esc(p.nom)}</option>`).join('')}</select>
     <select onchange="A.cset(${ci},'suite',+this.value)" class="hsel">${SUITES.slice(0, 4).map((n, i) => `<option value="${i}" ${(k.suite || 0) === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <button class="btn sm" onclick="A.addProd('${k.id}')">+ Article</button><button class="btn sm ghost" onclick="A.mvCat(${ci},-1)">↑</button><button class="btn sm ghost" onclick="A.mvCat(${ci},1)">↓</button></h3>
-    <table class="l"><tr><th>Article</th><th style="width:120px">Prix (DA)</th><th>Options</th><th style="width:90px">Stock</th><th style="width:70px">Visible</th><th style="width:50px"></th></tr>
+    <table class="l"><tr><th>Article</th><th style="width:120px">Prix (${DEV()})</th><th>Options</th><th style="width:90px">Stock</th><th style="width:70px">Visible</th><th style="width:50px"></th></tr>
     ${C.produits.map((p, pi) => p.cat !== k.id ? '' : `<tr class="${p.actif ? '' : 'x'}"><td><input value="${esc(p.nom)}" onchange="A.pset(${pi},'nom',this.value)"></td><td><input type="number" inputmode="numeric" value="${p.prix}" onchange="A.pset(${pi},'prix',+this.value)"></td>
       <td>${C.options.map(g => `<button class="chip sm ${(p.options || []).includes(g.id) ? 'on' : ''}" onclick="A.popt(${pi},'${g.id}')">${esc(g.nom)}</button>`).join(' ')}</td>
       <td><input type="number" min="0" placeholder="∞" value="${p.stock == null ? '' : p.stock}" onchange="A.pset(${pi},'stock',this.value===''?null:+this.value)"></td>
@@ -863,7 +864,8 @@ function admReglages() {
   const c = cfgDraft();
   const f = (k, l, t) => `<div class="field"><label>${l}</label><input ${t ? 'type="' + t + '"' : ''} value="${esc(c[k])}" onchange="adm.cfg.${k}=${t === 'number' ? '+this.value' : 'this.value'}"></div>`;
   return `<div class="row" style="margin-bottom:12px"><span class="grow"></span><button class="btn dark" onclick="A.saveCfg()">Enregistrer</button></div>
-  <div class="cols"><div class="panel"><h3>Ticket</h3>${f('nom', 'Nom')}${f('adresse', 'Adresse')}${f('tel', 'Téléphone')}${f('piedTicket', 'Message en bas du ticket')}</div>
+  <div class="cols"><div class="panel"><h3>Ticket</h3>${f('nom', 'Nom')}${f('adresse', 'Adresse')}${f('tel', 'Téléphone')}${f('piedTicket', 'Message en bas du ticket')}${f('devise', 'Monnaie (ex. DA, €, DH, TND)')}
+    <div class="field"><label>Logo affiché sur les écrans</label><div class="row"><img src="logo.png?v=${S.logoV || 0}" style="height:56px;background:#1d2433;border-radius:8px;padding:4px"><label class="btn">Changer le logo<input type="file" accept="image/png,image/jpeg" style="display:none" data-nokb onchange="A.logo(this)"></label></div></div></div>
   <div class="panel"><h3>Caisse</h3>${f('fondCaisse', 'Fond de caisse (reste dans le tiroir)', 'number')}${f('deconnexionServeurSec', 'Déconnexion automatique des serveurs (secondes, 0 = jamais)', 'number')}
     <div class="field"><label>Motifs de sortie de caisse (un par ligne)</label><textarea onchange="adm.cfg.motifsSortie=this.value.split('\\n').map(s=>s.trim()).filter(Boolean)">${esc(c.motifsSortie.join('\n'))}</textarea></div>
     <div class="field"><label>Motifs d’annulation (un par ligne)</label><textarea onchange="adm.cfg.motifsAnnulation=this.value.split('\\n').map(s=>s.trim()).filter(Boolean)">${esc(c.motifsAnnulation.join('\n'))}</textarea></div>
@@ -934,7 +936,7 @@ function admQr() {
     <label class="chk"><input type="checkbox" ${c.son !== false ? 'checked' : ''} onchange="adm.qrCfg.son=this.checked"> Son à chaque nouvelle commande</label>
     <div class="field"><label>Adresse du relais (fournie par Claude)</label><input value="${esc(c.relais)}" placeholder="https://…" oninput="adm.qrCfg.relais=this.value.trim()" onchange="adm.qrCfg.relais=this.value.trim()"></div>
     <div class="field"><label>Clé secrète du relais</label><div style="display:flex;gap:8px"><input id="qrSecret" type="text" style="flex:1" value="${esc(c.secret)}" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="adm.qrCfg.secret=this.value.trim()" onchange="adm.qrCfg.secret=this.value.trim()"><button type="button" class="btn" onclick="(async()=>{try{const t=(await navigator.clipboard.readText()||'').trim();if(!t){alert('Rien à coller : le presse-papiers est vide.');return;}const i=document.getElementById('qrSecret');i.value=t;adm.qrCfg.secret=t;}catch(e){alert('Collage impossible : '+e.message);}})()">📋 Coller</button></div></div>
-    <div class="field"><label>Montant maximum sans alerte (DA)</label><input type="number" value="${esc(c.montantMax)}" onchange="adm.qrCfg.montantMax=+this.value"></div></div>
+    <div class="field"><label>Montant maximum sans alerte (${DEV()})</label><input type="number" value="${esc(c.montantMax)}" onchange="adm.qrCfg.montantMax=+this.value"></div></div>
   <div class="panel"><h3>Horaires des commandes</h3>${h('ouverture', 'Ouverture (sauf vendredi)')}${h('ouvertureVendredi', 'Ouverture le vendredi')}${h('derniereCommande', 'Dernière commande')}
     <p class="muted">Par univers de la carte (en dehors, ces plats sont grisés sur le téléphone) :</p>${hor}</div></div>
   <p class="muted">Toucher une table pour la mettre en pause (plus de commandes depuis son QR) ou la réactiver.</p>${salles}
@@ -972,6 +974,14 @@ function askPin(titre, cb, qui) {
 
 // ------------------------------------------------------------ Actions
 const A = window.A = {
+  // logo du restaurant (Gestion › Réglages) : image PNG ou JPEG, 2 Mo maximum
+  logo(inp) {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    if (f.size > 2e6) return toast('Image trop lourde (2 Mo maximum)', true);
+    const r = new FileReader();
+    r.onload = async () => { try { await api('/api/admin/logo', { data: r.result }); S.logoV = Date.now(); toast('Logo enregistré'); render(); } catch (e) { toast(e.message, true); } };
+    r.readAsDataURL(f);
+  },
   // ---- commandes QR
   async qrSave() { const r = await act(() => api('/api/qr/reglages', adm.qrCfg)); if (r) { toast('Réglages QR enregistrés ✓'); A.atab('qr'); } },
   async qrPause(jeton, pause) { const r = await act(() => api('/api/qr/pause', { jeton, pause })); if (r) A.atab('qr'); },
@@ -1279,12 +1289,12 @@ const A = window.A = {
     const projete = () => st.mode === 'offert' ? [] : reste() > 0 ? [...st.pays, { mode: st.mode, montant: courant(), societe: st.societe, reference: st.reference }] : st.pays;
     const okValider = () => { if (st.mode === 'offert') return true; const pr = projete(); const s = pr.reduce((a, p) => a + p.montant, 0); const esp = pr.filter(p => p.mode === 'especes').reduce((a, p) => a + p.montant, 0); return s >= net() && s - net() <= esp && !pr.some(p => p.mode === 'societe' && !p.societe); };
     const draw = () => {
-      if (patron) return modal(mh('Table ' + esc(c.table) + ' offerte') + `<div class="amount num">${fmt(total)} <small>DA</small></div><p class="muted" style="text-align:center">La table ${esc(c.table)} est toujours offerte : rien à payer, pas de code, pas comptée dans le chiffre d’affaires.</p><div class="row"><label class="chk" style="margin-left:auto"><input type="checkbox" ${st.imprimer ? 'checked' : ''} onchange="A.ei(this.checked)"> Imprimer le ticket</label></div><div class="mf"><button class="btn" onclick="A.close()">Retour</button><button class="btn ok big" onclick="A.ego()">Valider (offerte)</button></div>`);
+      if (patron) return modal(mh('Table ' + esc(c.table) + ' offerte') + `<div class="amount num">${fmt(total)} <small>${DEV()}</small></div><p class="muted" style="text-align:center">La table ${esc(c.table)} est toujours offerte : rien à payer, pas de code, pas comptée dans le chiffre d’affaires.</p><div class="row"><label class="chk" style="margin-left:auto"><input type="checkbox" ${st.imprimer ? 'checked' : ''} onchange="A.ei(this.checked)"> Imprimer le ticket</label></div><div class="mf"><button class="btn" onclick="A.close()">Retour</button><button class="btn ok big" onclick="A.ego()">Valider (offerte)</button></div>`);
       const n = net(), r = reste(), pr = projete(), somme = pr.reduce((a, p) => a + p.montant, 0), rendu = somme - n;
       const billets = [...new Set([Math.max(r, 0), Math.ceil(r / 500) * 500, Math.ceil(r / 1000) * 1000, Math.ceil(r / 2000) * 2000, Math.ceil(r / 5000) * 5000])].filter(x => x >= r && x > 0).slice(0, 4);
       const left = `${partie ? `<p class="pill" style="display:block;text-align:center;padding:6px">Paiement séparé : ${partie.reduce((s, l) => s + l.qte, 0)} article(s)</p>` : ''}
         <div class="muted" style="text-align:center">À payer${st.remise ? ' (total ' + da(total) + ', remise ' + (st.remise.type === 'pct' ? st.remise.valeur + ' %' : da(st.remise.valeur)) + ' <button class="btn sm ghost" onclick="A.er()">retirer</button>)' : ''}</div>
-        <div class="amount num">${fmt(n)} <small>DA</small></div>
+        <div class="amount num">${fmt(n)} <small>${DEV()}</small></div>
         ${st.pays.length ? `<table class="l">${st.pays.map((p, i) => `<tr><td>${MODES[p.mode]}${p.societe ? ' · ' + esc(p.societe) : ''}${p.reference ? ' · ' + esc(p.reference) : ''}</td><td class="r num">${da(p.montant)}</td><td class="r"><button class="btn sm ghost" onclick="A.erm(${i})">✕</button></td></tr>`).join('')}</table>` : ''}
         ${st.mode !== 'offert' ? `<div class="calc"><span>${r > 0 ? 'Reste à payer' : 'Payé'}</span><b class="num" style="color:${r > 0 ? 'var(--bad)' : 'var(--ok)'}">${da(Math.max(r, 0))}</b></div>
         ${rendu > 0 && okValider() ? `<div class="calc"><span>À rendre</span><b class="num" style="color:var(--ok)">${da(rendu)}</b></div>` : ''}
@@ -1317,7 +1327,7 @@ const A = window.A = {
     A.erm = i => { st.pays.splice(i, 1); draw(); };
     A.erem = () => {
       let type = 'pct', val = '';
-      const dr = () => modal(mh('Remise') + `<div class="chips"><button class="chip ${type === 'pct' ? 'on' : ''}" onclick="A.rt('pct')">En %</button><button class="chip ${type === 'da' ? 'on' : ''}" onclick="A.rt('da')">En DA</button></div>
+      const dr = () => modal(mh('Remise') + `<div class="chips"><button class="chip ${type === 'pct' ? 'on' : ''}" onclick="A.rt('pct')">En %</button><button class="chip ${type === 'da' ? 'on' : ''}" onclick="A.rt('da')">En ${DEV()}</button></div>
         ${type === 'pct' ? `<div class="chips">${[5, 10, 15, 20, 25, 30, 50].map(p => `<button class="chip ${+val === p ? 'on' : ''}" onclick="A.rv(${p})">${p} %</button>`).join('')}</div>` : `<div class="amount num">${val ? da(val) : '—'}</div>${numpad('rem', v => { val = v; dr(); })}`}
         <div class="mf"><button class="btn" onclick="A.rback()">Retour</button><button class="btn dark" ${+val > 0 ? '' : 'disabled'} onclick="A.rok()">Appliquer</button></div>`);
       A.rt = t => { type = t; val = ''; npv.rem = ''; dr(); };
@@ -1622,8 +1632,8 @@ Object.assign(A, {
     const prixOk = () => !libreP || (/^\d+$/.test(prixL) && +prixL >= 1);
     const ok = () => groupes.every(g => !g.obligatoire || (sel[g.id] || []).length) && (p.id !== 'supplement-fixe' || !!String(libre || '').trim()) && prixOk();
     const prixU = () => (libreP ? (+prixL || 0) : (p.prix || 0)) + groupes.reduce((s, g) => s + (sel[g.id] || []).reduce((a, k) => a + (+g.choix[k].prix || 0), 0), 0);
-    const draw = () => modal(mh(esc(p.nom) + ` <small class="muted">${fmt(prixU())} DA</small>`) + `<div class="fe">
-      ${libreP ? `<div class="fe-g ${prixOk() ? '' : 'req'}"><div class="fe-l">Prix (DA) <b>*</b></div><div class="row"><input id="fe-prix" type="number" inputmode="numeric" min="1" class="fe-in grow" value="${esc(prixL)}" placeholder="Prix à taper, ex. 3500" oninput="A.fp(this.value)"></div></div>` : ''}
+    const draw = () => modal(mh(esc(p.nom) + ` <small class="muted">${fmt(prixU())} ${DEV()}</small>`) + `<div class="fe">
+      ${libreP ? `<div class="fe-g ${prixOk() ? '' : 'req'}"><div class="fe-l">Prix (${DEV()}) <b>*</b></div><div class="row"><input id="fe-prix" type="number" inputmode="numeric" min="1" class="fe-in grow" value="${esc(prixL)}" placeholder="Prix à taper, ex. 3500" oninput="A.fp(this.value)"></div></div>` : ''}
       <div class="fe-row"><span>Quantité</span><div class="qty sm"><button onclick="A.fq(-1)">−</button><span>${d.qte}</span><button onclick="A.fq(1)">+</button></div></div>
       ${groupes.map(g => `<div class="fe-g ${g.obligatoire && !(sel[g.id] || []).length ? 'req' : ''}"><div class="fe-l">${esc(g.nom)}${g.obligatoire ? ' <b>*</b>' : ''}${g.multiple ? ' <span class="muted">(plusieurs possibles)</span>' : ''}</div>
         <div class="chips">${g.choix.map((ch, k) => `<button class="chip big ${(sel[g.id] || []).includes(k) ? 'on' : ''}" onclick="A.fo('${g.id}',${k})">${esc(ch.nom)}${ch.prix ? ' <small>+' + fmt(ch.prix) + '</small>' : ''}</button>`).join('')}</div></div>`).join('')}
@@ -1634,7 +1644,7 @@ Object.assign(A, {
       ${c.salle !== 'emporter' ? `<div class="fe-row"><span>🥡 À emporter</span><button class="tog ${d.emporter ? 'on' : ''}" onclick="A.fe()">${d.emporter ? 'Oui' : 'Non'}</button></div>` : ''}
       <div class="fe-row"><span>Part en cuisine</span><div class="seg">${[0, 1, 2, 3].map(s => `<button class="${suiteDraft(d) === s ? 'on' : ''}" onclick="A.fs(${s})">${SUITE_NOM(s)}</button>`).join('')}</div></div>
       </div>
-      <div class="mf">${nouveau ? '<button class="btn" onclick="A.close()">Annuler</button>' : '<button class="btn bad" onclick="A.fdel()">Retirer</button><button class="btn" onclick="A.fdup()">Dupliquer</button>'}<button class="btn dark big" ${ok() ? '' : 'disabled'} onclick="A.fok()">${nouveau ? 'Ajouter ' + fmt(prixU() * d.qte) + ' DA' : 'OK'}</button></div>`, true);
+      <div class="mf">${nouveau ? '<button class="btn" onclick="A.close()">Annuler</button>' : '<button class="btn bad" onclick="A.fdel()">Retirer</button><button class="btn" onclick="A.fdup()">Dupliquer</button>'}<button class="btn dark big" ${ok() ? '' : 'disabled'} onclick="A.fok()">${nouveau ? 'Ajouter ' + fmt(prixU() * d.qte) + ' ' + DEV() : 'OK'}</button></div>`, true);
     A.fdraw = draw;
     A.fq = k => { d.qte = Math.max(1, d.qte + k); draw(); };
     A.fo = (gid, k) => {
@@ -1646,14 +1656,14 @@ Object.assign(A, {
       draw();
     };
     A.fc = x => { const j = chips.indexOf(x); if (j >= 0) chips.splice(j, 1); else chips.push(x); draw(); };
-    A.fp = v => { prixL = String(v || '').replace(/[^0-9]/g, ''); const t = document.querySelector('.mh small'); if (t) t.textContent = fmt(prixU()) + ' DA'; const b = document.querySelector('.mf .btn.dark.big'); if (b) { b.disabled = !ok(); if (nouveau) b.textContent = 'Ajouter ' + fmt(prixU() * d.qte) + ' DA'; } };
+    A.fp = v => { prixL = String(v || '').replace(/[^0-9]/g, ''); const t = document.querySelector('.mh small'); if (t) t.textContent = fmt(prixU()) + ' ' + DEV(); const b = document.querySelector('.mf .btn.dark.big'); if (b) { b.disabled = !ok(); if (nouveau) b.textContent = 'Ajouter ' + fmt(prixU() * d.qte) + ' ' + DEV(); } };
     A.fl = v => { libre = v; const b = document.querySelector('.mf .btn.dark.big'); if (b && p.id === 'supplement-fixe') b.disabled = !ok(); };
     A.fe = () => { d.emporter = !d.emporter; draw(); };
     A.fs = s => { d.suite = s === (catDe(p).suite || 0) ? null : s; draw(); };
     A.fdel = () => { S.draft.splice(i, 1); closeModal(); render(); };
     A.fdup = () => { A.fok(true); };
     A.fok = dup => {
-      if (!prixOk()) return toast('Tapez le prix (en DA) avant de continuer.', true);
+      if (!prixOk()) return toast('Tapez le prix avant de continuer.', true);
       if (!ok()) return toast(p.id === 'supplement-fixe' ? 'Écrivez quel supplément (ex. gruyère) avant de continuer.' : 'Choisissez les options obligatoires (*).', true);
       if (libreP) d.prix = +prixL;
       d.opts = []; for (const g of groupes) for (const k of sel[g.id] || []) d.opts.push({ g: g.id, i: k });
@@ -1804,18 +1814,18 @@ Object.assign(A, {
       modal(`<div class="ps">
         <div class="ps-l"><div class="ps-t">${esc(titreCmd(c))}</div><div class="ps-s">${c.couverts} couv. · ${lignes.reduce((a, l) => a + l.qte, 0)} articles</div>
           <div class="ps-lines">${lignes.map(l => `<div><span>${l.qte}</span><span>${esc(l.nom)}${(l.opts || []).length ? '<small>' + l.opts.map(o => esc(o.nom)).join(', ') + '</small>' : ''}</span><b class="num">${l.offert ? 'offert' : fmt(l.qte * l.prix)}</b></div>`).join('')}</div>
-          <div class="ps-tot"><span>Total</span><b class="num">${fmt(n)} DA</b></div>
+          <div class="ps-tot"><span>Total</span><b class="num">${fmt(n)} ${DEV()}</b></div>
           <div class="ps-other"><span>Autre paiement</span>
             <div><button onclick="A.encaisser('tpe')">Carte TPE</button><button onclick="A.encaisser('cheque')">Chèque</button><button onclick="A.encaisser('societe')">Facture</button><button onclick="A.encaisser('offert')">Offert</button></div>
             <div><button onclick="A.encaisser('especes')">Partager / plusieurs</button><button onclick="A.separer()">Séparer</button><button onclick="A.encaisser('especes',null,true)">Remise</button></div></div></div>
         <div class="ps-r"><button class="x" onclick="A.close()">×</button>
           <div class="ps-k">Espèces</div>
-          <button class="ps-exact" onclick="A.cgo(${n})"><small>Le client donne le compte juste</small>${fmt(n)} DA</button>
+          <button class="ps-exact" onclick="A.cgo(${n})"><small>Le client donne le compte juste</small>${fmt(n)} ${DEV()}</button>
           <div class="ps-k">Ou il donne :</div>
           <div class="ps-bil">${billets().map(b => `<button class="${r === b ? 'on' : ''}" onclick="A.cb(${b})"><b class="num">${fmt(b)}</b><small>rendre ${fmt(b - n)}</small></button>`).join('')}</div>
           <div class="ps-k">Autre montant</div>
-          <div class="ps-in"><div class="num">${r ? fmt(r) : '<span class="muted">0</span>'} <small>DA</small></div>${numpad('cash', v => { recu = v; draw(); })}</div>
-          <div class="ps-rendu ${r && rendu < 0 ? 'bad' : ''}"><span>${r && rendu < 0 ? 'Il manque' : 'À rendre'}</span><b class="num">${r ? fmt(Math.abs(rendu)) + ' DA' : '—'}</b></div>
+          <div class="ps-in"><div class="num">${r ? fmt(r) : '<span class="muted">0</span>'} <small>${DEV()}</small></div>${numpad('cash', v => { recu = v; draw(); })}</div>
+          <div class="ps-rendu ${r && rendu < 0 ? 'bad' : ''}"><span>${r && rendu < 0 ? 'Il manque' : 'À rendre'}</span><b class="num">${r ? fmt(Math.abs(rendu)) + ' ' + DEV() : '—'}</b></div>
           <div class="ps-foot"><label class="chk"><input type="checkbox" ${ticket() ? 'checked' : ''} onchange="A.ctk(this.checked)"> Imprimer le ticket</label>
           <button class="btn ok big" ${r >= n ? '' : 'disabled'} onclick="A.cgo(${r})">Valider${r > n ? ' · rendre ' + da(rendu) : ''}</button></div>
         </div></div>`, 'full');

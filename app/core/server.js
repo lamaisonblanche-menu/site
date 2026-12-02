@@ -916,6 +916,7 @@ function essaiReseau(p, buf, verifier) {
   });
 }
 const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const DEV = () => (db && db.config && db.config.devise) || 'DA'; // monnaie (réglable dans Gestion › Réglages)
 const heure = ts => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const dateH = ts => new Date(ts).toLocaleDateString('fr-FR') + ' ' + heure(ts);
 function salleNom(id) { const s = db.config.salles.find(x => x.id === id); return s ? s.nom : (id === 'comptoir' ? 'Comptoir' : id === 'emporter' ? 'À emporter' : id); }
@@ -970,7 +971,7 @@ const MODES = { especes: 'Espèces', cheque: 'Chèque', tpe: 'Carte (TPE)', soci
 
 // libellé d'une option sur les bons et tickets : les suppléments montrent leur prix
 const estSupp = o => o.g === 'supplements';
-const optBon = o => estSupp(o) ? 'SUPPLEMENT ' + o.nom + (o.prix ? ' (' + fmt(o.prix) + ' DA)' : '') : o.nom + (o.prix ? ' (+' + fmt(o.prix) + ' DA)' : '');
+const optBon = o => estSupp(o) ? 'SUPPLEMENT ' + o.nom + (o.prix ? ' (' + fmt(o.prix) + ' ' + DEV() + ')' : '') : o.nom + (o.prix ? ' (+' + fmt(o.prix) + ' ' + DEV() + ')' : '');
 // 3.9.2 : bons plus lisibles. Plat en double largeur + double hauteur, options et notes en double hauteur, tout en gras
 function lignesBon(d, l) {
   d.tw(l.qte + ' ' + l.nom, 2, '   ');
@@ -1022,7 +1023,7 @@ function enteteTicket(d) {
   const c = db.config;
   d.center(1);
   if (c.logoTicket !== false && LOGO) d.logo().t(''); else d.size(2).bold(1).t(c.nom.toUpperCase()).size(0).bold(0);
-  d.t(c.adresse).t('Tel ' + c.tel).center(0).line();
+  d.t(c.adresse); if (c.tel) d.t('Tel ' + c.tel); d.center(0).line();
 }
 function piedTicket(d) {
   const c = db.config;
@@ -1054,12 +1055,12 @@ function ticketDoc(tk, duplicata) {
   d.line();
   lignesTicket(d, tk.lignes);
   d.line();
-  if (tk.remise > 0) { d.lr('Sous-total', fmt(tk.total) + ' DA'); d.lr('Remise', '-' + fmt(tk.remise) + ' DA'); }
-  d.size(2).bold(1).lr('TOTAL', fmt(tk.net) + ' DA', Math.floor(d.w / 2)).size(0).bold(0);
+  if (tk.remise > 0) { d.lr('Sous-total', fmt(tk.total) + ' ' + DEV()); d.lr('Remise', '-' + fmt(tk.remise) + ' ' + DEV()); }
+  d.size(2).bold(1).lr('TOTAL', fmt(tk.net) + ' ' + DEV(), Math.floor(d.w / 2)).size(0).bold(0);
   if (tk.partiel) d.t('Paiement partiel de la table');
   if (tk.mode === 'offert') d.t('Offert - ' + (tk.motif || ''));
-  else for (const p of paiementsDe(tk)) d.lr(MODES[p.mode] + (p.mode === 'societe' ? ' ' + p.societe : '') + (p.reference ? ' n° ' + p.reference : ''), fmt(p.montant) + ' DA');
-  if (tk.recu && tk.rendu > 0) { d.lr('Espèces reçues', fmt(tk.recu) + ' DA'); d.lr('Rendu', fmt(tk.rendu) + ' DA'); }
+  else for (const p of paiementsDe(tk)) d.lr(MODES[p.mode] + (p.mode === 'societe' ? ' ' + p.societe : '') + (p.reference ? ' n° ' + p.reference : ''), fmt(p.montant) + ' ' + DEV());
+  if (tk.recu && tk.rendu > 0) { d.lr('Espèces reçues', fmt(tk.recu) + ' ' + DEV()); d.lr('Rendu', fmt(tk.rendu) + ' ' + DEV()); }
   if (paiementsDe(tk).some(p => p.mode === 'societe')) d.line().t('Bon pour facture').t('Nom et signature du client :').feed(3).t('Cachet de la société :').feed(3);
   piedTicket(d);
   d.cut();
@@ -1076,8 +1077,8 @@ function additionDoc(cmd) {
   lignesTicket(d, cmd.lignes, true);
   d.line();
   if (cmd.lignes.some(l => l.paye)) d.t('(articles déjà réglés non repris)');
-  d.size(2).bold(1).lr('TOTAL', fmt(totalCmd(cmd)) + ' DA', Math.floor(d.w / 2)).size(0).bold(0);
-  if (cmd.couverts > 1) d.lr('Soit par personne (' + cmd.couverts + ')', fmt(totalCmd(cmd) / cmd.couverts) + ' DA');
+  d.size(2).bold(1).lr('TOTAL', fmt(totalCmd(cmd)) + ' ' + DEV(), Math.floor(d.w / 2)).size(0).bold(0);
+  if (cmd.couverts > 1) d.lr('Soit par personne (' + cmd.couverts + ')', fmt(totalCmd(cmd) / cmd.couverts) + ' ' + DEV());
   d.center(1).t('Ceci n\'est pas un ticket de caisse').center(0);
   piedTicket(d);
   d.cut();
@@ -1224,12 +1225,12 @@ function mailRase(j, r, rase) {
   // 3.12.5 : détail des tickets de la table du patron (toujours offerte, sans code) : heure, montant, serveur, caissier.
   // Dans le mail seulement, avant la ligne DONNEES-CAISSE (qui ne change pas).
   const tkPatron = db.tickets.filter(t => t.jour === j.id && !t.annule && t.patron);
-  const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
-    tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
+  const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' ' + DEV() + ')\n' +
+    tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' ' + DEV() + '  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
   const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\n';
   const auto = rase.compte === null || rase.automatique;
-  return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
+  return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' ' + DEV() + ' - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' ' + DEV()), texte };
 }
 function raseDoc(r, rase) {
   const d = new Doc();
@@ -1238,7 +1239,7 @@ function raseDoc(r, rase) {
   if (rase) d.t('Clôture ' + dateH(rase.ts) + ' par ' + rase.par); else d.center(1).t('Lecture en cours de journée - ' + dateH(now())).center(0);
   d.line();
   d.lr('Tickets', r.nbTickets); d.lr('Couverts', r.couverts);
-  d.bold(1).lr('CHIFFRE D\'AFFAIRES', fmt(r.ca) + ' DA').bold(0);
+  d.bold(1).lr('CHIFFRE D\'AFFAIRES', fmt(r.ca) + ' ' + DEV()).bold(0);
   d.lr('  dont espèces', fmt(r.especes)); d.lr('  dont chèques', fmt(r.cheque)); d.lr('  dont carte (TPE)', fmt(r.tpe)); d.lr('  dont sur facture', fmt(r.societe));
   d.lr('Remises', fmt(r.remises)); d.lr('Offerts', fmt(r.offert)); d.lr('Table ' + db.config.tablePatron + ' offerte', fmt(r.patron));
   d.lr('Annulations après envoi', fmt(r.totalAnnulations));
@@ -1255,10 +1256,10 @@ function raseDoc(r, rase) {
     d.lr('Espèces attendues (rase)', fmt(rase.attendu));
     d.lr('Espèces comptées', rase.compte === null ? 'Non comptées (auto)' : fmt(rase.compte));
     if (rase.ecart === null || rase.ecart === undefined) d.bold(1).lr('ÉCART', 'à vérifier').bold(0);
-    else d.bold(1).lr('ÉCART', (rase.ecart > 0 ? '+' : '') + fmt(rase.ecart) + ' DA').bold(0);
+    else d.bold(1).lr('ÉCART', (rase.ecart > 0 ? '+' : '') + fmt(rase.ecart) + ' ' + DEV()).bold(0);
     if (rase.completePar) d.t('Écart complété par : ' + rase.completePar);
     if (rase.commentaire) d.t('Note : ' + rase.commentaire);
-  } else { d.bold(1).lr('Espèces dans le tiroir', fmt(r.attenduTiroir) + ' DA').bold(0); d.lr('Tables encore ouvertes', r.tablesOuvertes + ' - ' + fmt(r.montantOuvert) + ' DA'); }
+  } else { d.bold(1).lr('Espèces dans le tiroir', fmt(r.attenduTiroir) + ' ' + DEV()).bold(0); d.lr('Tables encore ouvertes', r.tablesOuvertes + ' - ' + fmt(r.montantOuvert) + ' ' + DEV()); }
   d.line();
   d.bold(1).t('Plats vendus').bold(0);
   const plats = {};
@@ -1367,7 +1368,7 @@ async function verifierRaseAuto() {
   raseAutoBusy = true;
   try {
     const z = { ts: now(), par: 'Rase automatique', automatique: true, compte: null,
-      attendu: r.aRemettre, ecart: null, completePar: '', commentaire: 'Comptage physique à effectuer' + (forcer ? ' — ' + r.tablesOuvertes + ' table(s) encore ouverte(s) (' + fmt(r.montantOuvert) + ' DA), à encaisser sur la journée suivante' : ''),
+      attendu: r.aRemettre, ecart: null, completePar: '', commentaire: 'Comptage physique à effectuer' + (forcer ? ' — ' + r.tablesOuvertes + ' table(s) encore ouverte(s) (' + fmt(r.montantOuvert) + ' ' + DEV() + '), à encaisser sur la journée suivante' : ''),
       ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe,
       societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
     j.rase = z; j.clos = now();
@@ -2088,7 +2089,7 @@ const routes = {
     if (!c.lignes.some(l => !l.annule && !l.paye)) E('La table est vide');
     c.additionTs = now(); save();
     const r = await imprimer('ticket', additionDoc(c));
-    journal(u, 'addition', 'Table ' + c.table + ' ' + fmt(totalCmd(c)) + ' DA');
+    journal(u, 'addition', 'Table ' + c.table + ' ' + fmt(totalCmd(c)) + ' ' + DEV());
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
   'POST /api/commande/encaisser': async (b, u) => {
@@ -2135,7 +2136,7 @@ const routes = {
     const net = offert ? 0 : total - remise;
     if (pays.length === 1 && !offert && !(pays[0].montant > 0)) pays[0].montant = net;
     const somme = offert ? 0 : pays.reduce((s, p) => s + p.montant, 0);
-    if (somme < net) E('Il manque ' + fmt(net - somme) + ' DA');
+    if (somme < net) E('Il manque ' + fmt(net - somme) + ' ' + DEV());
     const recu = pays.filter(p => p.mode === 'especes').reduce((s, p) => s + p.montant, 0);
     const rendu = somme - net;
     if (rendu > recu) E('Seules les espèces peuvent dépasser le montant à payer');
@@ -2175,7 +2176,7 @@ const routes = {
     for (const p of paiements) if (p.mode === 'societe' && !db.config.societes.includes(p.societe)) db.config.societes.push(p.societe);
     // Le ticket est conservé sur disque avant toute impression ou réponse au navigateur.
     saveNow();
-    journal(u, 'encaissement', 'Ticket ' + tk.num + ' table ' + c.table + ' ' + fmt(net) + ' DA (' + paiements.map(p => MODES[p.mode] + ' ' + fmt(p.montant)).join(' + ') + ')' + (remise ? ' remise ' + fmt(remise) : '') + (partiel ? ' — paiement partiel' : ''));
+    journal(u, 'encaissement', 'Ticket ' + tk.num + ' table ' + c.table + ' ' + fmt(net) + ' ' + DEV() + ' (' + paiements.map(p => MODES[p.mode] + ' ' + fmt(p.montant)).join(' + ') + ')' + (remise ? ' remise ' + fmt(remise) : '') + (partiel ? ' — paiement partiel' : ''));
     save();
     const tiroir = recu > 0 && db.config.tiroirAuto;
     // 3.9.3 : le tiroir s'ouvre AVANT l'impression du ticket (et plus après la coupe)
@@ -2228,7 +2229,7 @@ const routes = {
       for (const l of c.lignes) if (l.paye === tk.num) l.paye = null;
       c.statut = 'ouverte'; delete c.ticket; delete c.ferme;
     }
-    journal(u, 'annulation ticket', 'Ticket ' + tk.num + ' ' + fmt(tk.net) + ' DA (' + b.motif + ') par ' + chef.nom + (b.rouvrir ? ', table rouverte' : ''));
+    journal(u, 'annulation ticket', 'Ticket ' + tk.num + ' ' + fmt(tk.net) + ' ' + DEV() + ' (' + b.motif + ') par ' + chef.nom + (b.rouvrir ? ', table rouverte' : ''));
     save(); return {};
   },
   'POST /api/sortie': (b, u) => {
@@ -2240,7 +2241,7 @@ const routes = {
     db.seq.sortie++;
     const s = { id: 'S' + db.seq.sortie, jour: j.id, date: j.date, ts: now(), montant, motif: b.motif, detail: String(b.detail || '').slice(0, 120), par: u.nom };
     db.sorties.push(s);
-    journal(u, 'sortie de caisse', fmt(montant) + ' DA ' + s.motif + ' ' + s.detail);
+    journal(u, 'sortie de caisse', fmt(montant) + ' ' + DEV() + ' ' + s.motif + ' ' + s.detail);
     save();
     return s;
   },
@@ -2250,7 +2251,7 @@ const routes = {
     if (i < 0) E('Sortie introuvable');
     const s = db.sorties[i]; const j = db.jours.find(x => x.id === s.jour);
     if (j && j.clos) E('Journée déjà clôturée');
-    db.sorties.splice(i, 1); journal(u, 'suppression sortie', fmt(s.montant) + ' DA ' + s.motif + ' ' + (s.detail || '') + ' (saisie par ' + s.par + ')'); save(); return {};
+    db.sorties.splice(i, 1); journal(u, 'suppression sortie', fmt(s.montant) + ' ' + DEV() + ' ' + s.motif + ' ' + (s.detail || '') + ' (saisie par ' + s.par + ')'); save(); return {};
   },
   'POST /api/rase-auto/reporter': (b, u) => {
     if (!peut(u, 'admin')) E('Seul le responsable peut reporter la rase', 403);
@@ -2267,7 +2268,7 @@ const routes = {
     const j = jourCourant(false);
     if (!j) E('Aucune journée ouverte');
     const r = resumeJour(j);
-    if (r.tablesOuvertes && !b.forcer) E('Il reste ' + r.tablesOuvertes + ' table(s) ouverte(s) (' + fmt(r.montantOuvert) + ' DA). Encaissez-les avant la rase.');
+    if (r.tablesOuvertes && !b.forcer) E('Il reste ' + r.tablesOuvertes + ' table(s) ouverte(s) (' + fmt(r.montantOuvert) + ' ' + DEV() + '). Encaissez-les avant la rase.');
     if (j.clos || j.rase) E('Journée déjà clôturée');
     const compte = Math.round(+b.compte);
     if (!(compte >= 0)) E('Indiquez le montant compté');
@@ -2437,7 +2438,7 @@ const routes = {
     const lignes = [], manquants = [];
     for (const l of x.lignes) { const p = produitDuSite(l.nom, l.prix); if (p) lignes.push({ pid: p.id, qte: l.qte, note: '', opts: [], suite: null }); else manquants.push(l.qte + ' × ' + l.nom); }
     x.statut = 'acceptee'; x.par = u.nom; x.cmdId = c.id; x.ts = now();
-    journal(u, 'livraison du site acceptée', x.nom + ' ' + fmt(x.sousTotal) + ' DA → ' + c.table);
+    journal(u, 'livraison du site acceptée', x.nom + ' ' + fmt(x.sousTotal) + ' ' + DEV() + ' → ' + c.table);
     save();
     return { commande: c, lignes, manquants };
   },
@@ -2557,6 +2558,16 @@ const routes = {
   },
   'GET /api/journal': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.journal.slice(-500).reverse(); },
   'GET /api/admin/users': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.users; },
+  'POST /api/admin/logo': (b, u) => {
+    if (!peut(u, 'admin')) E('Réservé au responsable', 403);
+    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ''));
+    if (!m) E('Choisissez une image PNG ou JPEG');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 2e6) E('Image trop lourde (2 Mo maximum)');
+    fs.writeFileSync(path.join(DATA, 'logo.png'), buf);
+    journal(u, 'logo changé', '');
+    return {};
+  },
   'POST /api/admin/users': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     const list = b.users || [];
@@ -2655,7 +2666,7 @@ const routes = {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.raseAuto.heure || ''))) E('Heure de rase invalide');
       db.config.raseAuto = { actif: !!b.raseAuto.actif, heure: b.raseAuto.heure, extinction: !!b.raseAuto.extinction };
     }
-    const keep = ['nom', 'adresse', 'tel', 'piedTicket', 'fondCaisse', 'tablePatron', 'imprimantes', 'largeur', 'pageCode', 'sansAccents', 'tiroirAuto', 'ticketAuto', 'deconnexionServeurSec', 'salles', 'societes', 'motifsSortie', 'motifsAnnulation', 'commentaires', 'commentairesCommande', 'qrLien', 'qrTexte', 'logoTicket'];
+    const keep = ['devise', 'nom', 'adresse', 'tel', 'piedTicket', 'fondCaisse', 'tablePatron', 'imprimantes', 'largeur', 'pageCode', 'sansAccents', 'tiroirAuto', 'ticketAuto', 'deconnexionServeurSec', 'salles', 'societes', 'motifsSortie', 'motifsAnnulation', 'commentaires', 'commentairesCommande', 'qrLien', 'qrTexte', 'logoTicket'];
     for (const k of keep) if (b[k] !== undefined) db.config[k] = b[k];
     if (b.mail) {
       const ancien = db.config.mail || {};
@@ -2781,6 +2792,11 @@ const server = http.createServer(async (req, res) => {
     }
     // fichiers de l'interface
     let p = url.pathname === '/' ? '/index.html' : url.pathname;
+    // logo choisi dans Gestion › Réglages (prioritaire)
+    if (p === '/logo.png' && fs.existsSync(path.join(DATA, 'logo.png'))) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-cache' });
+      return fs.createReadStream(path.join(DATA, 'logo.png')).pipe(res);
+    }
     // version produit : le profil peut remplacer des fichiers de l'interface (logo.png…)
     const fp = PROFIL && path.normalize(path.join(PROFIL, 'public', p));
     if (fp && fp.startsWith(path.join(PROFIL, 'public')) && fs.existsSync(fp) && !fs.statSync(fp).isDirectory()) {
