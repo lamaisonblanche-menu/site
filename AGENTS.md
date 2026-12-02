@@ -385,3 +385,21 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 
 ### 3.13.3 (01/12/2026, Claude) — Wael gère les codes (demande de Manil)
 - `gereCodes(u)` accepte maintenant un serveur / maître d'hôtel qui a `gereCodes: true` (jamais un compte cuisine). Migration `db.codes3133` : Wael (serveur) reçoit le droit. Onglet « Codes » du rail, mêmes règles que Wafi/Rayan : pas les responsables, pas de changement de poste.
+
+### 3.13.4 (02/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-02`, PR à valider par Manil)
+- Écran « Codes » (`POST /api/equipe/code`) : le message « code déjà utilisé » permettait à une personne chargée des codes de deviner le code d'un
+  responsable (les autres codes sont affichés : un code refusé absent de la liste est celui d'un responsable), sans limite d'essais. Maintenant, pour
+  un non-responsable : 5 refus par heure et par personne (`refusCodes`, en mémoire), puis tout changement de code est refusé (429) jusqu'à la fin de
+  l'heure ; chaque refus est noté au journal (« code refusé », sans le code essayé). Le responsable n'est pas limité.
+- `essaiReseau` : `envoyer()` ne peut plus partir deux fois (`parti`). Une imprimante qui renvoie plus de 2 octets d'état en plusieurs morceaux relançait
+  l'envoi ; si le 1er envoi n'était pas encore parti en entier, le 2e écrivait sur une connexion terminée → bon coupé et noté en échec. Précaution (non vu au restaurant).
+- Test : `app/tests/codes-equipe.test.js`. Prix de la caisse comparés à ceux du site (124 articles) : identiques.
+- Vu, NON changé (décisions de Manil du 01/12, à confirmer) :
+  - Wael est « serveur » avec le droit « codes » : il voit les codes des caissiers (Wafi, Rayan…) et peut créer un compte « caissier ». Avec un code de
+    caissier il peut annuler un plat, faire une remise ou encaisser. Proposé : une personne chargée des codes qui n'est pas caissier ne voit et ne gère
+    que les serveurs, maîtres d'hôtel et comptes cuisine.
+  - Veille de 30 s à la caisse principale (3.13.2) : elle déconnecte aussi le responsable dans Gestion (un prix ou un plan modifié mais pas encore
+    enregistré est perdu) et ferme la fenêtre « Rase de fin de journée » après 2 min, pendant que le caissier compte les billets. Proposé : 2 min dans
+    Gestion, 10 min dans la fenêtre de rase.
+  - Le droit « codes » ne se donne ou ne se retire que par une mise à jour : proposé, une case dans Gestion → Équipe.
+- Rappel, toujours proposé : essais limités sur les codes d'autorisation (annulation, table réservée), seuil de remise avec code du responsable.
