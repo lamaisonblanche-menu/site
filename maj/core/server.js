@@ -520,6 +520,17 @@ if (!db.carte311) {
   db.carte311 = true;
   setTimeout(() => saveNow(), 0);
 }
+// 3.14.1 (demande de Manil) : « Fraisier » à 1000 DA, dans les Desserts de la carte (bon en cuisine).
+if (!db.fraisier3141) {
+  const n = x => x.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const cat = db.categories.find(c => c.id === 'desserts-carte') || db.categories.find(c => c.id === 'desserts');
+  const ex = db.produits.find(p => !String(p.id).startsWith('essai-') && n(p.nom) === 'fraisier');
+  if (ex) { ex.prix = 1000; ex.actif = true; }
+  else if (cat) db.produits.push({ id: 'ps-fraisier', nom: 'Fraisier', prix: 1000, cat: cat.id, actif: true, options: [], stock: null });
+  if (ex || cat) db.journal.push({ ts: Date.now(), user: '-', action: 'plat ajouté (3.14.1)', detail: 'Fraisier 1000 DA' });
+  db.fraisier3141 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // Pavlova (version 3.9.6) : le bon sort en cuisine et au comptoir (bar), plus sur l'imprimante asiatique
 // 3.11.2 (demande du gérant) : plus de ticket imprimé automatiquement à l'encaissement (trop de rouleaux).
 // Le tiroir s'ouvre toujours ; on coche « Imprimer le ticket » si le client le demande, ou Réimprimer ensuite.

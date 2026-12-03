@@ -1,11 +1,11 @@
 {
- "version": "3.14.0",
- "date": "2026-12-02T11:21:41.125Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.14.1",
+ "date": "2026-12-03T14:20:59.091Z",
+ "notes": "3.14.1 : Fraisier à 1000 DA (Desserts de la carte)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "a3c1031631e89bddd65ef22311f8268e239bee1939a1d9a033e834d4540b4ad9"
+   "sha256": "e981198ef3060189ed372d5ea1a85291e9602281e352e6bc2e894bb59f29aba2"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "3713ba7a181f95cbb8921acbc014ad80b441ab53ace51de575658a9ec5a62d3c"
+   "sha256": "a0e345b1ab5e5f6315165e6c883489ab3d1c1e9bc49e0145ff5f6c02c166cfe6"
   },
   {
    "chemin": "suivi.js",

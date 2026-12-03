@@ -390,3 +390,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Écran de pointage (après l'autorisation du caissier) : case « Arrivé avant le caissier » que le caissier coche quand l'employé était là avant lui. Stocké `avantCaissier: true` sur le pointage (arrivée seulement).
 - Simple marque : le retard reste calculé pareil (choix de Manil, il juge à la paie).
 - Gestion → Pointage : pastille « ● avant le caissier » sur la ligne (cliquable pour ajouter/enlever via POST /api/admin/pointage {id, avantCaissier}), total « arrivé avant le caissier : N fois » par personne ; colonne ajoutée à la fin de l'export CSV ; mention dans le journal.
+
+### 3.14.1 (03/12/2026, Claude) — Fraisier (demande de Manil)
+- Migration `db.fraisier3141` : produit `ps-fraisier` « Fraisier », 1000 DA, catégorie `desserts-carte` (bon en cuisine). S'il existe déjà un « Fraisier », il est remis à 1000 DA et réactivé.
+- Test : `app/tests/fraisier.test.js`.
