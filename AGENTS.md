@@ -390,3 +390,20 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Écran de pointage (après l'autorisation du caissier) : case « Arrivé avant le caissier » que le caissier coche quand l'employé était là avant lui. Stocké `avantCaissier: true` sur le pointage (arrivée seulement).
 - Simple marque : le retard reste calculé pareil (choix de Manil, il juge à la paie).
 - Gestion → Pointage : pastille « ● avant le caissier » sur la ligne (cliquable pour ajouter/enlever via POST /api/admin/pointage {id, avantCaissier}), total « arrivé avant le caissier : N fois » par personne ; colonne ajoutée à la fin de l'export CSV ; mention dans le journal.
+
+### 3.14.1 (03/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-03`, PR à valider par Manil ; reprend la PR #32 jamais fusionnée, son numéro 3.13.4 est dépassé)
+- Reprise de la PR #32 : écran « Codes » (`POST /api/equipe/code`), 5 refus « code déjà utilisé » par heure et par personne (`refusCodes`, en mémoire),
+  puis 429 jusqu'à la fin de l'heure, chaque refus au journal ; le responsable n'est pas limité. Avant, ce message permettait de deviner le code
+  d'un responsable sans limite. `essaiReseau` : `envoyer()` ne part plus qu'une fois (`parti`). Test : `app/tests/codes-equipe.test.js`.
+- Gestion → Réglages : le panneau « Clôture Z et extinction nocturnes » promettait encore que la caisse éteint le PC et gardait la case
+  « Éteindre le PC Windows » (cochée par défaut), alors que l'extinction est désactivée depuis le 24/11 (`extinctionDeNuit()` vide,
+  `raseAuto.extinction` forcé à false). Titre et texte corrigés (« La caisse n'éteint jamais le PC »), case retirée. Rien ne change la nuit.
+- 3.14.0 relu et testé (pointage « Arrivé avant le caissier » : écran 1024×768, API, export) : rien à corriger.
+- Prix de la caisse comparés au site après la mise à jour du menu du 02/12 (128 articles, dont Cromesquis, Plat du jour, Spaghettis pesto burrata,
+  Linguine aux crevettes, Tagliatelles au saumon) : identiques.
+- Vu, NON changé (à décider par Manil) :
+  - Le dépôt GitHub est public (obligatoire pour les mises à jour) et les codes imposés par les migrations y sont lisibles (server.js et ce document :
+    caissiers compris). Proposé : changer les codes des caissiers depuis l'écran « Codes », vérifier que le code du responsable n'est pas 1234, et ne plus
+    écrire de code dans une mise à jour (les créer depuis l'écran « Codes »).
+  - Rappels de la PR #32 : Wael (serveur) voit les codes des caissiers et peut créer un caissier ; veille de 30 s dans Gestion et pendant la rase ;
+    case « gère les codes » dans Gestion → Équipe ; essais limités sur les codes d'autorisation ; seuil de remise avec code du responsable.

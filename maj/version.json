@@ -1,11 +1,11 @@
 {
- "version": "3.14.0",
- "date": "2026-12-02T11:21:41.125Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.14.1",
+ "date": "2026-12-03T02:54:25.534Z",
+ "notes": "Écran Codes : le code du responsable ne peut plus être deviné (5 essais par heure). Bon envoyé une seule fois à l'imprimante. Réglages : la caisse n'éteint jamais le PC (texte corrigé).",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "a3c1031631e89bddd65ef22311f8268e239bee1939a1d9a033e834d4540b4ad9"
+   "sha256": "e981198ef3060189ed372d5ea1a85291e9602281e352e6bc2e894bb59f29aba2"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "6d70ba74945ecd129dbbb1eecdcf698009033f7537c8c4ffebc4113892b23f3d"
+   "sha256": "77040e217ed43c88ebba79ac15707e7e745e9750a293a4aee274174e975900a4"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "3713ba7a181f95cbb8921acbc014ad80b441ab53ace51de575658a9ec5a62d3c"
+   "sha256": "8adfae3b984971f39f47ac7b134c96e298e7002980807c3f6117245c814f930c"
   },
   {
    "chemin": "suivi.js",
