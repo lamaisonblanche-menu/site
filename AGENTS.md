@@ -394,3 +394,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 ### 3.14.1 (03/12/2026, Claude) — Fraisier (demande de Manil)
 - Migration `db.fraisier3141` : produit `ps-fraisier` « Fraisier », 1000 DA, catégorie `desserts-carte` (bon en cuisine). S'il existe déjà un « Fraisier », il est remis à 1000 DA et réactivé.
 - Test : `app/tests/fraisier.test.js`.
+
+## 3.14.2 — plus de confirm() natif
+- Sous Electron/Windows, après une fenêtre `confirm()` de Windows (ex. « Annuler cette réservation ? »), les champs ne prenaient plus le clavier (nom du client impossible à écrire) jusqu'au redémarrage.
+- Tous les `confirm()`/`alert()` de `public/app.js` sont remplacés par `await demander(msg)` (fenêtre Oui/Non de la caisse, `#dlg`) ou `toast`. Ne plus jamais utiliser `confirm`, `alert` ni `prompt`.

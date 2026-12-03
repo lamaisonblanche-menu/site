@@ -701,3 +701,7 @@ body.vkb-on .mbox{max-height:100%}
 .avcs.on{border-color:#2563eb;background:#eaf1ff}.avcs.on .bx{background:#2563eb;border-color:#2563eb;color:#fff}
 .pill.avc{background:#eaf1ff;color:#1d4ed8;border:0;cursor:pointer;margin-left:6px}
 .pill.avc.off{background:transparent;color:#c4c4c4}
+/* 3.14.2 fenêtre Oui/Non de la caisse (remplace confirm de Windows) */
+#dlg{position:fixed;inset:0;background:rgba(10,10,10,.6);display:flex;align-items:center;justify-content:center;z-index:90;padding:16px}
+#dlg[hidden]{display:none}
+#dlg .mf{display:flex;gap:10px;justify-content:flex-end}

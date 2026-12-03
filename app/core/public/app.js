@@ -234,7 +234,7 @@ function verifierInactivite() {
     // 3.13.2 (demande du gérant) : à la caisse principale aussi, un caissier ou le responsable revient à l'écran
     // du code (avant : simple retour au plan, et n'importe qui pouvait ouvrir une table sous son nom).
     // Fenêtre ouverte (ex. encaissement, compte des billets) : 2 min au lieu de 30 s.
-    const fenetre = $('#modal') && !$('#modal').hidden;
+    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden);
     if (!fenetre || Date.now() - lastTouch >= VEILLE_FENETRE_SEC * 1000) { garderBrouillon(); logout(); return; }
   }
   const c = $('#clock'); if (c) c.textContent = hm(Date.now());
@@ -933,7 +933,7 @@ function admQr() {
     <label class="chk"><input type="checkbox" ${c.essais ? 'checked' : ''} onchange="adm.qrCfg.essais=this.checked"> Activer les deux avant-premières QR · une portion par plat</label>
     <label class="chk"><input type="checkbox" ${c.son !== false ? 'checked' : ''} onchange="adm.qrCfg.son=this.checked"> Son à chaque nouvelle commande</label>
     <div class="field"><label>Adresse du relais (fournie par Claude)</label><input value="${esc(c.relais)}" placeholder="https://…" oninput="adm.qrCfg.relais=this.value.trim()" onchange="adm.qrCfg.relais=this.value.trim()"></div>
-    <div class="field"><label>Clé secrète du relais</label><div style="display:flex;gap:8px"><input id="qrSecret" type="text" style="flex:1" value="${esc(c.secret)}" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="adm.qrCfg.secret=this.value.trim()" onchange="adm.qrCfg.secret=this.value.trim()"><button type="button" class="btn" onclick="(async()=>{try{const t=(await navigator.clipboard.readText()||'').trim();if(!t){alert('Rien à coller : le presse-papiers est vide.');return;}const i=document.getElementById('qrSecret');i.value=t;adm.qrCfg.secret=t;}catch(e){alert('Collage impossible : '+e.message);}})()">📋 Coller</button></div></div>
+    <div class="field"><label>Clé secrète du relais</label><div style="display:flex;gap:8px"><input id="qrSecret" type="text" style="flex:1" value="${esc(c.secret)}" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="adm.qrCfg.secret=this.value.trim()" onchange="adm.qrCfg.secret=this.value.trim()"><button type="button" class="btn" onclick="(async()=>{try{const t=(await navigator.clipboard.readText()||'').trim();if(!t){toast('Rien à coller : le presse-papiers est vide.', true);return;}const i=document.getElementById('qrSecret');i.value=t;adm.qrCfg.secret=t;}catch(e){toast('Collage impossible : '+e.message, true);}})()">📋 Coller</button></div></div>
     <div class="field"><label>Montant maximum sans alerte (DA)</label><input type="number" value="${esc(c.montantMax)}" onchange="adm.qrCfg.montantMax=+this.value"></div></div>
   <div class="panel"><h3>Horaires des commandes</h3>${h('ouverture', 'Ouverture (sauf vendredi)')}${h('ouvertureVendredi', 'Ouverture le vendredi')}${h('derniereCommande', 'Dernière commande')}
     <p class="muted">Par univers de la carte (en dehors, ces plats sont grisés sur le téléphone) :</p>${hor}</div></div>
@@ -949,7 +949,19 @@ function admJournal() {
 
 // ------------------------------------------------------------ Fenêtres
 function modal(html, wide) { const m = $('#modal'); m.innerHTML = `<div class="mbox ${wide === 'full' ? 'full' : wide ? 'wide' : ''}">${html}</div>`; m.hidden = false; }
-function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; window.__pinCb = null; window.__badgeCapture = null; }
+// 3.14.2 : les fenêtres « OK / Annuler » de Windows (confirm) sont remplacées par une fenêtre de la caisse.
+// Sous Electron/Windows, après un confirm() natif, les champs ne prenaient plus le clavier (impossible d'écrire
+// le nom d'un client dans une réservation, par exemple) jusqu'au redémarrage de la caisse.
+function demander(msg) {
+  return new Promise(res => {
+    let d = document.getElementById('dlg');
+    if (!d) { d = document.createElement('div'); d.id = 'dlg'; document.body.appendChild(d); }
+    d.innerHTML = `<div class="mbox"><p style="font-size:20px;margin:4px 0 18px">${esc(msg)}</p><div class="mf"><button class="btn big" data-r="0">Non</button><button class="btn dark big" data-r="1">Oui</button></div></div>`;
+    d.hidden = false;
+    d.onclick = e => { const b = e.target.closest('button[data-r]'); if (!b) return; d.hidden = true; d.innerHTML = ''; res(b.dataset.r === '1'); };
+  });
+}
+function closeModal() { const m = $('#modal'); m.hidden = true; m.innerHTML = ''; const dl = document.getElementById('dlg'); if (dl) { dl.hidden = true; dl.innerHTML = ''; } window.__pinCb = null; window.__badgeCapture = null; }
 $('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
 const mh = t => `<div class="mh"><h2>${t}</h2><button class="x" onclick="A.close()">×</button></div>`;
 
@@ -1049,10 +1061,10 @@ const A = window.A = {
       render();
     });
   },
-  logout() { if (S.draft.length && !confirm('Des articles ne sont pas envoyés. Sortir quand même ?')) return; logout(); },
+  async logout() { if (S.draft.length && !await demander('Des articles ne sont pas envoyés. Sortir quand même ?')) return; logout(); },
   close: closeModal,
   async go(v) {
-    if (S.view === 'commande' && S.draft.length && v !== 'commande') { if (!confirm('Des articles ne sont pas encore envoyés. Les abandonner ?')) return; }
+    if (S.view === 'commande' && S.draft.length && v !== 'commande') { if (!await demander('Des articles ne sont pas encore envoyés. Les abandonner ?')) return; }
     if (v !== 'commande') { S.draft = []; S.cmdId = null; S.search = ''; S.sel = null; S.qty = ''; }
     S.view = v;
     if (v === 'caisse') await loadCaisse();
@@ -1235,7 +1247,7 @@ const A = window.A = {
     A.ts = id => { salle = id; draw(); };
     A.tt = t => act(async () => {
       const occupee = S.etat.commandes.some(k => k.salle === salle && k.table === t && k.id !== c.id);
-      if (occupee && !confirm('Regrouper ces deux tables ?')) return;
+      if (occupee && !await demander('Regrouper ces deux tables ?')) return;
       const r = await api('/api/commande/modifier', { id: c.id, salle, table: t, confirmerFusion: occupee }); closeModal(); S.cmdId = r.id; S.salle = salle; if (r.erreurs && r.erreurs.length) showErrs(r); else toast(c.salle === 'emporter' ? 'Commande passée sur la table ' + t + ' ✓' : 'Table transférée ✓'); refresh(); });
     draw();
   },
@@ -1399,8 +1411,8 @@ const A = window.A = {
       <div class="mf"><button class="btn" onclick="A.close()">Annuler</button><button class="btn gold big" ${st.compte === '' ? 'disabled' : ''} onclick="A.rgo()">Clôturer la journée</button></div>`);
     };
     A.rp = v => { st.completePar = v; draw(); }; A.rpt = v => { st.completePar = v; }; A.rc = v => { st.commentaire = v; };
-    A.rgo = () => {
-      if (r.tablesOuvertes && !confirm('Des tables sont encore ouvertes : elles passeront sur la journée suivante. Clôturer quand même ?')) return;
+    A.rgo = async () => {
+      if (r.tablesOuvertes && !await demander('Des tables sont encore ouvertes : elles passeront sur la journée suivante. Clôturer quand même ?')) return;
       st.forcer = true;
       act(async () => {
         const res = await api('/api/rase', st);
@@ -1446,7 +1458,7 @@ const A = window.A = {
       S.etat.commandes.push(r.commande); S.salle = 'emporter'; A.voir(r.commande.id); S.draft = r.lignes; render();
       toast(r.manquants.length ? 'À ajouter à la main : ' + r.manquants.join(', ') : 'Vérifiez la commande (cuissons…) puis appuyez sur Envoyer', !!r.manquants.length, 8000);
     });
-    A.livNon = id => { if (!confirm('Refuser cette commande de livraison ?')) return; act(async () => { await api('/api/livraison/refuser', { id }); A.livraisons(); }); };
+    A.livNon = async id => { if (!await demander('Refuser cette commande de livraison ?')) return; act(async () => { await api('/api/livraison/refuser', { id }); A.livraisons(); }); };
   },
   async impressions() {
     const r = await act(() => api('/api/impressions')); if (!r) return;
@@ -1461,9 +1473,9 @@ const A = window.A = {
   addCat() { adm.carte.categories.push({ id: 'c' + Date.now(), nom: 'Nouveau groupe', poste: postes()[0][0], couleur: '#efe3cc', suite: 2 }); render(); },
   mvCat(i, d) { const a = adm.carte.categories, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; render(); },
   addProd(cat) { adm.carte.produits.push({ id: 'p' + Date.now(), nom: 'Nouvel article', prix: 0, cat, actif: true, options: [], stock: null }); render(); },
-  delProd(i) { if (confirm('Supprimer « ' + adm.carte.produits[i].nom + ' » ? (vous pouvez aussi juste le masquer)')) { adm.carte.produits.splice(i, 1); render(); } },
+  async delProd(i) { if (await demander('Supprimer « ' + adm.carte.produits[i].nom + ' » ? (vous pouvez aussi juste le masquer)')) { adm.carte.produits.splice(i, 1); render(); } },
   addOpt() { adm.carte.options.push({ id: 'o' + Date.now(), nom: 'Accompagnement', obligatoire: false, multiple: false, choix: [{ nom: 'Frites', prix: 0 }] }); render(); },
-  delOpt(i) { if (confirm('Supprimer ce groupe d’options ?')) { const id = adm.carte.options[i].id; adm.carte.options.splice(i, 1); adm.carte.produits.forEach(p => (p.options = (p.options || []).filter(x => x !== id))); render(); } },
+  async delOpt(i) { if (await demander('Supprimer ce groupe d’options ?')) { const id = adm.carte.options[i].id; adm.carte.options.splice(i, 1); adm.carte.produits.forEach(p => (p.options = (p.options || []).filter(x => x !== id))); render(); } },
   oset(i, k, v) { adm.carte.options[i][k] = v; },
   chset(g, c, k, v) { adm.carte.options[g].choix[c][k] = v; },
   addCh(g) { adm.carte.options[g].choix.push({ nom: 'Nouveau choix', prix: 0 }); render(); },
@@ -1478,7 +1490,7 @@ const A = window.A = {
   planSet(id, i, v) { const P = adm.planning.planning; P[id] = P[id] || [null, null, null, null, null, null, null]; P[id][i] = v.trim() || null; },
   planSave() { act(async () => { await api('/api/admin/planning', { planning: adm.planning.planning }); adm.planning = null; adm.pointages = null; S.planAjout = null; A.atab('pointage'); toast('Planning enregistré ✓'); }); },
   ptAvc(id, v) { act(async () => { await api('/api/admin/pointage', { id, avantCaissier: !!v }); adm.pointages = null; A.atab('pointage'); }); },
-  ptDel(id) { if (confirm('Supprimer ce pointage ?')) act(async () => { await api('/api/admin/pointage', { id, supprimer: true }); adm.pointages = null; A.atab('pointage'); }); },
+  async ptDel(id) { if (await demander('Supprimer ce pointage ?')) act(async () => { await api('/api/admin/pointage', { id, supprimer: true }); adm.pointages = null; A.atab('pointage'); }); },
   ptAdd() {
     const st = { userId: '', date: ymd(new Date()), a: '09:00', d: '17:00' };
     modal(mh('Ajouter un pointage') + `<div class="field"><label>Personne</label><select onchange="A.pa('userId',this.value)"><option value="">Choisir…</option>${S.etat.users.filter(u => u.actif).map(u => `<option value="${u.id}">${esc(u.nom)}</option>`).join('')}</select></div>
@@ -1492,8 +1504,8 @@ const A = window.A = {
   remail(jour) { act(async () => { toast('Envoi…'); const r = await api('/api/rase/renvoyer-mail', { jour }); toast(r.ok ? 'Rase envoyée ✓' : r.erreur, !r.ok, 6000); await loadCaisse(); render(); }); },
   suiviBureau(action) {
     act(async () => {
-      if (action === 'renouveler' && !confirm('Remplacer la clé de lecture des rapports ?')) return;
-      if (action === 'desactiver' && !confirm('Couper l’accès aux rapports depuis le bureau ?')) return;
+      if (action === 'renouveler' && !await demander('Remplacer la clé de lecture des rapports ?')) return;
+      if (action === 'desactiver' && !await demander('Couper l’accès aux rapports depuis le bureau ?')) return;
       const r = await api('/api/admin/suivi-bureau', { [action || 'activer']: true });
       if (!r.actif) { closeModal(); toast('Accès bureau désactivé'); return; }
       modal(mh('Rapports du bureau') + '<p>Ouvrez cette adresse depuis le PC du bureau, sur le réseau du restaurant.</p>' +
@@ -1514,8 +1526,8 @@ const A = window.A = {
     const token = S.token;
     setTimeout(() => { if (token === S.token && (S.view === 'maj' || S.view === 'admin')) A.actualiserMaj(); }, 6000);
   }); },
-  majInstaller() { if (confirm('Installer la nouvelle version maintenant ? La caisse redémarre en quelques secondes. Les tables ouvertes sont gardées.')) act(async () => { await api('/api/maj/installer', {}); toast('Installation… la caisse redémarre'); }); },
-  quitterApp() { if (confirm('Fermer la caisse sur ce PC ?')) caisseApp.quitter(); },
+  async majInstaller() { if (await demander('Installer la nouvelle version maintenant ? La caisse redémarre en quelques secondes. Les tables ouvertes sont gardées.')) act(async () => { await api('/api/maj/installer', {}); toast('Installation… la caisse redémarre'); }); },
+  async quitterApp() { if (await demander('Fermer la caisse sur ce PC ?')) caisseApp.quitter(); },
   saveCarte() { act(async () => { await api('/api/admin/carte', adm.carte); adm.carte = null; toast('Carte enregistrée ✓'); refresh(); }); },
   uset(i, k, v) { adm.users[i][k] = v; if (k === 'actif') render(); },
   addUser() { A.employeClavier(); },
@@ -1580,12 +1592,12 @@ const A = window.A = {
   ddel() { adm.cfg.salles[adm.si].deco.splice(adm.selD, 1); adm.selD = null; render(); },
   desel() { adm.selT = adm.selD = null; render(); },
   addSalle() { adm.cfg.salles.push({ id: 's' + Date.now(), nom: 'Nouvelle salle', fond: 'creme', ratio: 1.6, taille: 7, grille: null, tables: [], deco: [] }); adm.si = adm.cfg.salles.length - 1; adm.selT = adm.selD = null; render(); },
-  delSalle() { if (adm.cfg.salles.length > 1 && confirm('Supprimer la salle « ' + adm.cfg.salles[adm.si].nom + ' » ?')) { adm.cfg.salles.splice(adm.si, 1); adm.si = 0; render(); } },
+  async delSalle() { if (adm.cfg.salles.length > 1 && await demander('Supprimer la salle « ' + adm.cfg.salles[adm.si].nom + ' » ?')) { adm.cfg.salles.splice(adm.si, 1); adm.si = 0; render(); } },
   itype(k, t) { adm.cfg.imprimantes[k].type = t; render(); if (t === 'usb' && !adm.winPrinters) A.chercherImpr(); },
   iwin(k, n) { adm.cfg.imprimantes[k].windows = n; render(); },
   chercherImpr() { act(async () => { toast('Recherche des imprimantes du PC…'); const r = await api('/api/admin/imprimantes-windows'); adm.winPrinters = r.liste; render(); if (!r.windows) toast('La recherche marche seulement sur le PC Windows de la caisse principale', true); else if (!r.liste.length) toast('Aucune imprimante installée dans Windows', true); }); },
   addImpr() { const k = 'imp' + Date.now().toString(36); adm.cfg.imprimantes[k] = { nom: 'Nouvelle imprimante', ip: '', port: 9100 }; render(); },
-  delImpr(k) { if (S.etat.categories.some(x => x.poste === k)) return toast('Des groupes de la carte utilisent cette imprimante : changez-les d’abord dans « Carte et prix ».', true); if (confirm('Supprimer cette imprimante ?')) { delete adm.cfg.imprimantes[k]; render(); } },
+  async delImpr(k) { if (S.etat.categories.some(x => x.poste === k)) return toast('Des groupes de la carte utilisent cette imprimante : changez-les d’abord dans « Carte et prix ».', true); if (await demander('Supprimer cette imprimante ?')) { delete adm.cfg.imprimantes[k]; render(); } },
   saveCfg() { act(async () => { await api('/api/admin/config', adm.cfg); const keep = { si: adm.si }; adm = keep; toast('Réglages enregistrés ✓'); await refresh(); }); },
   testPrint(poste, tiroir) { act(async () => { if (adm.cfg) await api('/api/admin/config', adm.cfg); const r = await api('/api/admin/test-impression', { poste, tiroir }); toast(r.ok ? (r.simule ? 'Pas d’adresse IP : test simulé (fichier dans data)' : 'Test envoyé ✓') : r.erreur, !r.ok, 6000); }); },
 };
@@ -1740,8 +1752,8 @@ Object.assign(A, {
   // ---- réservations
   async resaJour(n, abs) { const auj = ymd(new Date()); S.resaDate = n === 0 ? auj : abs ? plusJours(auj, n) : plusJours(S.resaDate || auj, n); await loadResa(); render(); },
   async resaDate(v) { if (v) { S.resaDate = v; await loadResa(); render(); } },
-  resaSt(id, st) {
-    if (st === 'annulee' && !confirm('Annuler cette réservation ?')) return;
+  async resaSt(id, st) {
+    if (st === 'annulee' && !await demander('Annuler cette réservation ?')) return;
     act(async () => { await api('/api/reservation/statut', { id, statut: st }); toast(st === 'arrivee' ? 'Client arrivé ✓' : 'Enregistré ✓'); await refresh(); });
   },
   resaSite() { act(async () => { toast('Lecture des mails du site…'); const r = await api('/api/reservations/site', {}); toast(r.erreur ? r.erreur : 'Réservations du site à jour ✓', !!r.erreur, 5000); await refresh(); }); },
@@ -1775,7 +1787,7 @@ Object.assign(A, {
     A.rsv = async (k, v) => { st[k] = v; st.kb = false; if (k === 'salle') st.table = ''; if (k === 'date') { const r = await api('/api/reservations?du=' + v + '&au=' + v).catch(() => null); st._liste = r ? r.reservations : []; } draw(); };
     A.rsok = (forcer) => act(async () => {
       try { await api('/api/reservation', { ...st, _liste: undefined, id: ex ? ex.id : undefined, confirmer: !!confirmer, forcer: !!forcer }); }
-      catch (e) { if (e.status === 409 && confirm(e.message + '. Réserver quand même ?')) return A.rsok(true); throw e; }
+      catch (e) { if (e.status === 409 && await demander(e.message + '. Réserver quand même ?')) return A.rsok(true); throw e; }
       closeModal(); toast(confirmer ? 'Réservation confirmée ✓' : 'Réservation enregistrée ✓'); S.resaDate = st.date; if (S.view !== 'resa') S.view = 'resa'; await refresh();
     });
     draw();
