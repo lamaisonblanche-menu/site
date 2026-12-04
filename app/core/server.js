@@ -652,6 +652,7 @@ function rupturesAFaire(u) { return !!(u && u.role === 'caissier' && (db.rupture
 const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/valider', 'POST /api/logout']);
 // 3.13.0 : droit « codes » (créer un employé avec son code, changer le code d'un employé ; jamais le poste ni un responsable)
 // 3.13.3 : le droit « codes » marche aussi pour un serveur / maître d'hôtel (Wael), jamais pour un compte cuisine.
+const refusCodes = new Map(), REFUS_CODES_MAX = 5, REFUS_CODES_FENETRE = 3600000; // 3.13.4 : essais de codes déjà pris, par personne
 function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'serveur'))); }
 function pinAdmin(pin) { const u = parCode(pin); return u && u.role === 'admin' ? u : null; }
 // 3.10.0 : maître d'hôtel (maitre) = serveur + réservations + transfert de tables, sans argent ni annulation
@@ -875,10 +876,13 @@ function essaiReseau(p, buf, verifier) {
   const cle = p.ip + ':' + (+p.port || 9100);
   return new Promise(resolve => {
     const sock = net.connect({ host: p.ip, port: +p.port || 9100 });
-    let fini = false, connecte = false, ecrit = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
+    let fini = false, connecte = false, ecrit = false, parti = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
     const fin = r => { if (fini) return; fini = true; clearTimeout(attente); try { sock.destroy(); } catch (e) {} resolve({ ...r, connecte }); };
     const envoyer = () => {
-      if (fini || ecrit) return;
+      // 3.13.4 : une seule fois. Une imprimante qui renvoie plus de 2 octets d'état (en plusieurs morceaux) relançait l'envoi :
+      // le 2e appel écrivait sur une connexion déjà terminée, ce qui pouvait couper le bon en cours et le noter en échec.
+      if (fini || ecrit || parti) return;
+      parti = true;
       phaseEtat = false; clearTimeout(attente);
       sock.setTimeout(5000);
       sock.end(buf, () => { ecrit = true; attente = setTimeout(() => fin({ ok: true }), 2000); });
@@ -2579,8 +2583,17 @@ const routes = {
       if (!cible) E('Employé introuvable', 404);
       if (cible.role === 'admin') E('Le code d\'un responsable ne se change pas ici', 403);
     }
+    // 3.13.4 : « déjà utilisé » permettait de deviner le code d'un responsable (les autres codes sont affichés, donc un code
+    // refusé qui n'est pas dans la liste est forcément celui d'un responsable), sans aucune limite d'essais. Pour une personne
+    // chargée des codes (pas le responsable) : 5 refus par heure au plus, chacun noté au journal (sans le code essayé).
+    const limite = u.role !== 'admin';
+    const refus = (refusCodes.get(u.id) || []).filter(t => now() - t < REFUS_CODES_FENETRE);
+    if (limite && refus.length >= REFUS_CODES_MAX) E('Trop de codes déjà pris essayés. Réessayez dans ' + Math.max(1, Math.ceil((refus[0] + REFUS_CODES_FENETRE - now()) / 60000)) + ' min, ou demandez au responsable.', 429);
     const pris = db.users.find(x => x !== cible && x.actif && (x.pin === pin || (x.badge && x.badge === pin)));
-    if (pris) E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    if (pris) {
+      if (limite) { refus.push(now()); refusCodes.set(u.id, refus); journal(u, 'code refusé', 'code déjà utilisé' + (cible ? ' (pour ' + cible.nom + ')' : ' (nouvel employé)')); save(); }
+      E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    }
     if (cible) {
       cible.pin = pin;
       journal(u, 'code changé', cible.nom);

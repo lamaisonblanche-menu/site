@@ -1,11 +1,11 @@
 {
- "version": "3.14.2",
- "date": "2026-12-03T15:34:47.045Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.14.3",
+ "date": "2026-12-04T02:54:29.736Z",
+ "notes": "Écran Codes : le code du responsable ne peut plus être deviné ; texte d'extinction corrigé dans Réglages",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "ca2e220d1fb92b2610d4b4dd20bde54d8d258f3e5ce89b8365612ffd415171ee"
+   "sha256": "5ab05f548328863dd73c057cc6bde305fc62a87522b3f28eadb9bbdd3b1409be"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "44a79dde291f4db79fe32b14f652e4af9ca5d6736ac3d85dcd2f2c69908b737a"
+   "sha256": "56f332f4df5c3a5d88a1cb0791ad59544128deab062a077bd735da1ade344da5"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "a0e345b1ab5e5f6315165e6c883489ab3d1c1e9bc49e0145ff5f6c02c166cfe6"
+   "sha256": "78097aa2835f24400714cbe4b7198113579dba0861a2516ac8f6d3f2c8664589"
   },
   {
    "chemin": "suivi.js",

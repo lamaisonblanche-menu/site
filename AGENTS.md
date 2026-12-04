@@ -398,3 +398,19 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 ## 3.14.2 — plus de confirm() natif
 - Sous Electron/Windows, après une fenêtre `confirm()` de Windows (ex. « Annuler cette réservation ? »), les champs ne prenaient plus le clavier (nom du client impossible à écrire) jusqu'au redémarrage.
 - Tous les `confirm()`/`alert()` de `public/app.js` sont remplacés par `await demander(msg)` (fenêtre Oui/Non de la caisse, `#dlg`) ou `toast`. Ne plus jamais utiliser `confirm`, `alert` ni `prompt`.
+
+### 3.14.3 (04/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-04`, PR à valider par Manil ; remplace les PR #32 et #34)
+- Reprise de la PR #34 (jamais fusionnée, son numéro 3.14.1 a été pris par le Fraisier) :
+  - Écran « Codes » (`POST /api/equipe/code`) : 5 refus « code déjà utilisé » par heure et par personne (`refusCodes`), chacun noté au journal ;
+    le responsable n'est pas limité. Avant, ce message permettait de deviner le code du responsable, sans limite d'essais.
+  - `essaiReseau` : l'envoi d'un bon ne peut partir qu'une fois sur la même connexion (`parti`). Précaution.
+  - Gestion → Réglages : panneau « Rase automatique de nuit », le texte dit que la caisse n'éteint jamais le PC ; case « Éteindre le PC » retirée.
+  - Test : `app/tests/codes-equipe.test.js`.
+- Test `app/tests/session-salle.test.js` réparé : depuis 3.14.2 (`#dlg`), `closeModal` appelle `document.getElementById`, absent du faux écran du test →
+  4 tests en échec, donc la vérification automatique GitHub de TOUTE pull request vers `caisse` passait au rouge. Aucun effet au restaurant.
+- 3.14.1 (Fraisier) et 3.14.2 (fenêtre Oui/Non `demander`) relus et testés au navigateur en 1024×768 : rien à corriger. La veille ferme bien la fenêtre Oui/Non.
+- À savoir : sur une installation neuve, les comptes « Caisse 1 » (1111) et « Serveur 1 » (2222) sont désactivés ; pour tester en local, utiliser
+  le responsable 1234, un caissier (Wafi 1009) et un serveur (Mustapha 2000).
+- Proposé, non fait (rappels, à décider par Manil) : changer les codes des caissiers et vérifier que le code du responsable n'est plus 1234 (le dépôt est public
+  et les codes posés par les mises à jour y sont lisibles) ; une personne chargée des codes qui n'est pas caissier (Wael) ne devrait gérer que serveurs et cuisine ;
+  veille portée à 2 min dans Gestion et 10 min dans la fenêtre de rase ; code du responsable au-dessus d'un seuil de remise.
