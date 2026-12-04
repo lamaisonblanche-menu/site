@@ -1,7 +1,7 @@
 {
  "version": "3.15.0",
- "date": "2026-12-04T15:39:48.716Z",
- "notes": "Les pointages et le planning partent avec la rase vers l'appli de gestion",
+ "date": "2026-12-04T15:40:01.099Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
