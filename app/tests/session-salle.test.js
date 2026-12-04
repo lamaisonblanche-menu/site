@@ -11,7 +11,8 @@ function ecran(hostname = '192.168.1.10') {
   const element = { addEventListener() {} };
   const contexte = vm.createContext({
     location: { hostname }, window: { addEventListener() {} },
-    document: { addEventListener() {}, querySelector: () => element },
+    // 3.14.3 : getElementById est utilisé depuis 3.14.2 (fenêtre Oui/Non #dlg) ; null = aucune fenêtre ouverte
+    document: { addEventListener() {}, querySelector: () => element, getElementById: () => null },
     localStorage: { getItem: () => null, removeItem() {} },
     setInterval() {}, crypto: require('node:crypto').webcrypto,
   });
