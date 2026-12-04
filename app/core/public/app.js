@@ -79,7 +79,19 @@ function verifierVersion(v) {
   if (v !== S.versionChargee) S.versionAJour = v;
   if (S.versionAJour && !S.draft.length && $('#modal').hidden && !S.dragging) location.reload();
 }
-setInterval(() => { fetch('/api/version').then(r => r.json()).then(j => verifierVersion(j.version)).catch(() => {}); }, 60000);
+// 3.15.1 : ce PC (ou la caisse à laquelle cet écran est relié) n'est pas la vraie caisse principale : écran bloquant
+function afficherDoublon(d) {
+  let el = document.getElementById('doublon');
+  if (!d) { if (el) el.remove(); return; }
+  if (el) return;
+  el = document.createElement('div'); el.id = 'doublon';
+  el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#7a1d12;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;gap:18px;font-size:20px';
+  el.innerHTML = '<div style="font-size:34px;font-weight:700">Mauvaise caisse</div><div style="max-width:640px">Cet écran n’est pas relié à la vraie caisse principale. Les tables saisies ici n’arrivent ni à la caisse ni aux imprimantes.</div><div style="max-width:640px">Touchez « Réglages de ce PC », choisissez <b>Poste</b> et tapez l’adresse :</div><div style="font-size:40px;font-weight:700;background:#fff;color:#7a1d12;border-radius:14px;padding:10px 26px">' + esc(d.adresse) + '</div>' + (window.caisseApp ? '<button style="font-size:22px;padding:16px 30px;border-radius:999px;border:0;background:#fff;color:#7a1d12;font-weight:700" onclick="caisseApp.reglages()">Réglages de ce PC</button>' : '');
+  document.body.appendChild(el);
+}
+function verifierPrincipale() { fetch('/api/version').then(r => r.json()).then(j => { verifierVersion(j.version); afficherDoublon(j.doublon); }).catch(() => {}); }
+setTimeout(verifierPrincipale, 2000);
+setInterval(verifierPrincipale, 20000);
 // bip discret (nouveau bon en cuisine, plat prêt)
 let actx;
 function bip(n = 1) {

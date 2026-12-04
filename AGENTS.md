@@ -404,3 +404,9 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - La tâche planifiée de 0 h 41 range chaque jour dans la collection `pointagesCaisse` (id = date) et le planning dans `planningCaisse/actuel` de l'appli « Gestion La Maison Blanche ». La page Pointeuse de l'appli calcule retards, absences, oublis et les retenues/primes de la paie. Renvoyer 8 jours à chaque rase permet de prendre en compte les départs pointés après la rase et les corrections.
 - L'ancienne pointeuse QR + selfie de l'appli de gestion est supprimée : le pointage se fait uniquement sur la caisse principale.
 - Test : `app/tests/mail-rase.test.js` vérifie la ligne DONNEES-POINTAGE.
+
+### 3.15.1 (04/12/2026, Claude) — plus jamais deux caisses principales
+- Incident du 04/12 au soir : un écran de salle était réglé en « Caisse principale » (caisse vide, code 1234). Les tables lancées dessus n'arrivaient ni à la vraie caisse ni aux imprimantes.
+- `chercherDoublon()` (server.js, seulement sous l'application, `CAISSE_APP=1`) : toutes les 60 s, la caisse envoie `MB-CAISSE?` sur le port 41234 ; pour chaque autre caisse principale qui répond, elle lit `/api/version` (qui donne maintenant `tickets` = nombre de tickets). Si l'autre a PLUS de tickets, ce PC passe en `doublon` : toutes les API sauf `/api/version` et `/api/calme` répondent 409 avec l'adresse de la vraie caisse.
+- `public/app.js` (`verifierPrincipale`, toutes les 20 s) affiche alors un écran rouge bloquant « Mauvaise caisse » avec l'adresse et le bouton « Réglages de ce PC ». Il s'affiche aussi sur un écran de salle relié par erreur à ce faux PC.
+- Limite : le choix du mode (setup.html, attente.html, main.js) est dans l'application Windows, pas dans le cœur mis à jour : il n'est pas protégé par un code sans nouvel installateur.

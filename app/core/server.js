@@ -2424,7 +2424,7 @@ const routes = {
     }
     journal(u, 'pointage corrigé', b.id || 'ajout'); save(); return {};
   },
-  'GET /api/version': () => ({ version: VERSION }),
+  'GET /api/version': () => ({ version: VERSION, tickets: db.tickets.length, ...(doublon ? { doublon } : {}) }),
   // ---------- 3.8.0 : impressions (historique, réimpression ciblée) et diagnostic
   'GET /api/livraisons': (b, u) => {
     if (!peut(u, 'caissier')) E('Réservé à la caisse', 403);
@@ -2773,6 +2773,7 @@ const server = http.createServer(async (req, res) => {
       const body = req.method === 'POST' ? await lireCorps(req) : {};
       const publique = key === 'POST /api/login' || key === 'POST /api/pointage' || key === 'POST /api/pointage/autoriser' || key === 'POST /api/code-valide' || key === 'GET /api/version' || key === 'GET /api/calme' || key === 'GET /api/qr/alerte';
       if (req.method === 'POST') { derniereActivite = now(); requetesEnCours++; res.on('close', () => { requetesEnCours--; derniereActivite = now(); }); }
+      if (doublon && key !== 'GET /api/version' && key !== 'GET /api/calme') E('Ce PC n’est pas la caisse principale : la vraie caisse principale est à l’adresse ' + doublon.adresse + '. Mettez cet écran en « Poste » avec cette adresse (Réglages de ce PC).', 409);
       const u = publique ? null : userDe(req);
       if (!publique && !u) E('Session expirée, reconnectez-vous', 401);
       if (req.method === 'POST' && rupturesAFaire(u) && !LIBRE_RUPTURES.has(key)) E('Renseignez d’abord les ruptures du jour', 423);
@@ -2799,6 +2800,43 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ erreur: code === 500 ? 'Erreur interne : ' + e.message : e.message }));
   }
 });
+
+// 3.15.1 (04/12/2026) : un écran de salle s'était mis en « Caisse principale » (caisse vide, code 1234) :
+// les tables lancées dessus n'arrivaient ni sur la vraie caisse ni aux imprimantes. Désormais, une caisse principale
+// qui trouve sur le réseau une autre caisse principale avec PLUS de tickets se bloque et affiche l'adresse de la vraie.
+let doublon = null;
+function chercherDoublon() {
+  if (process.env.CAISSE_APP !== '1') return;
+  const dgram = require('dgram');
+  const mesIps = new Set(['127.0.0.1']);
+  const cibles = new Set(['255.255.255.255']);
+  try {
+    for (const i of Object.values(os.networkInterfaces()).flat()) {
+      if (!i || i.family !== 'IPv4' || i.internal) continue;
+      mesIps.add(i.address);
+      const ip = i.address.split('.').map(Number), m = i.netmask.split('.').map(Number);
+      cibles.add(ip.map((x, k) => (x & m[k]) | (~m[k] & 255)).join('.'));
+    }
+  } catch (e) {}
+  const vus = new Set();
+  let s;
+  try { s = dgram.createSocket({ type: 'udp4', reuseAddr: true }); } catch (e) { return; }
+  s.on('error', () => { try { s.close(); } catch (e) {} });
+  s.on('message', (msg, r) => {
+    if (!String(msg).startsWith('MB-CAISSE!') || mesIps.has(r.address) || vus.has(r.address)) return;
+    vus.add(r.address);
+    let nom = r.address; try { nom = JSON.parse(String(msg).slice(10)).nom || nom; } catch (e) {}
+    const q = http.get({ host: r.address, port: PORT, path: '/api/version', timeout: 3000 }, x => {
+      let t = ''; x.on('data', c => (t += c));
+      x.on('end', () => { try { const j = JSON.parse(t); if (!j.doublon && +j.tickets > db.tickets.length) { if (!doublon || doublon.adresse !== r.address) console.error('Autre caisse principale trouvée à ' + r.address + ' (' + j.tickets + ' tickets) : ce PC se bloque.'); doublon = { adresse: r.address, nom }; broadcast(); } } catch (e) {} });
+    });
+    q.on('timeout', () => q.destroy()); q.on('error', () => {});
+  });
+  s.bind(() => { try { s.setBroadcast(true); for (const c of cibles) s.send('MB-CAISSE?', 41234, c, () => {}); } catch (e) {} });
+  setTimeout(() => { try { s.close(); } catch (e) {} }, 4000);
+}
+setTimeout(chercherDoublon, 5000);
+setInterval(chercherDoublon, 60000);
 
 server.on('error', e => { console.error('Impossible de démarrer : ' + e.message); process.exit(e.code === 'EADDRINUSE' ? 3 : 1); });
 server.listen(PORT, '0.0.0.0', () => {

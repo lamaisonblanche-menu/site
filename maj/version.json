@@ -1,11 +1,11 @@
 {
- "version": "3.15.0",
- "date": "2026-12-04T15:40:01.099Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.15.1",
+ "date": "2026-12-04T16:50:14.591Z",
+ "notes": "Sécurité : un écran réglé par erreur en caisse principale se bloque et affiche l'adresse de la vraie caisse",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "8effb955f195345405c0cf4d0fb35f65165b59f444ad1a5fd9ff1ca9194fde29"
+   "sha256": "fd81c059718aeb990462ccbf0282b57d9488a7213420e8cc637d3182b6fa7697"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "44a79dde291f4db79fe32b14f652e4af9ca5d6736ac3d85dcd2f2c69908b737a"
+   "sha256": "a99a5a599039490df003cdf48b943a231568d4936d4fe9113589791394d67a07"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "e61fa9cdc1c97a60f9611173f4e28981719b6fbfcb141bd635a3a7e7fa6fd43f"
+   "sha256": "2b234735cc742ae7f5a4318e7695ecb51d4eeee885aee847c1ae1ab4da6eebf5"
   },
   {
    "chemin": "suivi.js",
