@@ -398,3 +398,9 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 ## 3.14.2 — plus de confirm() natif
 - Sous Electron/Windows, après une fenêtre `confirm()` de Windows (ex. « Annuler cette réservation ? »), les champs ne prenaient plus le clavier (nom du client impossible à écrire) jusqu'au redémarrage.
 - Tous les `confirm()`/`alert()` de `public/app.js` sont remplacés par `await demander(msg)` (fenêtre Oui/Non de la caisse, `#dlg`) ou `toast`. Ne plus jamais utiliser `confirm`, `alert` ni `prompt`.
+
+### 3.15.0 (04/12/2026, Claude) — pointages envoyés à l'appli de gestion (demande de Manil)
+- Le mail de rase (`mailRase`) ajoute une ligne `DONNEES-POINTAGE {json}` après `DONNEES-CAISSE` (qui ne change pas) : `donneesPointage(date)` = 8 derniers jours de service (`jourServiceTs` : avant 5 h = la veille), chaque jour avec ses pointages {id, userId, nom, in, out, avantCaissier, corrige} (jour vide = liste vide), `planning` par nom d'employé, `equipe` (sans les responsables).
+- La tâche planifiée de 0 h 41 range chaque jour dans la collection `pointagesCaisse` (id = date) et le planning dans `planningCaisse/actuel` de l'appli « Gestion La Maison Blanche ». La page Pointeuse de l'appli calcule retards, absences, oublis et les retenues/primes de la paie. Renvoyer 8 jours à chaque rase permet de prendre en compte les départs pointés après la rase et les corrections.
+- L'ancienne pointeuse QR + selfie de l'appli de gestion est supprimée : le pointage se fait uniquement sur la caisse principale.
+- Test : `app/tests/mail-rase.test.js` vérifie la ligne DONNEES-POINTAGE.

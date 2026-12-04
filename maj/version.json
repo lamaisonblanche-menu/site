@@ -1,11 +1,11 @@
 {
- "version": "3.14.2",
- "date": "2026-12-03T15:34:47.045Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.15.0",
+ "date": "2026-12-04T15:39:48.716Z",
+ "notes": "Les pointages et le planning partent avec la rase vers l'appli de gestion",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "ca2e220d1fb92b2610d4b4dd20bde54d8d258f3e5ce89b8365612ffd415171ee"
+   "sha256": "8effb955f195345405c0cf4d0fb35f65165b59f444ad1a5fd9ff1ca9194fde29"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "a0e345b1ab5e5f6315165e6c883489ab3d1c1e9bc49e0145ff5f6c02c166cfe6"
+   "sha256": "e61fa9cdc1c97a60f9611173f4e28981719b6fbfcb141bd635a3a7e7fa6fd43f"
   },
   {
    "chemin": "suivi.js",

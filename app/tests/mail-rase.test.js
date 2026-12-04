@@ -53,6 +53,9 @@ test('Rase à la main sans internet : le mail part tout seul plus tard, une seul
     assert.equal((await api('/api/commande/envoyer', { id, lignes: [{ pid: p.id, qte: 1, opts: [] }] })).status, 200);
     assert.equal((await api('/api/commande/encaisser', { id, paiements: [{ mode: 'especes', montant: 2800 }], imprimer: false })).status, 200);
 
+    // 3.15.0 : un pointage du jour part avec la rase (ligne DONNEES-POINTAGE)
+    const tin = Date.now() - 2 * 3600e3;
+    assert.equal((await api('/api/admin/pointage', { nouveau: true, userId: 'u3', in: tin, out: tin + 3600e3 })).status, 200);
     // rase alors que le serveur mail ne répond pas
     const rase = await api('/api/rase', { compte: 2800 }); assert.equal(rase.status, 200, JSON.stringify(rase.data));
     let d; for (let i = 0; i < 50; i++) { d = await derniere(); if (d && d.mailErreur) break; await sleep(100); }
@@ -70,6 +73,10 @@ test('Rase à la main sans internet : le mail part tout seul plus tard, une seul
     assert.equal(rases.length, 1, 'un seul mail de rase : ' + JSON.stringify(sujets()));
     const corps = Buffer.from(rases[0].split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString('utf8');
     const donnees = JSON.parse(corps.match(/DONNEES-CAISSE (\{.*\})/)[1]);
+    const pt = JSON.parse(corps.match(/DONNEES-POINTAGE (\{.*\})/)[1]);
+    const tous = Object.values(pt.jours).flat();
+    assert.ok(tous.some(x => x.userId === 'u3' && x.in === tin && x.out === tin + 3600e3), 'pointage absent : ' + JSON.stringify(pt));
+    assert.equal(Object.keys(pt.jours).length, 8); assert.ok(Array.isArray(pt.equipe));
     assert.equal(donnees.ca, 2800); assert.equal(donnees.compte, 2800); assert.equal(donnees.ecart, 0);
     assert.ok(sujets().some(s => /Nouvelle réservation/.test(s)), 'la réservation est partie aussi');
 

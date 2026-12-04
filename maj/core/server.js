@@ -1208,6 +1208,22 @@ function envoyerRase(j, r, rase) {
   const x = mailRase(j, r, rase);
   return envoyerMail(x.dest, x.sujet, x.texte);
 }
+// 3.15.0 : pointages des 8 derniers jours (journée de service : avant 5 h = la veille) et planning, envoyés avec la rase
+// pour l'appli de gestion (page Pointeuse + retenues/primes de la paie). Ligne à part : DONNEES-CAISSE ne change pas.
+function jourServiceTs(ts) { return dateLocale(ts - 5 * 3600e3); }
+function donneesPointage(dateFin) {
+  const fin = new Date(dateFin + 'T12:00'), jours = [];
+  for (let k = 7; k >= 0; k--) { const d = new Date(fin); d.setDate(d.getDate() - k); jours.push(dateLocale(d.getTime())); }
+  const parJour = {}; for (const x of jours) parJour[x] = [];
+  for (const p of db.pointages || []) {
+    const js = jourServiceTs(p.in); if (!parJour[js]) continue;
+    parJour[js].push({ id: p.id, userId: p.userId, nom: p.nom, in: p.in, out: p.out || null, ...(p.avantCaissier ? { avantCaissier: true } : {}), ...(p.corrige ? { corrige: p.corrige } : {}) });
+  }
+  const planning = {};
+  for (const [uid, sem] of Object.entries(db.planning || {})) { const u = db.users.find(x => x.id === uid); if (u) planning[u.nom] = sem; }
+  return { du: jours[0], au: jours[jours.length - 1], envoyeLe: now(), jours: parJour, planning,
+    equipe: db.users.filter(x => x.actif !== false && x.role !== 'admin').map(x => ({ id: x.id, nom: x.nom, role: x.role })) };
+}
 function mailRase(j, r, rase) {
   const m = db.config.mail || {};
   const d = raseAppli(j, r, rase);
@@ -1218,7 +1234,7 @@ function mailRase(j, r, rase) {
   const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
     tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
   const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
-    '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\n';
+    '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\nDONNEES-POINTAGE ' + JSON.stringify(donneesPointage(j.date)) + '\n';
   const auto = rase.compte === null || rase.automatique;
   return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
 }
