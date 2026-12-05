@@ -11,9 +11,9 @@ function ecran(hostname = '192.168.1.10') {
   const element = { addEventListener() {} };
   const contexte = vm.createContext({
     location: { hostname }, window: { addEventListener() {} },
-    document: { addEventListener() {}, querySelector: () => element },
+    document: { addEventListener() {}, querySelector: () => element, querySelectorAll: () => [], getElementById: () => null, createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, addEventListener() {} }), body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {} } } },
     localStorage: { getItem: () => null, removeItem() {} },
-    setInterval() {}, crypto: require('node:crypto').webcrypto,
+    setInterval() {}, setTimeout() {}, clearTimeout() {}, crypto: require('node:crypto').webcrypto,
   });
   vm.runInContext(source, contexte);
   return code => vm.runInContext(code, contexte);
