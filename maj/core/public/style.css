@@ -705,3 +705,4 @@ body.vkb-on .mbox{max-height:100%}
 #dlg{position:fixed;inset:0;background:rgba(10,10,10,.6);display:flex;align-items:center;justify-content:center;z-index:90;padding:16px}
 #dlg[hidden]{display:none}
 #dlg .mf{display:flex;gap:10px;justify-content:flex-end}
+@keyframes clign { from { opacity: 1 } to { opacity: .75 } }

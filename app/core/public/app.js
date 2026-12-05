@@ -67,6 +67,7 @@ async function refresh() {
   if (S.token !== token || !S.etat) return;
   alertesPrets();
   qrSurveiller();
+  { const ids = ((S.etat.alertes || {}).resas || []).map(r => r.id); if (S._resasVues && ids.some(id => !S._resasVues.has(id))) bip(3); S._resasVues = new Set(ids); }
   verifierVersion(S.etat.version);
   render();
 }
@@ -274,6 +275,7 @@ function topbar() {
   // 3.8.0 : alertes pour la caisse (sauvegarde en échec, bons/tickets non imprimés)
   const al = S.etat && S.etat.alertes;
   if (al && al.sauvegarde) h += `<div class="offline">⚠️ Sauvegarde impossible sur le disque depuis ${hm(al.sauvegarde.depuis)} : n'éteignez pas le PC et prévenez le responsable (${esc(al.sauvegarde.erreur)})</div>`;
+  if (al && al.resas && al.resas.length) h += `<div class="offline" style="cursor:pointer;background:#b3261e;font-size:17px;animation:clign 1s infinite alternate" onclick="A.go('resa')">🔔 ${al.resas.length === 1 ? 'Nouvelle réservation à confirmer' : al.resas.length + ' réservations à confirmer'} : ${al.resas.map(r => esc(r.nom) + ' (' + r.date.split('-').reverse().slice(0, 2).join('/') + ' ' + esc(r.heure) + ', ' + r.couverts + ' pers.)').join(' · ')} — appelez le client, touchez ici</div>`;
   if (al && al.livraisons) h += `<div class="offline" style="cursor:pointer;background:#1f3a2e" onclick="A.livraisons()">🛵 ${al.livraisons} commande(s) de livraison du site à valider — touchez ici</div>`;
   if (al && al.impressions) h += `<div class="offline" style="cursor:pointer" onclick="A.impressions()">🖨️ ${al.impressions} impression(s) n'ont pas pu sortir — touchez ici pour les réimprimer</div>`;
   return h;
@@ -578,6 +580,29 @@ function viewRupturesJour() {
     <div style="display:flex;gap:10px;margin:12px 0"><button class="btn dark" onclick="A.rupValider()">✓ J’ai vérifié, valider les ruptures du jour</button><button class="btn ghost" onclick="A.logout()">Se déconnecter</button></div>
     ${rupturesListe('tous')}
     <div style="margin-top:14px"><button class="btn dark" onclick="A.rupValider()">✓ J’ai vérifié, valider les ruptures du jour</button></div></div></div>`;
+}
+// 3.18.0 : réservations obligatoires (plein écran) : appel de chaque réservation du jour à l'ouverture,
+// et toute réservation du site « à confirmer » bloque la caisse jusqu'à confirmation ou annulation.
+function viewResasObligatoires() {
+  const R = S.etat.resasControle || { jour: [], aConfirmer: [] };
+  const auj = R.aujourdhui;
+  const carte = (r, site) => {
+    const fait = r.appel && r.appel.date === auj;
+    const res = fait ? (r.appel.resultat === 'confirme' ? '<span class="pill ok">✓ confirmée par ' + esc(r.appel.par) + '</span>' : '<span class="pill warn">pas de réponse (' + hm(r.appel.ts) + ')</span>') : '<span class="pill bad">à appeler</span>';
+    return `<div class="panel" style="margin:8px 0"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <b style="font-size:18px">${esc(r.heure)} · ${esc(r.nom)}</b><span class="pill">${r.couverts} pers.</span>${r.date !== auj ? `<span class="pill">${esc(r.date.split('-').reverse().join('/'))}</span>` : ''}${site || r.statut === 'a_confirmer' ? '<span class="pill warn">site · à confirmer</span>' : ''}${res}</div>
+      <div style="font-size:20px;margin:6px 0">📞 <b>${esc(r.tel || 'pas de numéro')}</b></div>
+      ${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}
+      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ok" onclick="A.resaAppel('${r.id}','confirme')">✓ Appelé : confirmé</button>
+        <button class="btn" onclick="A.resaAppel('${r.id}','pas_de_reponse')">Pas de réponse (rappeler)</button>
+        <button class="btn bad" onclick="A.resaAnnulerObl('${r.id}')">✗ Annulée</button></div></div>`;
+  };
+  const ids = new Set(R.aConfirmer.map(r => r.id));
+  return `<div class="main"><div class="panel"><h3>📞 Réservations — obligatoire</h3>
+    ${R.aConfirmer.length ? `<p><b>${R.aConfirmer.length} réservation(s) du site à confirmer.</b> Appelez le client, puis confirmez ou annulez. La caisse reste bloquée tant que ce n’est pas fait (« pas de réponse » : la caisse se rebloque dans 30 min pour rappeler).</p>${R.aConfirmer.map(r => carte(r, true)).join('')}` : ''}
+    ${R.jour.length ? `<p style="margin-top:14px">Réservations d’aujourd’hui : appelez chaque client pour confirmer, puis validez.</p>${R.jour.filter(r => !ids.has(r.id)).map(r => carte(r)).join('')}
+      <div style="margin-top:14px"><button class="btn dark" onclick="A.resaValiderJour()">✓ Toutes les réservations du jour sont vérifiées</button></div>` : ''}
+    <div style="margin-top:14px"><button class="btn ghost" onclick="A.logout()">Se déconnecter</button></div></div></div>`;
 }
 // ------------------------------------------------------------ Caisse
 async function loadCaisse() { S.caisse = await api('/api/caisse').catch(() => S.caisse); }
@@ -1175,6 +1200,9 @@ const A = window.A = {
   servi() { const c = cmd(); act(async () => { await api('/api/commande/servi', { id: c.id }); refresh(); }); },
   ruptures(poste) { rupturesModal(poste); },
   stk(pid, v) { act(async () => { if (v !== null && (v === '' || isNaN(+v))) return toast('Tapez une quantité', true); const r = await api('/api/produit/stock', { pid, stock: v === null ? null : +v }); const p = prod(pid); p.stock = r.stock; toast(p.nom + ' : ' + (r.stock === null ? 'disponible' : r.stock === 0 ? 'épuisé' : 'reste ' + r.stock)); if (S.etat.rupturesAFaire) render(); else rupturesModal(S._rupPoste); }); },
+  resaAppel(id, resultat) { act(async () => { await api('/api/reservation/appel', { id, resultat }); await refresh(); }); },
+  async resaAnnulerObl(id) { if (await demander('Annuler cette réservation ?')) act(async () => { await api('/api/reservation/statut', { id, statut: 'annulee' }); await refresh(); toast('Réservation annulée'); }); },
+  resaValiderJour() { act(async () => { await api('/api/reservations/valider', {}); await refresh(); toast('Réservations du jour vérifiées ✓'); }); },
   rupValider() { act(async () => { await api('/api/ruptures/valider', {}); await refresh(); toast('Ruptures du jour enregistrées ✓'); }); },
   kPoste(k) { S.kdsPoste = k; localStorage.setItem('mb_kds', k); render(); },
   kPret(id) { act(async () => { await api('/api/kds/pret', { id }); await loadKds(); render(); }); },
@@ -1976,6 +2004,7 @@ function render() {
   let h;
   if (!S.etat || S.view === 'login') h = viewLogin();
   else if (S.etat.rupturesAFaire) h = viewRupturesJour();
+  else if (S.etat.resasAFaire) h = viewResasObligatoires();
   else if (S.view === 'commande') h = viewCommande();
   else if (S.view === 'caisse') h = viewCaisse();
   else if (S.view === 'admin' && peut('admin')) h = viewAdmin();
@@ -2114,4 +2143,6 @@ document.addEventListener('focusout', ev => {
   if (S.token) { try { S.etat = await api('/api/etat'); S.view = S.etat.user.role === 'cuisine' ? 'kds' : 'tables'; alertesPrets(); } catch (e) { S.token = ''; } }
   render();
   setInterval(() => { if (S.view === 'tables' && !$('#modal').innerHTML) render(); }, 20000);
+  // 3.18.0 : « pas de réponse » rebloque la caisse au bout de 30 min : on relit l'état chaque minute
+  setInterval(() => { if (S.token && S.etat && S.etat.user && S.etat.user.role === 'caissier') refresh(); }, 60000);
 })();

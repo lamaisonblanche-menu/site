@@ -719,6 +719,23 @@ function parCode(code) { code = String(code || '').trim(); if (!code) return nul
 function jourRuptures() { return dateLocale(now() - 5 * 3600e3); }
 function rupturesAFaire(u) { return !!(u && u.role === 'caissier' && (db.rupturesJour || {}).date !== jourRuptures()); }
 const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/valider', 'POST /api/logout']);
+// 3.18.0 : réservations obligatoires pour le caissier (plein écran, rien d'autre possible avant) :
+//  - à l'ouverture : chaque réservation du jour doit être appelée (confirmée, pas de réponse ou annulée), puis validée ;
+//  - à tout moment : une réservation du site « à confirmer » bloque la caisse jusqu'à confirmation ou annulation
+//    (« pas de réponse » = rappeler : la caisse se rebloque 30 min plus tard).
+const LIBRE_RESAS = new Set(['POST /api/ruptures/valider', 'POST /api/reservation/appel', 'POST /api/reservations/valider', 'POST /api/reservation/statut', 'POST /api/reservation', 'POST /api/reservations/site', 'POST /api/logout', 'POST /api/produit/stock']);
+function resasDuJour() { const auj = dateLocale(now()); return db.reservations.filter(r => r.date === auj && ['a_confirmer', 'prevue'].includes(r.statut)); }
+function resasABloquer() { return db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now()) && !(r.rappel && r.rappel > now())); }
+// Plein écran seulement à l'ouverture (premier caissier de la journée). Pendant le service, une nouvelle réservation
+// ne bloque pas : bandeau + son sur la caisse (alertes.resas).
+function resasAFaire(u) {
+  if (!u || u.role !== 'caissier' || rupturesAFaire(u)) return false;
+  const auj = dateLocale(now());
+  if ((db.resasJour || {}).date === auj) return false;
+  const reste = resasABloquer().length || resasDuJour().some(r => !r.appel || r.appel.date !== auj);
+  if (!reste) { db.resasJour = { date: auj, par: u.nom, ts: now(), nombre: 0, auto: true }; save(); }
+  return !!reste;
+}
 // 3.13.0 : droit « codes » (créer un employé avec son code, changer le code d'un employé ; jamais le poste ni un responsable)
 // 3.13.3 : le droit « codes » marche aussi pour un serveur / maître d'hôtel (Wael), jamais pour un compte cuisine.
 function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'serveur'))); }
@@ -1358,7 +1375,7 @@ const E = (msg, code = 400) => { throw new Err(code, msg); };
 const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function jourTxt(date) { const d = new Date(date + 'T12:00'); return JOURS_FR[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS_FR[d.getMonth()]; }
-function resaPublic(r) { return { id: r.id, date: r.date, heure: r.heure, nom: r.nom, tel: r.tel, couverts: r.couverts, salle: r.salle, table: r.table, note: r.note, statut: r.statut, source: r.source, par: r.par, ts: r.ts }; }
+function resaPublic(r) { return { id: r.id, date: r.date, heure: r.heure, nom: r.nom, tel: r.tel, couverts: r.couverts, salle: r.salle, table: r.table, note: r.note, statut: r.statut, source: r.source, par: r.par, ts: r.ts, appel: r.appel || null }; }
 function resaTexte(r) {
   return [
     'Client : ' + r.nom + (r.tel ? ' - ' + r.tel : ''),
@@ -1707,6 +1724,8 @@ function etatPublic(u) {
   return {
     user: { id: u.id, nom: u.nom, role: u.role, gereCodes: gereCodes(u) },
     rupturesAFaire: rupturesAFaire(u),
+    resasAFaire: resasAFaire(u),
+    resasControle: resasAFaire(u) ? { jour: resasDuJour().map(resaPublic), aConfirmer: resasABloquer().map(resaPublic), aujourdhui: dateLocale(now()) } : null,
     rupturesJour: db.rupturesJour || null,
     config: c,
     raseAutoEtat: (() => {
@@ -1725,7 +1744,7 @@ function etatPublic(u) {
     jour: jourCourant(false) || null,
     options: db.options, top: topVentes(), version: VERSION, qr: QR.etat(u),
     reservations: db.reservations.filter(r => r.date === dateLocale(now()) && ['a_confirmer', 'prevue'].includes(r.statut)).map(resaPublic),
-    alertes: peut(u, 'caissier') ? { livraisons: db.livraisons.filter(x => x.statut === 'a_valider' && x.recu > now() - 2 * 864e5).length, sauvegarde: etatSauvegarde.erreur ? { erreur: etatSauvegarde.erreur, depuis: etatSauvegarde.erreurTs } : null, impressions: impressionsEnEchec().length } : null,
+    alertes: peut(u, 'caissier') ? { resas: db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now())).map(resaPublic), livraisons: db.livraisons.filter(x => x.statut === 'a_valider' && x.recu > now() - 2 * 864e5).length, sauvegarde: etatSauvegarde.erreur ? { erreur: etatSauvegarde.erreur, depuis: etatSauvegarde.erreurTs } : null, impressions: impressionsEnEchec().length } : null,
     prets: db.bons.filter(b => b.etat === 'pret' && db.commandes[b.cmdId] && db.commandes[b.cmdId].statut === 'ouverte').map(b => ({ id: b.id, cmdId: b.cmdId, poste: (db.config.imprimantes[b.poste] || {}).nom || b.poste, pretTs: b.pretTs, lignes: b.lignes.map(l => l.qte + ' ' + l.nom) })),
   };
 }
@@ -1876,11 +1895,37 @@ const routes = {
       return resaPublic(ex);
     }
     db.seq.resa++;
-    const n = { id: 'R' + db.seq.resa, ...r, statut: 'prevue', source: 'telephone', par: u.nom, ts: now() };
+    // 3.18.0 : prise au téléphone = le client vient d'être eu en ligne : appel du jour déjà fait
+    const n = { id: 'R' + db.seq.resa, ...r, statut: 'prevue', source: 'telephone', par: u.nom, ts: now(), appel: { date: dateLocale(now()), resultat: 'confirme', par: u.nom, ts: now() } };
     db.reservations.push(n);
     journal(u, 'réservation', n.nom + ' ' + n.date + ' ' + n.heure + ' ' + n.couverts + ' pers.');
     save(); notifier('[Caisse MB] Nouvelle réservation : ' + n.nom + ', ' + n.couverts + ' pers., ' + jourTxt(n.date) + ' à ' + n.heure, resaTexte(n));
     return resaPublic(n);
+  },
+  'POST /api/reservation/appel': (b, u) => {
+    if (!peut(u, 'maitre')) E('Non autorisé', 403);
+    const r = db.reservations.find(x => x.id === b.id);
+    if (!r) E('Réservation introuvable');
+    if (!['confirme', 'pas_de_reponse'].includes(b.resultat)) E('Résultat inconnu');
+    r.appel = { date: dateLocale(now()), resultat: b.resultat, par: u.nom, ts: now() };
+    const avant = r.statut;
+    if (b.resultat === 'confirme') { if (r.statut === 'a_confirmer') r.statut = 'prevue'; delete r.rappel; }
+    else r.rappel = now() + 30 * 60000;
+    journal(u, 'réservation appelée', r.nom + ' ' + r.date + ' ' + r.heure + ' : ' + (b.resultat === 'confirme' ? 'confirmée' : 'pas de réponse'));
+    save();
+    if (avant === 'a_confirmer' && r.statut === 'prevue') notifier('[Caisse MB] Réservation du site confirmée : ' + r.nom + ', ' + r.couverts + ' pers., ' + jourTxt(r.date) + ' à ' + r.heure, resaTexte(r) + '\nConfirmée par : ' + u.nom);
+    return resaPublic(r);
+  },
+  'POST /api/reservations/valider': (b, u) => {
+    if (!peut(u, 'caissier')) E('Non autorisé', 403);
+    const auj = dateLocale(now());
+    const manque = resasDuJour().filter(r => !r.appel || r.appel.date !== auj);
+    if (manque.length) E('Appelez d’abord : ' + manque.map(r => r.nom + ' (' + r.heure + ')').join(', '));
+    const site = resasABloquer();
+    if (site.length) E('Confirmez ou annulez d’abord les réservations du site : ' + site.map(r => r.nom).join(', '));
+    db.resasJour = { date: auj, par: u.nom, ts: now(), nombre: resasDuJour().length };
+    journal(u, 'réservations du jour vérifiées', resasDuJour().length + ' réservation(s)');
+    save(); return db.resasJour;
   },
   'POST /api/reservation/statut': (b, u) => {
     const r = db.reservations.find(x => x.id === b.id);
@@ -2857,6 +2902,7 @@ const server = http.createServer(async (req, res) => {
       const u = publique ? null : userDe(req);
       if (!publique && !u) E('Session expirée, reconnectez-vous', 401);
       if (req.method === 'POST' && rupturesAFaire(u) && !LIBRE_RUPTURES.has(key)) E('Renseignez d’abord les ruptures du jour', 423);
+      if (req.method === 'POST' && resasAFaire(u) && !LIBRE_RESAS.has(key)) E('Traitez d’abord les réservations (écran Réservations obligatoires)', 423);
       const out = await fn(body, u, req, q);
       // 3.8.0 : toute modification est écrite sur le disque (fsync) AVANT de répondre « c'est fait » à l'écran.
       // Avant, l'écriture partait 150 ms plus tard : une coupure de courant à ce moment perdait l'opération.
