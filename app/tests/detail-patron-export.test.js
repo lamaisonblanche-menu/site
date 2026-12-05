@@ -37,7 +37,8 @@ test('Détail de la table 18 dans le mail de rase, colonnes Prévu/Retard dans l
     assert.match(mail.texte, /Table 18 offerte — détail \(1 ticket, /);
     assert.match(mail.texte, new RegExp('ticket \\d+  ' + String(plat.prix * 2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' DA  serveur .+  encaissé par '));
     assert.ok(mail.texte.indexOf('Table 18 offerte — détail') < mail.texte.indexOf('DONNEES-CAISSE '), 'le détail est avant la ligne lue par l\'appli de gestion');
-    assert.match(mail.texte, /\nDONNEES-CAISSE \{.*\}\n$/);
+    // 3.15.0 : la ligne DONNEES-POINTAGE suit DONNEES-CAISSE (qui reste entière, sur une seule ligne)
+    assert.match(mail.texte, /\nDONNEES-CAISSE \{.*\}\nDONNEES-POINTAGE \{.*\}\n$/);
 
     const auj = new Date(), d = auj.getFullYear() + '-' + String(auj.getMonth() + 1).padStart(2, '0') + '-' + String(auj.getDate()).padStart(2, '0');
     const csv = await (await fetch(url + '/export/pointages.csv?t=' + adm + '&du=' + d + '&au=' + d)).text();
