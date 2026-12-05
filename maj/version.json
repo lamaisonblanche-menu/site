@@ -1,7 +1,7 @@
 {
  "version": "3.18.0",
- "date": "2026-12-05T11:55:49.096Z",
- "notes": "3.18.0 : réservations obligatoires à l'ouverture (caissier), bandeau + son pour chaque nouvelle réservation à confirmer",
+ "date": "2026-12-05T11:55:59.400Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
