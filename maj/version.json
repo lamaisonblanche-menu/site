@@ -1,7 +1,7 @@
 {
  "version": "3.19.0",
- "date": "2026-12-05T15:45:45.173Z",
- "notes": "3.19.0 : manques sur les additions (signalés par le caissier, complétés en caisse ou retenus sur la paie)",
+ "date": "2026-12-05T15:45:56.544Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
