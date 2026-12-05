@@ -1,11 +1,11 @@
 {
- "version": "3.18.0",
- "date": "2026-12-05T11:55:59.400Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.19.0",
+ "date": "2026-12-05T15:45:45.173Z",
+ "notes": "3.19.0 : manques sur les additions (signalés par le caissier, complétés en caisse ou retenus sur la paie)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "16f9921768206ce7a5b5dfff0e133c4ff8d19146be39fc6f48f1bd39c60ef720"
+   "sha256": "3ce8f3a8611eb39f32d5cd41348b33031f40e1a80e481d38f251061a9ce9325a"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "a1a315700d4a32e9c2e192c7ca9bfa8572d38e3d11f4119a8b18cfbe43e0c6f6"
+   "sha256": "5c4d1a5842f19a621619f49d42555540ea48e2a1419aad84e0df7fb31f817fdd"
   },
   {
    "chemin": "public/index.html",
@@ -33,7 +33,7 @@
   },
   {
    "chemin": "public/style.css",
-   "sha256": "ce5c942588d15846d7361e22a6ca0ffbc40e576da4d3520f90f57b21195b44d2"
+   "sha256": "b9e44c499fe932733e645c910daaf66a15661d7bd43a595c2741064ba5872b30"
   },
   {
    "chemin": "public/suivi-client.js",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "4462a82e244e259e2de9a42603166323de3e065a655382efa699dc37a043bc87"
+   "sha256": "f0f57663f826507eed9d2011527ae9cdf668b0608f34d806c23b4b122a4e7449"
   },
   {
    "chemin": "suivi.js",

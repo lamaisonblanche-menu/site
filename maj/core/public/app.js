@@ -638,6 +638,10 @@ function viewCaisse() {
         ${ouvertes.length ? `<table class="l"><tr><th>Table</th><th>Serveur</th><th>Depuis</th><th class="r">Reste</th></tr>
         ${ouvertes.map(c => `<tr onclick="A.voir('${c.id}')" style="cursor:pointer"><td><b>${c.salle === 'comptoir' ? 'Comptoir' : esc(c.table)}</b> ${c.additionTs ? '<span class="pill warn">addition</span>' : ''}</td><td>${esc((S.etat.users.find(u => u.id === c.serveurId) || {}).nom || '')}</td><td>${hm(c.ouverte)}</td><td class="r num">${da(totalCmd(c))}</td></tr>`).join('')}</table>` : '<p class="muted">Aucune table ouverte.</p>'}
       </div>
+      ${r && r.manques && r.manques.length ? `<div class="panel"><h3>Manques sur additions</h3><table class="l"><tr><th>Table</th><th>À compléter par</th><th class="r">Montant</th><th></th></tr>
+        ${r.manques.map(m => `<tr><td>${esc(String(m.table))} <span class="muted">ticket ${m.num} · ${hm(m.ts)}</span>${m.note ? `<div class="muted" style="font-size:13px">${esc(m.note)}</div>` : ''}</td><td>${esc(m.respNom)} <span class="muted">(${m.role})</span></td><td class="r"><b>${fmt(m.montant)}</b></td>
+        <td class="r" style="white-space:nowrap">${m.statut === 'complete' ? `<span class="pill ok">✓ complété ${hm(m.completeTs)}</span>` : m.statut === 'paie' ? '<span class="pill bad">retenue paie</span>' : `<button class="btn sm ok" onclick="A.manqueOk('${m.id}')">✓ Complété</button> <button class="btn sm ghost" onclick="A.manqueSuppr('${m.id}')">Erreur</button>`}</td></tr>`).join('')}</table>
+        ${r.manquesOuverts ? `<p class="muted">Non complété : <b>${fmt(r.manquesOuverts)} DA</b> (déjà retiré des espèces attendues). Sans complément avant la rase, ce sera retenu sur la paie.</p>` : ''}</div>` : ''}
       <div class="panel"><h3>Sorties de caisse</h3>
         ${r && r.sorties.length ? `<table class="l"><tr><th>Heure</th><th>Motif</th><th class="r">Montant</th><th></th></tr>${r.sorties.map(s => `<tr><td>${hm(s.ts)}</td><td>${esc(s.motif)}<div class="muted" style="font-size:13px">${esc(s.detail)} · ${esc(s.par)}</div></td><td class="r num">${da(s.montant)}</td><td class="r"><button class="btn sm ghost" onclick="A.supSortie('${s.id}')">✕</button></td></tr>`).join('')}</table>` : '<p class="muted">Aucune sortie.</p>'}
       </div>
@@ -645,7 +649,7 @@ function viewCaisse() {
     <div class="panel"><h3>Tickets de la journée</h3>
       ${C.tickets.length ? `<table class="l"><tr><th>N°</th><th>Heure</th><th>Table</th><th>Serveur</th><th>Paiement</th><th class="r">Montant</th><th></th></tr>
       ${C.tickets.map(t => `<tr class="${t.annule ? 'x' : ''}"><td>${t.num}</td><td>${hm(t.ts)}</td><td>${t.salle === 'comptoir' ? 'Comptoir' : esc(t.table)}${t.patron ? ' ★' : ''}${t.partiel ? ' <span class="pill">partiel</span>' : ''}</td><td>${esc(t.serveur)}</td><td>${MODES[t.mode] || t.mode}${t.societe ? ' · ' + esc(t.societe) : ''}${t.reference ? ' · ' + esc(t.reference) : ''}${t.remise ? ' <span class="pill">remise ' + fmt(t.remise) + '</span>' : ''}</td><td class="r num">${da(t.net)}</td>
-        <td class="r" style="white-space:nowrap">${t.annule ? '<span class="pill bad">annulé</span>' : `<button class="btn sm" onclick="A.dup(${t.num})">Duplicata</button> <button class="btn sm ghost" onclick="A.annTicket(${t.num})">Annuler</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun ticket pour le moment.</p>'}
+        <td class="r" style="white-space:nowrap">${t.annule ? '<span class="pill bad">annulé</span>' : `<button class="btn sm" onclick="A.dup(${t.num})">Duplicata</button> <button class="btn sm warn" onclick="A.manque(${t.num})">Manque</button> <button class="btn sm ghost" onclick="A.annTicket(${t.num})">Annuler</button>`}${(r && r.manques || []).filter(m => m.num === t.num).map(m => `<div><span class="pill ${m.statut === 'complete' ? 'ok' : 'bad'}">manque ${fmt(m.montant)} · ${esc(m.respNom)}${m.statut === 'complete' ? ' · complété' : ''}</span></div>`).join('')}</td></tr>`).join('')}</table>` : '<p class="muted">Aucun ticket pour le moment.</p>'}
     </div></div>`;
 }
 
@@ -1434,6 +1438,21 @@ const A = window.A = {
   },
   supSortieOk(id) { act(async () => { await api('/api/sortie/supprimer', { id }); closeModal(); toast('Sortie supprimée ✓'); await loadCaisse(); refresh(); }); },
   async tiroir() { const r = await act(() => api('/api/tiroir', { motif: 'manuel' })); if (r) showErrs(r); },
+  manque(num) {
+    const t = (S.caisse.tickets || []).find(x => x.num === num); if (!t) return;
+    S._mq = { num, qui: 'serveur' };
+    modal(`<h3>Manque sur l’addition — ticket ${num}</h3>
+      <p class="muted">Table ${esc(t.salle === 'comptoir' ? 'Comptoir' : String(t.table))} · addition ${fmt(t.net)} DA · serveur ${esc(t.serveur || '?')}</p>
+      <label>Montant qui manque (DA)<input id="mqMontant" type="number" inputmode="numeric" min="1"></label>
+      <p style="margin:10px 0 4px">Qui doit compléter ?</p>
+      <div style="display:flex;gap:8px"><button id="mqS" class="btn dark" onclick="S._mq.qui='serveur';$('#mqS').className='btn dark';$('#mqC').className='btn'">Serveur : ${esc(t.serveur || '?')}</button>
+        <button id="mqC" class="btn" onclick="S._mq.qui='caissier';$('#mqC').className='btn dark';$('#mqS').className='btn'">Caissier : ${esc(S.etat.user.nom)}</button></div>
+      <label style="margin-top:10px">Note (facultatif)<input id="mqNote"></label>
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn ok" onclick="A.manqueEnr()">Enregistrer le manque</button><button class="btn ghost" onclick="closeModal()">Fermer</button></div>`);
+  },
+  manqueEnr() { act(async () => { await api('/api/manque', { num: S._mq.num, montant: +$('#mqMontant').value, qui: S._mq.qui, note: $('#mqNote').value }); closeModal(); await loadCaisse(); render(); toast('Manque enregistré'); }); },
+  manqueOk(id) { act(async () => { await api('/api/manque/completer', { id }); await loadCaisse(); render(); toast('Manque complété ✓'); }); },
+  async manqueSuppr(id) { if (await demander('Supprimer ce manque (erreur de saisie) ?')) act(async () => { await api('/api/manque/supprimer', { id }); await loadCaisse(); render(); }); },
   async dup(num) { const r = await act(() => api('/api/ticket/reimprimer', { num })); if (r) { showErrs(r); if (!r.erreurs.length) toast('Duplicata imprimé ✓'); } },
   annTicket(num) {
     let motif = '', rouvrir = true;

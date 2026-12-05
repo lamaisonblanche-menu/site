@@ -184,6 +184,9 @@ if (db.version < 4) {
   db.version = 4;
 }
 // Équipe du restaurant, ajoutée une seule fois (version 3.2.3) : les personnes déjà présentes (même nom) ne sont pas touchées
+// 3.19.0 : manques sur les additions (le client a laissé moins que le montant) : signalés par le caissier,
+// à compléter en caisse par le serveur ou le caissier ; non complétés à la rase = retenue sur la paie.
+if (!db.manques) db.manques = [];
 if (!db.equipeInitiale) {
   const EQUIPE = [["Ihab", "serveur", "7430"], ["Moncef", "serveur", "4864"], ["Youcef", "serveur", "6058"], ["Mustapha", "serveur", "7080"], ["Zahir", "serveur", "4077"], ["Abdou", "serveur", "6194"], ["Wafi", "caissier", "3861"], ["Rayen", "caissier", "2130"], ["Walid", "cuisine", "8205"], ["Lotfi", "cuisine", "9428"], ["Lounis", "cuisine", "1372"], ["Salima", "cuisine", "4491"], ["Moh", "cuisine", "5360"], ["Youcef D.", "cuisine", "7998"]];
   for (const [nom, role, pin] of EQUIPE) {
@@ -1173,6 +1176,7 @@ function fermerTablesVides(qui) {
   return n;
 }
 // ---------------------------------------------------------------- Calculs journée
+function manquesEnPaie(j) { for (const m of db.manques) if (m.jour === j.id && m.statut === 'ouvert') { m.statut = 'paie'; m.paieTs = now(); } }
 function resumeJour(j) {
   if (!j) return null;
   const tks = db.tickets.filter(t => t.jour === j.id && !t.annule);
@@ -1187,13 +1191,16 @@ function resumeJour(j) {
   for (const c of Object.values(db.commandes)) if (c.jour === j.id) for (const l of c.lignes) if (l.annule && l.envoye) annulations.push({ table: c.table, nom: l.nom, qte: l.qte, montant: l.qte * l.prix, motif: l.annule.motif, par: l.annule.par });
   // table « ouverte » = il reste des articles à payer (une table ouverte puis laissée vide ne bloque plus la rase)
   const ouvertes = Object.values(db.commandes).filter(c => c.statut === 'ouverte' && c.lignes.some(l => !l.annule && !l.paye));
+  const manques = db.manques.filter(m => m.jour === j.id);
+  const manquesOuverts = sum(manques.filter(m => m.statut !== 'complete'), m => m.montant);
   return {
     jour: j, nbTickets: tks.length, ca: especes + cheque + tpe + societe, especes, cheque, tpe, societe, offert,
     remises: sum(tks, t => t.remise || 0), patron: sum(tks.filter(t => t.patron), valeurPatron),
     couverts: sum(tks, t => t.couverts || 0),
     sorties, totalSorties, fondCaisse: db.config.fondCaisse,
-    attenduTiroir: db.config.fondCaisse + especes - totalSorties,
-    aRemettre: especes - totalSorties,
+    attenduTiroir: db.config.fondCaisse + especes - totalSorties - manquesOuverts,
+    aRemettre: especes - totalSorties - manquesOuverts,
+    manques, manquesOuverts,
     parServeur, parCaissier, annulations,
     totalAnnulations: sum(annulations, a => a.montant),
     tablesOuvertes: ouvertes.length, montantOuvert: sum(ouvertes, totalCmd),
@@ -1342,6 +1349,12 @@ function raseDoc(r, rase) {
   d.bold(1).t('Sorties de caisse').bold(0);
   for (const s of r.sorties) d.lr('  ' + s.motif + (s.detail ? ' - ' + s.detail : ''), fmt(s.montant));
   d.lr('Total sorties', fmt(r.totalSorties));
+  if (r.manques && r.manques.length) {
+    d.line();
+    d.bold(1).t('Manques sur additions').bold(0);
+    for (const m of r.manques) d.lr('  T' + (m.table || '?') + ' tk ' + m.num + ' ' + m.respNom + (m.statut === 'complete' ? ' (complété)' : ' (RETENUE PAIE)'), fmt(m.montant));
+    d.lr('Non complétés (retenue paie)', fmt(r.manquesOuverts));
+  }
   d.line();
   d.lr('Fond de caisse', fmt(r.fondCaisse));
   if (rase) {
@@ -1463,7 +1476,7 @@ async function verifierRaseAuto() {
       attendu: r.aRemettre, ecart: null, completePar: '', commentaire: 'Comptage physique à effectuer' + (forcer ? ' — ' + r.tablesOuvertes + ' table(s) encore ouverte(s) (' + fmt(r.montantOuvert) + ' DA), à encaisser sur la journée suivante' : ''),
       ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe,
       societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
-    j.rase = z; j.clos = now();
+    j.rase = z; j.clos = now(); manquesEnPaie(j);
     fermerTablesVides(null);
     journal(null, 'rase automatique', 'Journée ' + j.n + ' clôturée sans comptage physique');
     const mail = db.config.mail || {};
@@ -2314,6 +2327,39 @@ const routes = {
     const r = await imprimer('ticket', new Doc().drawer());
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
+  'POST /api/manque': (b, u) => {
+    if (!peut(u, 'caissier')) E('Non autorisé', 403);
+    const t = db.tickets.find(x => x.num === +b.num);
+    if (!t || t.annule) E('Ticket introuvable');
+    const j = db.jours.find(x => x.id === t.jour);
+    if (!j || j.clos) E('Journée déjà clôturée');
+    const montant = Math.round(+b.montant);
+    if (!(montant > 0)) E('Indiquez le montant qui manque');
+    if (montant > t.net) E('Le manque dépasse le montant de l’addition');
+    const qui = b.qui === 'serveur' ? { respId: t.serveurId || null, respNom: t.serveur || 'serveur' } : { respId: u.id, respNom: u.nom };
+    const m = { id: 'M' + now() + Math.random().toString(36).slice(2, 5), num: t.num, table: t.salle === 'comptoir' ? 'Comptoir' : t.table, jour: t.jour, date: t.date, montant, ...qui, role: b.qui === 'serveur' ? 'serveur' : 'caissier', note: String(b.note || '').slice(0, 200), par: u.nom, ts: now(), statut: 'ouvert' };
+    db.manques.push(m);
+    journal(u, 'manque signalé', 'Ticket ' + t.num + ' table ' + m.table + ' : ' + fmt(montant) + ' DA à compléter par ' + m.respNom);
+    save(); return m;
+  },
+  'POST /api/manque/completer': (b, u) => {
+    if (!peut(u, 'caissier')) E('Non autorisé', 403);
+    const m = db.manques.find(x => x.id === b.id);
+    if (!m) E('Manque introuvable');
+    if (m.statut !== 'ouvert') E(m.statut === 'paie' ? 'Déjà passé en retenue sur la paie' : 'Déjà complété');
+    m.statut = 'complete'; m.completeTs = now(); m.completePar = u.nom;
+    journal(u, 'manque complété', 'Ticket ' + m.num + ' : ' + fmt(m.montant) + ' DA remis par ' + m.respNom);
+    save(); return m;
+  },
+  'POST /api/manque/supprimer': (b, u) => {
+    if (!peut(u, 'caissier')) E('Non autorisé', 403);
+    const i = db.manques.findIndex(x => x.id === b.id);
+    if (i < 0) E('Manque introuvable');
+    if (db.manques[i].statut !== 'ouvert') E('Impossible : déjà complété ou passé sur la paie');
+    const m = db.manques.splice(i, 1)[0];
+    journal(u, 'manque supprimé', 'Ticket ' + m.num + ' : ' + fmt(m.montant) + ' DA (' + m.respNom + ')');
+    save(); return { ok: true };
+  },
   'GET /api/caisse': (b, u, req, q) => {
     if (!peut(u, 'caissier')) E('Non autorisé', 403);
     const j = jourCourant(false);
@@ -2397,7 +2443,7 @@ const routes = {
     if (!(compte >= 0)) E('Indiquez le montant compté');
     const attendu = r.aRemettre;
     const rase = { ts: now(), par: u.nom, compte, attendu, ecart: compte - attendu, completePar: String(b.completePar || ''), commentaire: String(b.commentaire || ''), ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe, societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
-    j.rase = rase; j.clos = now();
+    j.rase = rase; j.clos = now(); manquesEnPaie(j);
     fermerTablesVides(u);
     journal(u, 'rase', 'Journée ' + j.n + ' CA ' + fmt(r.ca) + ' compté ' + fmt(compte) + ' écart ' + fmt(rase.ecart));
     save();

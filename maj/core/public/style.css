@@ -706,3 +706,4 @@ body.vkb-on .mbox{max-height:100%}
 #dlg[hidden]{display:none}
 #dlg .mf{display:flex;gap:10px;justify-content:flex-end}
 @keyframes clign { from { opacity: 1 } to { opacity: .75 } }
+.btn.warn{background:#fff4e0;color:#8a5300;border-color:#e0a040}
