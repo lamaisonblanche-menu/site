@@ -1,7 +1,7 @@
 {
  "version": "3.16.0",
- "date": "2026-12-05T11:42:46.777Z",
- "notes": "3.16.0 : pointage sans caissier tant qu'aucun caissier n'a pointé",
+ "date": "2026-12-05T11:43:05.470Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
