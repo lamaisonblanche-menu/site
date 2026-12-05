@@ -410,3 +410,19 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - `chercherDoublon()` (server.js, seulement sous l'application, `CAISSE_APP=1`) : toutes les 60 s, la caisse envoie `MB-CAISSE?` sur le port 41234 ; pour chaque autre caisse principale qui répond, elle lit `/api/version` (qui donne maintenant `tickets` = nombre de tickets). Si l'autre a PLUS de tickets, ce PC passe en `doublon` : toutes les API sauf `/api/version` et `/api/calme` répondent 409 avec l'adresse de la vraie caisse.
 - `public/app.js` (`verifierPrincipale`, toutes les 20 s) affiche alors un écran rouge bloquant « Mauvaise caisse » avec l'adresse et le bouton « Réglages de ce PC ». Il s'affiche aussi sur un écran de salle relié par erreur à ce faux PC.
 - Limite : le choix du mode (setup.html, attente.html, main.js) est dans l'application Windows, pas dans le cœur mis à jour : il n'est pas protégé par un code sans nouvel installateur.
+
+### 3.15.2 (05/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-05`, PR à valider par Manil ; remplace la PR #35)
+- Reprise de la PR #35 (jamais fusionnée, son numéro 3.14.3 a été dépassé par 3.15.0 et 3.15.1) :
+  - `POST /api/equipe/code` : le message « code déjà utilisé » permettait à une personne chargée des codes (Wafi, Rayan, Wael) de deviner le code
+    d'un responsable, sans limite. Maintenant 5 refus par heure et par personne (`refusCodes`), chacun noté au journal ; le responsable n'est pas limité.
+  - `essaiReseau` : l'envoi du bon ne peut partir qu'une fois par connexion (`parti`).
+  - Gestion → Réglages : le texte disait encore « la caisse éteint le PC » ; il dit maintenant qu'elle ne l'éteint jamais, case « Éteindre le PC » retirée.
+- Tests réparés (aucun effet au restaurant, mais la vérification automatique des pull requests était rouge) : `detail-patron-export.test.js`
+  attendait `DONNEES-CAISSE` en dernière ligne du mail (3.15.0 ajoute `DONNEES-POINTAGE` après) ; `session-salle.test.js` : faux écran sans
+  `getElementById` (3.14.2) ni `setTimeout` (3.15.1). Quand app.js appelle une nouvelle fonction du navigateur au chargement, l'ajouter au faux écran de ce test.
+- Relu, rien à corriger : 3.15.0 (pointages dans le mail de rase) et 3.15.1 (blocage d'une fausse caisse principale). `db.tickets` n'est jamais
+  raccourci, donc la vraie caisse a toujours plus de tickets qu'une caisse vide.
+- Vu, non changé (3.15.1) : un PC bloqué en « mauvaise caisse » le reste jusqu'au redémarrage de l'application, et la caisse croit la première
+  réponse reçue sur le réseau. Si le Wi-Fi des clients est sur le même réseau que la caisse, le séparer.
+- Rappels en attente de Manil : codes de l'équipe lisibles dans le dépôt public (les changer depuis l'écran « Codes », vérifier que le responsable
+  n'est plus 1234) ; code du responsable au-dessus d'un seuil de remise ; veille plus longue dans Gestion et pendant le comptage de la rase.

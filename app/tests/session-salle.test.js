@@ -11,9 +11,11 @@ function ecran(hostname = '192.168.1.10') {
   const element = { addEventListener() {} };
   const contexte = vm.createContext({
     location: { hostname }, window: { addEventListener() {} },
-    document: { addEventListener() {}, querySelector: () => element },
+    // 3.14.3 : getElementById est utilisé depuis 3.14.2 (fenêtre Oui/Non #dlg) ; null = aucune fenêtre ouverte
+    document: { addEventListener() {}, querySelector: () => element, getElementById: () => null },
     localStorage: { getItem: () => null, removeItem() {} },
-    setInterval() {}, crypto: require('node:crypto').webcrypto,
+    // 3.15.2 : setTimeout est appelé au chargement depuis 3.15.1 (vérification « mauvaise caisse »)
+    setInterval() {}, setTimeout() {}, clearTimeout() {}, crypto: require('node:crypto').webcrypto,
   });
   vm.runInContext(source, contexte);
   return code => vm.runInContext(code, contexte);

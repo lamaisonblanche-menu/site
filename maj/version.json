@@ -1,11 +1,11 @@
 {
- "version": "3.15.1",
- "date": "2026-12-04T16:50:26.612Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.15.2",
+ "date": "2026-12-05T02:51:21.755Z",
+ "notes": "Code du responsable protégé sur l'écran Codes, texte de la rase automatique corrigé, envoi des bons sécurisé",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "fd81c059718aeb990462ccbf0282b57d9488a7213420e8cc637d3182b6fa7697"
+   "sha256": "673e2ba07f95bfcfe0a543258b8e267954e403d1f466481c546f467f86b31d46"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "a99a5a599039490df003cdf48b943a231568d4936d4fe9113589791394d67a07"
+   "sha256": "385c7407f1dd5fc767242ca69d74963686f1a582c17ef46c62089d5e1b92c140"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "2b234735cc742ae7f5a4318e7695ecb51d4eeee885aee847c1ae1ab4da6eebf5"
+   "sha256": "36e518aa5c87b2288fa5a2c7babcda86319b4afbe4be54a10bec50fa84596285"
   },
   {
    "chemin": "suivi.js",
