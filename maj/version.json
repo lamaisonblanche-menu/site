@@ -1,11 +1,11 @@
 {
- "version": "3.15.1",
- "date": "2026-12-04T16:50:26.612Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.16.0",
+ "date": "2026-12-05T11:42:46.777Z",
+ "notes": "3.16.0 : pointage sans caissier tant qu'aucun caissier n'a pointé",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "fd81c059718aeb990462ccbf0282b57d9488a7213420e8cc637d3182b6fa7697"
+   "sha256": "48db5ba7b36657849c691489598f13b3f4353726d4da2ebfb365aa9b172b2800"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "a99a5a599039490df003cdf48b943a231568d4936d4fe9113589791394d67a07"
+   "sha256": "e9ef269d10f008f890b8468c6445248e517cd83fc821b7607c7f058546281503"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "2b234735cc742ae7f5a4318e7695ecb51d4eeee885aee847c1ae1ab4da6eebf5"
+   "sha256": "7d4a248c1778b2aeea1a306d4ab00b81d06d793d2fcc04bf4669d901c010945a"
   },
   {
    "chemin": "suivi.js",

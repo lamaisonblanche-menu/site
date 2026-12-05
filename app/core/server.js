@@ -1770,6 +1770,10 @@ function cleOperation(u, operation) {
 }
 
 const autorisationsPointage = new Map();
+// 3.16.0 : tant qu'aucun caissier n'a pointé son arrivée (pas encore là, ou en retard), chacun pointe seul avec son propre code.
+function caissierPointe() {
+  return db.pointages.some(p => !p.out && now() - p.in < 20 * 3600e3 && peut(db.users.find(x => x.id === p.userId), 'caissier'));
+}
 const routes = {
   'POST /api/login': (b, _u, req) => {
     const u = parCode(b.badge || b.pin);
@@ -2356,9 +2360,11 @@ const routes = {
     const ip = String((req && req.socket && req.socket.remoteAddress) || '');
     if (!/^(::1|127\.|::ffff:127\.)/.test(ip)) E('Le pointage se fait uniquement sur la caisse principale', 403);
     const jeton = String(b.autorisation || '');
-    const accord = autorisationsPointage.get(jeton);
+    let accord = autorisationsPointage.get(jeton);
     autorisationsPointage.delete(jeton); // usage unique, y compris si le code employé est incorrect
-    if (!accord || accord.expire < now() || accord.ip !== ip) E('Autorisation du caissier requise ou expirée', 403);
+    const sansCaissier = !jeton && !caissierPointe();
+    if (sansCaissier) accord = { ip, caissier: null, expire: now() + 1 };
+    if (!accord || accord.expire < now() || accord.ip !== ip) E(jeton ? 'Autorisation du caissier requise ou expirée' : 'Un caissier a pointé : son code est maintenant nécessaire', 403);
     const cle = controleEssais(req);
     const u = parCode(b.badge || b.pin);
     if (!u) { echecAcces(cle); E(b.badge ? 'Badge inconnu' : 'Code incorrect', 401); }
@@ -2371,14 +2377,20 @@ const routes = {
     } else {
       db.seq.pointage++;
       // 3.14.0 : le caissier coche « Arrivé avant le caissier » (l'employé était là avant lui). Simple marque : le retard reste calculé pareil.
-      const avant = !!b.avantCaissier;
+      // 3.16.0 : sans caissier pointé, l'arrivée d'un non-caissier est marquée automatiquement
+      const avant = !!b.avantCaissier || (sansCaissier && !peut(u, 'caissier'));
       db.pointages.push({ id: 'P' + db.seq.pointage, userId: u.id, nom: u.nom, in: now(), out: null, ...(avant ? { avantCaissier: true } : {}) });
       type = 'arrivee';
     }
-    const avc = type === 'arrivee' && !!b.avantCaissier;
-    journal(u, 'pointage', (type === 'arrivee' ? 'arrivée' : 'départ') + (avc ? ' (arrivé avant le caissier)' : '') + ' · autorisé par ' + accord.caissier);
+    const avc = type === 'arrivee' && (!!b.avantCaissier || (sansCaissier && !peut(u, 'caissier')));
+    journal(u, 'pointage', (type === 'arrivee' ? 'arrivée' : 'départ') + (avc ? ' (arrivé avant le caissier)' : '') + (accord.caissier ? ' · autorisé par ' + accord.caissier : ' · sans caissier (aucun caissier pointé)'));
     save();
-    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier, avantCaissier: avc };
+    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier, avantCaissier: avc, sansCaissier };
+  },
+  'GET /api/pointage/etat': (_b, _u, req) => {
+    const ip = String((req && req.socket && req.socket.remoteAddress) || '');
+    if (!/^(::1|127\.|::ffff:127\.)/.test(ip)) E('Uniquement sur la caisse principale', 403);
+    return { caissierPointe: caissierPointe() };
   },
   'GET /api/admin/pointages': (b, u, req, q) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
@@ -2771,7 +2783,7 @@ const server = http.createServer(async (req, res) => {
       const fn = routes[key];
       if (!fn) E('Inconnu', 404);
       const body = req.method === 'POST' ? await lireCorps(req) : {};
-      const publique = key === 'POST /api/login' || key === 'POST /api/pointage' || key === 'POST /api/pointage/autoriser' || key === 'POST /api/code-valide' || key === 'GET /api/version' || key === 'GET /api/calme' || key === 'GET /api/qr/alerte';
+      const publique = key === 'POST /api/login' || key === 'POST /api/pointage' || key === 'POST /api/pointage/autoriser' || key === 'GET /api/pointage/etat' || key === 'POST /api/code-valide' || key === 'GET /api/version' || key === 'GET /api/calme' || key === 'GET /api/qr/alerte';
       if (req.method === 'POST') { derniereActivite = now(); requetesEnCours++; res.on('close', () => { requetesEnCours--; derniereActivite = now(); }); }
       if (doublon && key !== 'GET /api/version' && key !== 'GET /api/calme') E('Ce PC n’est pas la caisse principale : la vraie caisse principale est à l’adresse ' + doublon.adresse + '. Mettez cet écran en « Poste » avec cette adresse (Réglages de ce PC).', 409);
       const u = publique ? null : userDe(req);

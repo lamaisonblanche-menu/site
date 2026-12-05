@@ -152,20 +152,36 @@ function viewLogin() {
   const P = S.pointage;
   return `<div class="login ${P ? 'pointage' : ''}"><div class="login-in">
     <img src="logo.png" alt="La Maison Blanche">
-    <div class="sub">${P ? (S.pointageAutorisation ? 'Pointage · code employé' : 'Pointage · code caissier') : 'Caisse'}</div>
+    <div class="sub">${P ? (S.pointageAutorisation ? 'Pointage · code employé' : S.ptLibre ? 'Pointage · votre code' : 'Pointage · code caissier') : 'Caisse'}</div>
+    ${P && S.ptLibre && !S.pointageAutorisation ? `<div class="muted" style="text-align:center;margin:-4px 0 8px">Aucun caissier n’a encore pointé : tapez directement votre propre code.</div>` : ''}
     ${S.pointeMsg ? `<div class="pmsg ${S.pointeMsg.type}">${S.pointeMsg.html}</div>` : ''}
     ${P && S.pointageAutorisation ? `<button class="avcs ${S.ptAvant ? 'on' : ''}" onclick="S.ptAvant=!S.ptAvant;render()"><span class="bx">${S.ptAvant ? '✓' : ''}</span>Arrivé avant le caissier</button>` : ''}
     <div class="dots" id="dots">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button onclick="A.pinTouch('${n}')">${n}</button>`).join('')}
-      <button class="k" onclick="A.pin('C')">Effacer</button><button onclick="A.pinTouch('0')">0</button><button class="k" onclick="A.pin('OK')">${P ? (S.pointageAutorisation ? 'Pointer' : 'Autoriser') : 'Entrer'}</button></div>
+      <button class="k" onclick="A.pin('C')">Effacer</button><button onclick="A.pinTouch('0')">0</button><button class="k" onclick="A.pin('OK')">${P ? (S.pointageAutorisation || S.ptLibre ? 'Pointer' : 'Autoriser') : 'Entrer'}</button></div>
     <div class="err" id="lerr"></div>
     <div class="hl"><b>Passez votre badge</b> sur le lecteur ou tapez votre code</div>
     ${CAISSE_PRINCIPALE ? `<button class="btn ${P ? 'dark' : ''} ptg" onclick="A.modePointage(${P ? 0 : 1})">${P ? '← Retour à la caisse' : '⏱ Pointer mon arrivée / mon départ'}</button>` : ''}
   </div></div>`;
 }
+async function majPointageLibre() {
+  try { const r = await api('/api/pointage/etat'); S.ptLibre = !r.caissierPointe; } catch { S.ptLibre = false; }
+  if (S.pointage && S.view === 'login') render();
+}
 async function pointer(cred) {
   pin = '';
   try {
+    if (!S.pointageAutorisation && S.ptLibre) {
+      // 3.16.0 : aucun caissier pointé → l'employé pointe seul avec son code
+      try {
+        const r = await api('/api/pointage', { ...cred });
+        S.pointeMsg = { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + (r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '')) };
+        bip(1);
+      } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; majPointageLibre(); }
+      render();
+      clearTimeout(S._pt); S._pt = setTimeout(() => { S.pointeMsg = null; S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; if (S.view === 'login') render(); }, 5000);
+      return;
+    }
     if (!S.pointageAutorisation) {
       const a = await api('/api/pointage/autoriser', cred);
       S.pointageAutorisation = a.autorisation;
@@ -747,7 +763,7 @@ function admPointage() {
   let h = `<div class="row" style="margin-bottom:14px">${per.map(([k, n]) => `<button class="chip ${S.periode === k ? 'on' : ''}" onclick="S.periode='${k}';A.atab('pointage')">${n}</button>`).join('')}
     <input type="date" value="${du}" onchange="A.perso('du',this.value,'pointage')" class="dt"> → <input type="date" value="${au}" onchange="A.perso('au',this.value,'pointage')" class="dt">
     <span class="grow"></span><button class="btn" onclick="A.ptAdd()">+ Ajouter</button><a class="btn" href="/export/pointages.csv?t=${S.token}&du=${du}&au=${au}">Exporter</a></div>
-    <p class="muted">Le caissier autorise avec son code ou badge, puis l’employé pointe après avoir touché « Pointer mon arrivée / mon départ » sur l’écran de connexion de la caisse principale (pas sur les écrans de salle). Vous pouvez corriger les heures ici. <b>●</b> = arrivé avant le caissier (coché par le caissier au pointage ; touchez le point pour l’ajouter ou l’enlever).</p>`;
+    <p class="muted">Le caissier autorise avec son code ou badge, puis l’employé pointe après avoir touché « Pointer mon arrivée / mon départ » sur l’écran de connexion de la caisse principale (pas sur les écrans de salle). Tant qu’aucun caissier n’a pointé son arrivée, chacun pointe seul avec son propre code (arrivée marquée automatiquement ●). Vous pouvez corriger les heures ici. <b>●</b> = arrivé avant le caissier (touchez le point pour l’ajouter ou l’enlever).</p>`;
   if (!adm.pointages) return h + '<p>Chargement…</p>';
   h += admPlanning();
   const parNom = {};
@@ -1049,7 +1065,7 @@ const A = window.A = {
   },
   pinTouch(k) { A.pin(k); },
   reporterRase() { act(async () => { await api('/api/rase-auto/reporter', {}); toast('Rase reportée de 30 minutes'); await refresh(); }); },
-  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); },
+  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; S.ptLibre = false; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); if (on) majPointageLibre(); },
   codeChanger(id) {
     const x = (S.codes || []).find(y => y.id === id); if (!x) return;
     modal(mh('Nouveau code pour ' + esc(x.nom)) + `<div class="field"><label>Nouveau code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
