@@ -1,7 +1,7 @@
 {
  "version": "3.17.0",
- "date": "2026-12-05T11:50:56.490Z",
- "notes": "3.17.0 : caisse plus fluide (historique archivé par mois, enregistrements bien plus courts) ; écran cuisine retiré, bouton Ruptures gardé",
+ "date": "2026-12-05T11:51:07.210Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
