@@ -63,7 +63,6 @@ async function refresh() {
     S.etat = etat;
   } catch (e) { return; }
   if (S.view === 'caisse') await loadCaisse();
-  if (S.view === 'kds') await loadKds();
   if (S.view === 'resa') await loadResa();
   if (S.token !== token || !S.etat) return;
   alertesPrets();
@@ -214,7 +213,7 @@ async function login(cred) {
     closeModal(); S.draft = []; S.sel = null; S.qty = '';
     if (S.view === 'login' || S.view === 'admin' && !peut('admin') || S.view === 'caisse' && !peut('caissier')) S.view = 'tables';
     if (S.view === 'commande' && !S.etat.commandes.find(c => c.id === S.cmdId)) S.view = 'tables';
-    if (r.user.role === 'cuisine') { S.view = 'kds'; await loadKds(); } else if (S.view === 'kds' && !peut('caissier')) S.view = 'tables';
+    if (r.user.role === 'cuisine') S.view = 'kds'; else if (S.view === 'kds') S.view = 'tables';
     S.pointage = false; S.pointageAutorisation = null; S.pointeMsg = null;
     toast('Bonjour ' + r.user.nom);
     render(); touch();
@@ -297,7 +296,7 @@ function rail() {
     ${u.role !== 'cuisine' ? it('tables', 'Salle', v === 'tables' || v === 'commande', "A.go('tables')") : ''}
     ${u.role !== 'cuisine' ? it('resa', 'Résa' + ((S.etat.reservations || []).length ? ` <i class="rbadge${(S.etat.reservations || []).some(r => r.statut === 'a_confirmer') ? ' warn' : ''}">${S.etat.reservations.length}</i>` : ''), v === 'resa', "A.go('resa')") : ''}
     ${peut('caissier') ? it('caisse', 'Caisse', v === 'caisse', "A.go('caisse')") : ''}
-    ${u.role === 'cuisine' || peut('caissier') ? it('kds', 'Cuisine', v === 'kds', "A.go('kds')") : ''}
+    ${u.role === 'cuisine' || peut('caissier') ? it('kds', 'Ruptures', false, "A.ruptures('tous')") : ''}
     ${peut('admin') ? it('admin', 'Gestion', v === 'admin', "A.go('admin')") : ''}
     ${u.gereCodes && !peut('admin') ? it('codes', 'Codes', v === 'codes', "A.go('codes')") : ''}
     <div class="rme"><div class="av">${esc(ini)}</div><b>${esc(u.nom)}</b><small>${ROLE[u.role]}</small><span class="clock" id="clock">${hm(Date.now())}</span></div>
@@ -1096,7 +1095,6 @@ const A = window.A = {
     if (v !== 'commande') { S.draft = []; S.cmdId = null; S.search = ''; S.sel = null; S.qty = ''; }
     S.view = v;
     if (v === 'caisse') await loadCaisse();
-    if (v === 'kds') await loadKds();
     if (v === 'resa') await loadResa();
     if (v === 'codes') { S.codes = await act(() => api('/api/equipe/codes')); }
     if (v === 'admin') { adm = {}; A.atab(S.adminTab); return; }
@@ -1984,7 +1982,8 @@ function render() {
   else if (S.view === 'maj' && peut('caissier')) h = topbar() + `<div class="main"><div class="panel"><h3>Mises à jour</h3>${admApp(false)}</div><button class="btn" onclick="A.go('caisse')">Retour à la caisse</button></div>`;
   else if (S.view === 'codes' && S.etat.user.gereCodes) h = viewCodes();
   else if (S.view === 'resa' && S.etat.user.role !== 'cuisine') h = viewResa();
-  else if (S.view === 'kds' || S.etat.user.role === 'cuisine') { S.view = 'kds'; h = viewKds(); }
+  // 3.17.0 : plus d'écran cuisine (pas d'écran en cuisine, les bons sont imprimés). Un compte « cuisine » ne voit que les ruptures.
+  else if (S.view === 'kds' || S.etat.user.role === 'cuisine') { S.view = 'kds'; h = topbar() + `<div class="main" style="padding:30px;text-align:center"><p class="muted">Les bons partent sur les imprimantes de la cuisine, du bar et de l’asiatique.</p><button class="btn" onclick="A.ruptures('tous')">Ruptures / épuisés</button></div>`; }
   else { S.view = 'tables'; h = viewTables(); }
   const sels = ['.main', '.fc-art', '.fc-lines', '.fc-grp', '.ed-side', '.kds'];
   const cle = S.view + '|' + S.adminTab + '|' + S.cmdId;
@@ -2112,8 +2111,7 @@ document.addEventListener('focusout', ev => {
 
 (async function start() {
   live();
-  if (S.token) { try { S.etat = await api('/api/etat'); S.view = S.etat.user.role === 'cuisine' ? 'kds' : 'tables'; if (S.view === 'kds') await loadKds(); alertesPrets(); } catch (e) { S.token = ''; } }
+  if (S.token) { try { S.etat = await api('/api/etat'); S.view = S.etat.user.role === 'cuisine' ? 'kds' : 'tables'; alertesPrets(); } catch (e) { S.token = ''; } }
   render();
-  setInterval(() => { if ((S.view === 'tables' || S.view === 'kds') && !$('#modal').innerHTML) render(); }, 20000);
-  setInterval(() => { if (S.view === 'kds') refresh(); }, 60000);
+  setInterval(() => { if (S.view === 'tables' && !$('#modal').innerHTML) render(); }, 20000);
 })();

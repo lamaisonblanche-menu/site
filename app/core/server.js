@@ -20,7 +20,10 @@ let derniereActivite = 0;
 const DB_FILE = path.join(DATA, 'caisse.json');
 const BACKUPS = path.join(DATA, 'sauvegardes');
 const PRINTS = path.join(DATA, 'impressions-simulees');
-for (const d of [DATA, BACKUPS, PRINTS]) fs.mkdirSync(d, { recursive: true });
+// 3.17.0 : l'historique (tickets des journées clôturées, tables encaissées, ancien journal) est rangé par mois dans data/archives.
+// caisse.json ne garde que le service en cours : chaque enregistrement est beaucoup plus court, la caisse reste fluide.
+const ARCHIVES = path.join(DATA, 'archives');
+for (const d of [DATA, BACKUPS, PRINTS, ARCHIVES]) fs.mkdirSync(d, { recursive: true });
 
 // ---------------------------------------------------------------- Données
 function slug(s) { return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -114,6 +117,27 @@ try { db = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); }
 catch (e) {
   if (fs.existsSync(DB_FILE)) { console.error('Fichier de données illisible : ' + DB_FILE + '. Restaurez une sauvegarde du dossier data/sauvegardes.'); process.exit(1); }
   db = dbInitiale();
+}
+chargerArchives();
+function chargerArchives() {
+  let fichiers = [];
+  try { fichiers = fs.readdirSync(ARCHIVES).filter(f => /^archive-\d{4}-\d{2}\.json$/.test(f)).sort(); } catch (e) {}
+  if (!fichiers.length) return;
+  db.tickets = db.tickets || []; db.commandes = db.commandes || {}; db.journal = db.journal || [];
+  const nums = new Set(db.tickets.map(t => t.num));
+  const cles = new Set(db.journal.map(e => e.ts + '|' + e.action + '|' + e.detail));
+  const tk = [], jr = [];
+  for (const f of fichiers) {
+    let a;
+    try { a = JSON.parse(fs.readFileSync(path.join(ARCHIVES, f), 'utf8')); }
+    catch (e) { console.error('Archive illisible : ' + f + ' (' + e.message + ')'); continue; }
+    for (const t of a.tickets || []) if (!nums.has(t.num)) { nums.add(t.num); tk.push(t); }
+    for (const [id, c] of Object.entries(a.commandes || {})) if (!db.commandes[id]) db.commandes[id] = c;
+    for (const e of a.journal || []) { const k = e.ts + '|' + e.action + '|' + e.detail; if (!cles.has(k)) { cles.add(k); jr.push(e); } }
+  }
+  db.tickets = tk.concat(db.tickets).sort((a, b) => a.num - b.num);
+  db.journal = jr.concat(db.journal).sort((a, b) => a.ts - b.ts);
+  if (db.journal.length > 20000) db.journal.splice(0, db.journal.length - 20000);
 }
 // Mise à jour d'une caisse déjà installée avec la première version
 if ((db.version || 1) < 2) {
@@ -571,17 +595,62 @@ function saveNow() {
   try { ecrireBase(); etatSauvegarde.ok = Date.now(); etatSauvegarde.erreur = null; etatSauvegarde.echecs = 0; }
   catch (e) { etatSauvegarde.erreur = e.message; etatSauvegarde.erreurTs = Date.now(); etatSauvegarde.echecs++; throw e; }
 }
-function ecrireBase() {
-  const limite = Date.now() - 60 * 864e5;
-  if (db.bons.length > 5000) db.bons = db.bons.filter(b => b.ts > limite);
-  const tmp = DB_FILE + '.tmp';
-  const data = JSON.stringify(db);
+function ecrireFichier(fichier, data) {
+  const tmp = fichier + '.tmp';
   const fd = fs.openSync(tmp, 'w');
   try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  renommer(tmp, DB_FILE);
+  renommer(tmp, fichier);
+}
+// 3.17.0 : partage entre le service en cours (caisse.json, écrit à chaque opération) et l'historique (archives mensuelles,
+// réécrites seulement quand elles changent, en pratique une fois par jour). Ce qui part en archive ne change plus :
+// tickets d'une journée clôturée (annulation impossible), tables encaissées dont le ticket est clôturé, journal d'avant-hier.
+const signaturesArchives = {};
+const archivesTouchees = new Set();
+function partagerBase() {
+  const clos = new Set(db.jours.filter(j => j.clos).map(j => j.id));
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 2);
+  const lim = d.getTime();
+  const mois = ts => dateLocale(ts || 0).slice(0, 7);
+  const arch = {};
+  const A = m => arch[m] || (arch[m] = { tickets: [], commandes: {}, journal: [] });
+  const courant = { tickets: [], commandes: {}, journal: [] };
+  const jourTicket = new Map();
+  for (const t of db.tickets) { jourTicket.set(t.num, t.jour); (clos.has(t.jour) ? A(mois(t.ts)) : courant).tickets.push(t); }
+  for (const id in db.commandes) {
+    const c = db.commandes[id];
+    const fini = c.statut !== 'ouverte' && (c.ticket != null ? clos.has(jourTicket.get(c.ticket)) : (c.ferme || c.ouverte || 0) < lim);
+    if (fini) A(mois(c.ferme || c.ouverte)).commandes[id] = c; else courant.commandes[id] = c;
+  }
+  for (const e of db.journal) (e.ts < lim ? A(mois(e.ts)).journal : courant.journal).push(e);
+  // bons : utiles seulement pour les tables ouvertes et les derniers jours (réimpression, suites en attente)
+  const ouvertes = courant.commandes;
+  db.bons = db.bons.filter(b => b.ts > lim || (ouvertes[b.cmdId] && ouvertes[b.cmdId].statut === 'ouverte'));
+  return { arch, courant };
+}
+function ecrireBase() {
+  const { arch, courant } = partagerBase();
+  // les archives d'abord : en cas de coupure entre les deux écritures, le chargement retire les doublons
+  for (const m of Object.keys(arch)) {
+    const a = arch[m];
+    const derT = a.tickets.length ? a.tickets[a.tickets.length - 1].num : 0, derJ = a.journal.length ? a.journal[a.journal.length - 1].ts : 0;
+    const sig = a.tickets.length + '|' + derT + '|' + Object.keys(a.commandes).length + '|' + a.journal.length + '|' + derJ + '|' + archivesTouchees.has(m);
+    if (signaturesArchives[m] === sig && !archivesTouchees.has(m)) continue;
+    const f = path.join(ARCHIVES, 'archive-' + m + '.json');
+    if (signaturesArchives[m] === undefined && fs.existsSync(f)) {
+      // premier passage après démarrage : on ne réécrit que si le contenu a changé
+      try { const ex = JSON.parse(fs.readFileSync(f, 'utf8')); if ((ex.tickets || []).length === a.tickets.length && Object.keys(ex.commandes || {}).length === Object.keys(a.commandes).length && (ex.journal || []).length >= a.journal.length && !archivesTouchees.has(m)) { signaturesArchives[m] = sig; continue; } } catch (e) {}
+    }
+    // le journal ancien n'est gardé qu'en partie en mémoire : on complète avec ce qui est déjà dans le fichier
+    let journalMois = a.journal;
+    try { if (fs.existsSync(f)) { const ex = JSON.parse(fs.readFileSync(f, 'utf8')); const cles = new Set(a.journal.map(e => e.ts + '|' + e.action + '|' + e.detail)); journalMois = (ex.journal || []).filter(e => !cles.has(e.ts + '|' + e.action + '|' + e.detail)).concat(a.journal).sort((x, y) => x.ts - y.ts); } } catch (e) {}
+    ecrireFichier(f, JSON.stringify({ mois: m, tickets: a.tickets, commandes: a.commandes, journal: journalMois }));
+    signaturesArchives[m] = sig; archivesTouchees.delete(m);
+  }
+  ecrireFichier(DB_FILE, JSON.stringify({ ...db, tickets: courant.tickets, commandes: courant.commandes, journal: courant.journal }));
   const b = path.join(BACKUPS, 'caisse-' + dateLocale(Date.now()) + '.json');
   if (!fs.existsSync(b)) {
-    fs.copyFileSync(DB_FILE, b);
+    // sauvegarde du jour : base complète (historique compris), une fois par jour
+    fs.writeFileSync(b, JSON.stringify(db));
     const all = fs.readdirSync(BACKUPS).filter(f => f.endsWith('.json')).sort();
     while (all.length > 90) fs.unlinkSync(path.join(BACKUPS, all.shift()));
   }
@@ -1388,8 +1457,7 @@ async function verifierRaseAuto() {
     }
     saveNow();
     const copie = path.join(BACKUPS, 'rase-auto-' + j.id + '.json');
-    fs.copyFileSync(DB_FILE, copie);
-    const fd = fs.openSync(copie, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    ecrireFichier(copie, JSON.stringify(db)); // base complète, historique compris
     const impression = await imprimer('ticket', raseDoc(r, z));
     if (!impression || !impression.ok) journal(null, 'impression rase auto', String(impression && impression.erreur || 'non confirmée'));
     // Retenter le SMTP pendant dix minutes maximum ; le message reste durablement en file.
@@ -2773,7 +2841,7 @@ const server = http.createServer(async (req, res) => {
         nom = 'sorties'; rows = [['Date', 'Heure', 'Montant', 'Motif', 'Détail', 'Par']];
         for (const s of db.sorties) if (s.date >= du && s.date <= au) rows.push([s.date, heure(s.ts), s.montant, s.motif, s.detail, s.par]);
       } else if (url.pathname === '/export/sauvegarde.json') {
-        saveNow(); res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="caisse-sauvegarde-' + dateLocale(now()) + '.json"' }); return res.end(fs.readFileSync(DB_FILE));
+        saveNow(); res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Disposition': 'attachment; filename="caisse-sauvegarde-' + dateLocale(now()) + '.json"' }); return res.end(JSON.stringify(db));
       } else E('Export inconnu', 404);
       res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + nom + '-' + du + '-' + au + '.csv"' });
       return res.end(csv(rows));
