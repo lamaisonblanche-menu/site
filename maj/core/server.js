@@ -1435,6 +1435,31 @@ async function envoyerAttente() {
 }
 
 setInterval(envoyerAttente, 5 * 60000);
+// 3.20.0 : la rase part à la fermeture, AVANT que le caissier et les serveurs pointent leur départ : dans le mail de
+// rase, ces départs étaient vides et l'appli de gestion comptait « départ non pointé » (moitié de la journée) jusqu'à
+// la rase suivante. Chaque nuit à 4 h 30, une fois tout le monde parti, la caisse envoie un mail
+// « [Caisse MB] Pointages du JJ/MM/AAAA » avec la même ligne DONNEES-POINTAGE (8 jours, départs compris).
+function mailPointages(jour) {
+  const jf = jour.split('-').reverse().join('/');
+  const d = donneesPointage(jour), liste = d.jours[jour] || [];
+  const lignes = liste.slice().sort((a, b) => a.in - b.in).map(p => '  ' + p.nom + ' : arrivée ' + heure(p.in) + ' · départ ' + (p.out ? heure(p.out) : 'NON POINTÉ'));
+  return { sujet: '[Caisse MB] Pointages du ' + jf, texte: 'Pointages de la journée du ' + jf + ' (' + liste.length + ')\n\n' + (lignes.join('\n') || '  aucun') +
+    '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-POINTAGE ' + JSON.stringify(d) + '\n' };
+}
+function verifierMailPointages() {
+  const m = db.config.mail || {};
+  if (!m.actif || !m.user || !m.pass) return;
+  const t = new Date(now()), min = t.getHours() * 60 + t.getMinutes();
+  if (min < 4 * 60 + 30 || min >= 5 * 60) return;
+  const jour = jourServiceTs(now());
+  if (db.mailPointagesJour === jour) return;
+  const x = mailPointages(jour);
+  db.mailPointagesJour = jour;
+  db.mailsAttente.push({ dest: m.dest || m.user, sujet: x.sujet, texte: x.texte, ts: now() });
+  journal(null, 'pointages', 'mail des pointages du ' + jour + ' mis en file');
+  save(); envoyerAttente();
+}
+setInterval(() => { try { verifierMailPointages(); } catch (e) { console.error(e); } }, 60000);
 let raseAutoBusy = false, raseAutoReport = 0, raseAutoAverti = '';
 async function verifierRaseAuto() {
   const cfg = db.config.raseAuto || {};
@@ -1871,9 +1896,20 @@ function cleOperation(u, operation) {
 
 const autorisationsPointage = new Map();
 // 3.16.0 : tant qu'aucun caissier n'a pointé son arrivée (pas encore là, ou en retard), chacun pointe seul avec son propre code.
-function caissierPointe() {
-  return db.pointages.some(p => !p.out && now() - p.in < 20 * 3600e3 && peut(db.users.find(x => x.id === p.userId), 'caissier'));
+// 3.20.0 : un pointage « ouvert » ne compte que pour la journée de service en cours (avant 5 h = la veille).
+// Avant, la fenêtre était de 20 h : un départ oublié la veille transformait l'ARRIVÉE du lendemain en départ, puis le
+// vrai départ du soir en nouvelle arrivée (tout décalé, départ « jamais mis à jour »). Un caissier qui avait oublié son
+// départ bloquait aussi le pointage libre du matin.
+function pointageOuvert(userId) {
+  const js = jourServiceTs(now());
+  return db.pointages.filter(p => p.userId === userId && !p.out && p.in <= now() && jourServiceTs(p.in) === js).sort((a, b) => b.in - a.in)[0] || null;
 }
+function caissierPointe() {
+  const js = jourServiceTs(now());
+  return db.pointages.some(p => !p.out && jourServiceTs(p.in) === js && peut(db.users.find(x => x.id === p.userId), 'caissier'));
+}
+// 3.20.0 : délai anti double pointage (badge lu deux fois, double appui, connexion lente puis nouvel essai)
+const PT_DOUBLON_MS = 3 * 60000;
 const routes = {
   'POST /api/login': (b, _u, req) => {
     const u = parCode(b.badge || b.pin);
@@ -2528,12 +2564,18 @@ const routes = {
     const u = parCode(b.badge || b.pin);
     if (!u) { echecAcces(cle); E(b.badge ? 'Badge inconnu' : 'Code incorrect', 401); }
     succesAcces(cle);
-    const ouvert = db.pointages.find(p => p.userId === u.id && !p.out && now() - p.in < 20 * 3600e3);
-    let type, duree = 0;
+    const ouvert = pointageOuvert(u.id);
+    let type, duree = 0, oubli = null;
     if (ouvert) {
-      if (now() - ouvert.in < 60000) E(u.nom + ' : arrivée déjà pointée à ' + heure(ouvert.in));
+      if (now() - ouvert.in < PT_DOUBLON_MS) E(u.nom + ' : arrivée déjà pointée à ' + heure(ouvert.in) + ' (rien n’a changé)');
       ouvert.out = now(); type = 'depart'; duree = Math.round((ouvert.out - ouvert.in) / 60000);
     } else {
+      // départ pointé il y a moins de 3 min : c'est un doublon, pas une nouvelle arrivée
+      const dernier = db.pointages.filter(p => p.userId === u.id && p.out).sort((a, b) => b.out - a.out)[0];
+      if (dernier && now() - dernier.out < PT_DOUBLON_MS && now() >= dernier.out) E(u.nom + ' : départ déjà pointé à ' + heure(dernier.out) + ' (rien n’a changé)');
+      // départ d'une journée précédente jamais pointé : on le signale (à corriger dans Gestion → Pointage)
+      const vieux = db.pointages.filter(p => p.userId === u.id && !p.out && jourServiceTs(p.in) !== jourServiceTs(now())).sort((a, b) => b.in - a.in)[0];
+      if (vieux && now() - vieux.in < 3 * 864e5) oubli = { jour: jourServiceTs(vieux.in), arrivee: heure(vieux.in) };
       db.seq.pointage++;
       // 3.14.0 : le caissier coche « Arrivé avant le caissier » (l'employé était là avant lui). Simple marque : le retard reste calculé pareil.
       // 3.16.0 : sans caissier pointé, l'arrivée d'un non-caissier est marquée automatiquement
@@ -2544,7 +2586,18 @@ const routes = {
     const avc = type === 'arrivee' && (!!b.avantCaissier || (sansCaissier && !peut(u, 'caissier')));
     journal(u, 'pointage', (type === 'arrivee' ? 'arrivée' : 'départ') + (avc ? ' (arrivé avant le caissier)' : '') + (accord.caissier ? ' · autorisé par ' + accord.caissier : ' · sans caissier (aucun caissier pointé)'));
     save();
-    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier, avantCaissier: avc, sansCaissier };
+    if (oubli) journal(u, 'pointage', 'départ non pointé le ' + oubli.jour.split('-').reverse().join('/') + ' (arrivée ' + oubli.arrivee + ')');
+    return { nom: u.nom, type, heure: heure(now()), duree, autorisePar: accord.caissier, avantCaissier: avc, sansCaissier, ...(oubli ? { oubli } : {}) };
+  },
+  'POST /api/admin/mail-pointages': (b, u) => {
+    if (!peut(u, 'admin')) E('Réservé au responsable', 403);
+    const m = db.config.mail || {};
+    if (!m.actif || !m.user || !m.pass) E('Mail non configuré (Réglages)');
+    const jour = /^\d{4}-\d{2}-\d{2}$/.test(b.jour || '') ? b.jour : jourServiceTs(now());
+    const x = mailPointages(jour);
+    db.mailsAttente.push({ dest: m.dest || m.user, sujet: x.sujet, texte: x.texte, ts: now() });
+    journal(u, 'pointages', 'mail des pointages du ' + jour + ' envoyé à la main');
+    save(); envoyerAttente(); return {};
   },
   'GET /api/pointage/etat': (_b, _u, req) => {
     const ip = String((req && req.socket && req.socket.remoteAddress) || '');

@@ -168,18 +168,32 @@ async function majPointageLibre() {
   try { const r = await api('/api/pointage/etat'); S.ptLibre = !r.caissierPointe; } catch { S.ptLibre = false; }
   if (S.pointage && S.view === 'login') render();
 }
+// 3.20.0 : un seul pointage à la fois. Avant, un badge lu deux fois ou un double appui envoyait une 2e demande :
+// le message « Code du caissier incorrect » remplaçait le « Au revoir », l'employé recommençait et son départ
+// devenait une nouvelle arrivée. Après un pointage réussi, on ignore aussi la saisie 2,5 s.
+function msgPointage(r) {
+  const h = r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '';
+  const oubli = r.oubli ? '<br><small>⚠ Départ du ' + esc(r.oubli.jour.split('-').reverse().slice(0, 2).join('/')) + ' non pointé : à signaler au responsable</small>' : '';
+  return { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') + oubli : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h) };
+}
 async function pointer(cred) {
   pin = '';
+  if (S.ptEnCours || Date.now() < (S.ptPause || 0)) return;
+  S.ptEnCours = true;
+  try { await pointerSuite(cred); } finally { S.ptEnCours = false; }
+}
+async function pointerSuite(cred) {
+  if (S.ptLibre == null) await majPointageLibre(); // état pas encore connu : on attend la réponse au lieu de deviner
   try {
     if (!S.pointageAutorisation && S.ptLibre) {
       // 3.16.0 : aucun caissier pointé → l'employé pointe seul avec son code
       try {
         const r = await api('/api/pointage', { ...cred });
-        S.pointeMsg = { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + (r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '')) };
+        S.pointeMsg = msgPointage(r); S.ptPause = Date.now() + 2500;
         bip(1);
       } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; majPointageLibre(); }
       render();
-      clearTimeout(S._pt); S._pt = setTimeout(() => { S.pointeMsg = null; S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; if (S.view === 'login') render(); }, 5000);
+      clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
       return;
     }
     if (!S.pointageAutorisation) {
@@ -196,12 +210,11 @@ async function pointer(cred) {
     clearTimeout(S._autorisationTimer);
     const avantCaissier = !!S.ptAvant; S.ptAvant = false;
     const r = await api('/api/pointage', { ...cred, autorisation, avantCaissier });
-    const h = r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '';
-    S.pointeMsg = { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h) };
+    S.pointeMsg = msgPointage(r); S.ptPause = Date.now() + 2500;
     bip(1);
-  } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; }
+  } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; majPointageLibre(); }
   render();
-  clearTimeout(S._pt); S._pt = setTimeout(() => { S.pointeMsg = null; S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; if (S.view === 'login') render(); }, 5000);
+  clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
 }
 async function login(cred) {
   if (!cred) { cred = { pin }; }
@@ -1093,7 +1106,7 @@ const A = window.A = {
   },
   pinTouch(k) { A.pin(k); },
   reporterRase() { act(async () => { await api('/api/rase-auto/reporter', {}); toast('Rase reportée de 30 minutes'); await refresh(); }); },
-  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; S.ptLibre = false; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); if (on) majPointageLibre(); },
+  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; S.ptLibre = null; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); if (on) majPointageLibre(); },
   codeChanger(id) {
     const x = (S.codes || []).find(y => y.id === id); if (!x) return;
     modal(mh('Nouveau code pour ' + esc(x.nom)) + `<div class="field"><label>Nouveau code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>

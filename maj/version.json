@@ -1,11 +1,11 @@
 {
- "version": "3.19.0",
- "date": "2026-12-05T15:45:56.544Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.20.0",
+ "date": "2026-12-07T09:09:04.095Z",
+ "notes": "3.20.0 : pointage fiable (départs, doublons, mail des pointages)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "3ce8f3a8611eb39f32d5cd41348b33031f40e1a80e481d38f251061a9ce9325a"
+   "sha256": "402b76f1cf3beb2ea2aa062ba54cd1fd4c6a9e514b9346df942bbb3a3ab04a0c"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "5c4d1a5842f19a621619f49d42555540ea48e2a1419aad84e0df7fb31f817fdd"
+   "sha256": "147895d4b2235dc8f1b5abadcfb0e714b1ce8a51b2ba8144be6205af4ec4937b"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "f0f57663f826507eed9d2011527ae9cdf668b0608f34d806c23b4b122a4e7449"
+   "sha256": "abe1d27e39c6252487b80b1fce1cae325ba03fa13a97dd57e638e61190c4821f"
   },
   {
    "chemin": "suivi.js",
