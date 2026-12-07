@@ -1420,6 +1420,8 @@ const A = window.A = {
   np(id, k) {
     let v = npv[id] || '';
     if (k === '⌫') v = v.slice(0, -1); else if (v.length < 9) v = (v + k).replace(/^0+/, '');
+    // 3.19.2 : à la rase, « 0 » doit pouvoir être tapé (journée sans espèces à retirer) ; sinon « Clôturer » restait grisé
+    if (id === 'rase' && v === '' && /^0+$/.test(k)) v = '0';
     npv[id] = v; window.__np[id](v);
   },
   sortie() {
@@ -1472,6 +1474,7 @@ const A = window.A = {
       modal(mh('Rase de fin de journée') + `
       ${r.tablesOuvertes ? `<p class="pill bad" style="display:block;padding:10px;border-radius:10px">⚠ Il reste ${r.tablesOuvertes} table(s) ouverte(s) pour ${da(r.montantOuvert)}. Encaissez-les d’abord.</p>` : ''}
       <table class="l"><tr><td>Espèces encaissées</td><td class="r num">${da(r.especes)}</td></tr><tr><td>− Sorties de caisse</td><td class="r num">${da(r.totalSorties)}</td></tr>
+      ${r.manquesOuverts ? `<tr><td>− Manques sur additions non complétés (retenue sur la paie)</td><td class="r num">${da(r.manquesOuverts)}</td></tr>` : ''}
       <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(r.aRemettre)}</b></td></tr>
       ${r.cheque ? `<tr><td class="muted">Chèques à remettre avec la rase (non comptés dans les espèces)</td><td class="r num muted">${da(r.cheque)}</td></tr>` : ''}
       ${r.tpe ? `<tr><td class="muted">Carte TPE (à vérifier avec le ticket du terminal)</td><td class="r num muted">${da(r.tpe)}</td></tr>` : ''}</table>

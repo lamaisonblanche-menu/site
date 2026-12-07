@@ -1444,11 +1444,21 @@ async function envoyerAttente() {
 
 setInterval(envoyerAttente, 5 * 60000);
 let raseAutoBusy = false, raseAutoReport = 0, raseAutoAverti = '';
+let raseAutoJour = '';
+// 3.19.2 : une vente « nouvelle » après l'heure de la rase automatique = le service continue, la rase se fera à la main.
+// Le ticket d'une table déjà ouverte AVANT cette heure ne compte pas : c'est justement la table que la rase attendait
+// (report de 30 min). Avant, encaisser cette dernière table annulait la rase automatique pour toute la nuit : la journée
+// restait ouverte et les ventes du lendemain s'ajoutaient à celles de la veille (une seule rase pour deux jours).
+function venteApresRase(j, debut) {
+  return db.tickets.some(t => { if (t.jour !== j.id || !(t.ts > debut)) return false; const c = db.commandes[t.cmdId]; return !(c && c.ouverte < debut); });
+}
 async function verifierRaseAuto() {
   const cfg = db.config.raseAuto || {};
   if (raseAutoBusy || !cfg.actif || !/^([01]\d|2[0-3]):[0-5]\d$/.test(cfg.heure || '')) return;
   const j = jourCourant(false);
   if (!j || j.clos || j.rase) return;
+  // 3.19.2 : les reports appartiennent à une journée ; une rase faite à la main entre-temps ne retarde plus la nuit suivante
+  if (raseAutoJour !== j.id) { raseAutoJour = j.id; raseAutoReport = 0; }
   const d = new Date(), [h, m] = cfg.heure.split(':').map(Number);
   const debut = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
   if (j.ouvert > debut) return;
@@ -1457,7 +1467,7 @@ async function verifierRaseAuto() {
   // et mélangeait les ventes du matin avec la journée de la veille. Hors de cette fenêtre, la rase se fait à la main.
   // 3.7.8 : plus de limite de 6 h. Si le PC était éteint à l'heure de la rase, elle se fait dès qu'il redémarre,
   // tant qu'aucun ticket n'a été encaissé depuis l'heure de la rase (sinon les ventes du jour seraient mélangées : rase à la main).
-  if (db.tickets.some(t => t.jour === j.id && t.ts > debut)) return;
+  if (venteApresRase(j, debut)) return;
   const echeance = debut + raseAutoReport * 1800000;
   if (now() < echeance) {
     if (echeance - now() <= 300000 && raseAutoAverti !== String(echeance)) {
@@ -1754,9 +1764,9 @@ function etatPublic(u) {
       if (!cfg.actif || !j || j.clos || j.rase) return null;
       const d = new Date(), [h, m] = String(cfg.heure || '02:00').split(':').map(Number);
       const base = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
-      if (j.ouvert > base || db.tickets.some(t => t.jour === j.id && t.ts > base)) return null;
-      const ts = base + raseAutoReport * 1800000;
-      return { ts, dansCinqMinutes: ts - now() <= 300000, report: raseAutoReport };
+      if (j.ouvert > base || venteApresRase(j, base)) return null;
+      const report = raseAutoJour === j.id ? raseAutoReport : 0, ts = base + report * 1800000;
+      return { ts, dansCinqMinutes: ts - now() <= 300000, report };
     })(),
     categories: db.categories.slice().sort((a, b) => a.ordre - b.ordre),
     produits: db.produits,
@@ -2443,6 +2453,7 @@ const routes = {
     if (!db.config.raseAuto || !db.config.raseAuto.actif) E('Rase automatique désactivée');
     const j = jourCourant(false);
     if (!j || j.clos || j.rase || raseAutoBusy) E('Aucune rase à reporter');
+    if (raseAutoJour !== j.id) { raseAutoJour = j.id; raseAutoReport = 0; }
     raseAutoReport++;
     journal(u, 'rase automatique reportée', 'Report manuel de 30 minutes');
     save();

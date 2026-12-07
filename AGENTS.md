@@ -436,3 +436,19 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   n'importe qui peut pointer avec le code d'un collègue (choix de 3.16.0).
 - Rappels en attente de Manil : codes de l'équipe lisibles dans le dépôt public (les changer depuis l'écran « Codes », vérifier que le responsable
   n'est plus 1234) ; code du responsable au-dessus d'un seuil de remise ; « mauvaise caisse » (3.15.1) : séparer le Wi-Fi des clients du réseau de la caisse.
+
+### 3.19.2 (07/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-07`, PR à valider par Manil ; contient la 3.19.1 et remplace la PR #37)
+- Aucun changement sur `caisse` depuis le 05/12 : relecture par rotation (encaissement, remises, manques, sorties, rase, rase automatique, pointage, codes, carte).
+- BUG corrigé (rase automatique, `verifierRaseAuto`) : une table encore ouverte à l'heure de la rase la reportait de 30 min, mais dès que cette
+  table était encaissée (ticket après l'heure de la rase), la rase automatique était abandonnée pour toute la nuit : la journée restait ouverte
+  et les ventes du lendemain s'ajoutaient à celles de la veille (une seule rase et un seul mail pour deux jours). `venteApresRase(j, debut)` :
+  seul le ticket d'une commande OUVERTE APRÈS l'heure de la rase (le service continue) fait attendre la rase à la main ; le ticket d'une table
+  ouverte avant ne compte plus. Même règle pour `raseAutoEtat` (bandeau). Les reports sont rattachés à la journée (`raseAutoJour`) : une rase
+  faite à la main ne retarde plus la rase automatique de la nuit suivante.
+- Fenêtre « Rase de fin de journée » : ligne « − Manques sur additions non complétés » (depuis 3.19.0 le total affiché ne correspondait plus
+  aux deux lignes au-dessus) ; le pavé accepte « 0 » (journée sans espèces à retirer : « Clôturer » restait grisé).
+- Test : `app/tests/analyse-3.19.2.test.js` (utilise `fausse-heure.js`, dure environ 1 min).
+- Vu, non changé : `verifierLignes` ignore sans message un article supprimé de la carte pendant qu'un écran l'a encore en brouillon ;
+  espèces à retirer négatives (sorties > espèces du jour) impossibles à taper à la rase (le caissier tape 0 et l'écart s'affiche).
+- Rappels en attente de Manil : codes de l'équipe lisibles dans le dépôt public, seuil de remise avec code du responsable, manques sur tickets
+  payés par carte ou chèque retirés des espèces attendues.
