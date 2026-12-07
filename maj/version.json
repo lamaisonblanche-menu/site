@@ -1,11 +1,11 @@
 {
- "version": "3.19.0",
- "date": "2026-12-05T15:45:56.544Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.19.2",
+ "date": "2026-12-07T02:56:21.664Z",
+ "notes": "Rase automatique qui se fait bien après l'encaissement de la dernière table, écran de rase (manques, zéro), réservations après minuit, manques sur ticket annulé, codes protégés",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "3ce8f3a8611eb39f32d5cd41348b33031f40e1a80e481d38f251061a9ce9325a"
+   "sha256": "4df2a8d73bbc18e9fd2f0159599b77632c648145cf532cce4b41600799da096a"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "5c4d1a5842f19a621619f49d42555540ea48e2a1419aad84e0df7fb31f817fdd"
+   "sha256": "7367ec4bb854c3588256b77193b40f4ecd99e17979ac77468e8c02287ede2a20"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "f0f57663f826507eed9d2011527ae9cdf668b0608f34d806c23b4b122a4e7449"
+   "sha256": "2dbc12f9f22092e1a218dcdb923c061deef3ecaa7d535725d76ef6efc86d0e39"
   },
   {
    "chemin": "suivi.js",
