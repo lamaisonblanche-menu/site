@@ -1,7 +1,7 @@
 {
  "version": "3.20.1",
- "date": "2026-12-08T13:16:57.608Z",
- "notes": "Pointage : le mail des pointages de la veille part au démarrage si le PC était éteint à 4 h 30",
+ "date": "2026-12-08T13:17:09.249Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
