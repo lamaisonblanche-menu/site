@@ -426,3 +426,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Départ seul : pas de retard calculé (`avecPlanning`), « arrivée non pointée » dans Gestion → Pointage (taper l'heure d'arrivée enlève la marque), « non pointée » dans l'export, `arriveeManquante` envoyé dans DONNEES-POINTAGE. Appli de gestion (pointage.js) : « Arrivée non pointée (½ journée) », pardonnable comme un oubli de départ.
 - Pendant 3 jours après la réparation (`db.ptLongJusqua`), DONNEES-POINTAGE couvre 16 jours au lieu de 8, pour que l'appli reçoive les jours réparés plus anciens.
 - Vérifié sur les vrais pointages du 28/11 au 07/12 (copie de l'appli de gestion) : ~45 corrections (Mustapha, Moh, Said, Walid, Imad, Wafi, Nabil, Hacene, Kamel, Zahir, Ahmed, Lotfi…).
+
+### 3.21.1 (08/12/2026, Claude) — code du responsable
+- Migration `db.codeResp3211` : responsable(s) avec le code 1504 → 1305 (demande de Manil). Rien si 1305 est déjà pris ; noté au journal.

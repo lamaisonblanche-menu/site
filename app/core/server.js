@@ -599,6 +599,15 @@ function reparerPointages() {
   }
   return faits;
 }
+// 3.21.1 (demande de Manil, 08/12/2026) : code du responsable 1504 → 1305.
+if (!db.codeResp3211) {
+  const r = db.users.filter(u => u.role === 'admin' && String(u.pin) === '1504');
+  const pris = db.users.some(u => u.actif && String(u.pin) === '1305' && !r.includes(u));
+  if (r.length && !pris) { for (const u of r) u.pin = '1305'; db.journal.push({ ts: Date.now(), user: '-', action: 'code du responsable changé (3.21.1)', detail: r.map(u => u.nom).join(', ') }); }
+  else db.journal.push({ ts: Date.now(), user: '-', action: 'code du responsable NON changé (3.21.1)', detail: pris ? '1305 déjà pris par un autre compte' : 'aucun responsable avec le code 1504' });
+  db.codeResp3211 = true;
+  setTimeout(() => saveNow(), 0);
+}
 if (!db.pointage3210) {
   const faits = reparerPointages();
   db.journal.push({ ts: Date.now(), user: '-', action: 'pointages réparés (3.21.0)', detail: faits.length + ' correction(s) : ' + faits.join(' ; ') });
