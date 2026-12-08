@@ -1,7 +1,7 @@
 {
  "version": "3.21.0",
- "date": "2026-12-08T13:21:08.257Z",
- "notes": "Pointage : réparation automatique des pointages décalés (départs du soir pris pour des arrivées)",
+ "date": "2026-12-08T13:21:18.774Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
