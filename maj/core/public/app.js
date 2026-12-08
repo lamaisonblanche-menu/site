@@ -275,12 +275,26 @@ function verifierInactivite() {
     // 3.13.2 (demande du gérant) : à la caisse principale aussi, un caissier ou le responsable revient à l'écran
     // du code (avant : simple retour au plan, et n'importe qui pouvait ouvrir une table sous son nom).
     // Fenêtre ouverte (ex. encaissement, compte des billets) : 2 min au lieu de 30 s.
-    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden);
+    // 3.19.1 : écran « Réservations obligatoires » (le caissier est au téléphone avec le client, le numéro est à l'écran) : 2 min aussi.
+    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden) || !!S.etat.resasAFaire;
     if (!fenetre || Date.now() - lastTouch >= VEILLE_FENETRE_SEC * 1000) { garderBrouillon(); logout(); return; }
   }
   const c = $('#clock'); if (c) c.textContent = hm(Date.now());
 }
 setInterval(verifierInactivite, 1000);
+// 3.20.1 : l'écran de pointage ne reste jamais ouvert tout seul. Depuis 3.20.0, après une erreur (code faux, « déjà pointé »)
+// il restait en mode pointage sans limite : la personne suivante qui tapait son code pour ouvrir la caisse pointait à la place
+// (un départ enregistré en plein service). Sans appui pendant 30 s (60 s quand le caissier vient d'autoriser), retour à « Caisse ».
+const POINTAGE_VEILLE_SEC = 30;
+function verifierPointageOublie() {
+  if (!S.pointage || S.ptEnCours || (S.etat && S.view !== 'login')) return;
+  const sec = S.pointageAutorisation ? 60 : POINTAGE_VEILLE_SEC;
+  if (Date.now() - lastTouch < sec * 1000) return;
+  clearTimeout(S._pt); clearTimeout(S._autorisationTimer);
+  S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; S.pointeMsg = null; pin = '';
+  render();
+}
+setInterval(verifierPointageOublie, 1000);
 
 // ------------------------------------------------------------ Barre du haut
 function topbar() {
@@ -944,11 +958,10 @@ function admReglages() {
     <div class="field"><label>Lien du QR code imprimé en bas du ticket et de l’addition (vide = pas de QR code)</label><input value="${esc(c.qrLien || '')}" onchange="adm.cfg.qrLien=this.value.trim()"></div>
     <div class="field"><label>Texte sous le QR code</label><input value="${esc(c.qrTexte || '')}" onchange="adm.cfg.qrTexte=this.value"></div>
     <button class="btn" onclick="A.testPrint('ticket')">Imprimer un ticket d’essai</button></div>
-  <div class="panel"><h3>Clôture Z et extinction nocturnes</h3>
-    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule puis éteint le PC. Si la rase a déjà été faite, le PC s’éteint simplement. Les tables ouvertes repoussent la clôture de 30 minutes. Le montant des espèces ne sera pas inventé. Le PC principal Windows peut s'éteindre après sauvegarde.</p>
+  <div class="panel"><h3>Rase automatique de nuit</h3>
+    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule (sans compter les espèces : le comptage reste à faire). Les tables ouvertes repoussent la clôture de 30 minutes. La caisse n’éteint jamais le PC : il reste allumé.</p>
     <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).actif ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),actif:this.checked}"> Activer la rase automatique</label>
     <div class="field"><label>Heure de la clôture</label><input type="time" value="${esc((c.raseAuto || {}).heure || '02:00')}" onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),heure:this.value}"></div>
-    <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).extinction !== false ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),extinction:this.checked}"> Éteindre le PC Windows principal après sauvegarde</label>
     <button class="btn dark" onclick="A.saveCfg()">Enregistrer</button></div>
   <div class="panel"><h3>Envoi automatique de la rase</h3>
     <p class="muted">Après chaque rase, la caisse envoie le rapport par mail. Il est ensuite rangé automatiquement dans l’appli de gestion. Il faut un « mot de passe d’application » Gmail (16 lettres), pas le mot de passe habituel.</p>
@@ -1433,6 +1446,8 @@ const A = window.A = {
   np(id, k) {
     let v = npv[id] || '';
     if (k === '⌫') v = v.slice(0, -1); else if (v.length < 9) v = (v + k).replace(/^0+/, '');
+    // 3.19.2 : à la rase, « 0 » doit pouvoir être tapé (journée sans espèces à retirer) ; sinon « Clôturer » restait grisé
+    if (id === 'rase' && v === '' && /^0+$/.test(k)) v = '0';
     npv[id] = v; window.__np[id](v);
   },
   sortie() {
@@ -1485,6 +1500,7 @@ const A = window.A = {
       modal(mh('Rase de fin de journée') + `
       ${r.tablesOuvertes ? `<p class="pill bad" style="display:block;padding:10px;border-radius:10px">⚠ Il reste ${r.tablesOuvertes} table(s) ouverte(s) pour ${da(r.montantOuvert)}. Encaissez-les d’abord.</p>` : ''}
       <table class="l"><tr><td>Espèces encaissées</td><td class="r num">${da(r.especes)}</td></tr><tr><td>− Sorties de caisse</td><td class="r num">${da(r.totalSorties)}</td></tr>
+      ${r.manquesOuverts ? `<tr><td>− Manques sur additions non complétés (retenue sur la paie)</td><td class="r num">${da(r.manquesOuverts)}</td></tr>` : ''}
       <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(r.aRemettre)}</b></td></tr>
       ${r.cheque ? `<tr><td class="muted">Chèques à remettre avec la rase (non comptés dans les espèces)</td><td class="r num muted">${da(r.cheque)}</td></tr>` : ''}
       ${r.tpe ? `<tr><td class="muted">Carte TPE (à vérifier avec le ticket du terminal)</td><td class="r num muted">${da(r.tpe)}</td></tr>` : ''}</table>
