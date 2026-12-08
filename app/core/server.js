@@ -1450,9 +1450,12 @@ function verifierMailPointages() {
   const m = db.config.mail || {};
   if (!m.actif || !m.user || !m.pass) return;
   const t = new Date(now()), min = t.getHours() * 60 + t.getMinutes();
-  if (min < 4 * 60 + 30 || min >= 5 * 60) return;
-  const jour = jourServiceTs(now());
-  if (db.mailPointagesJour === jour) return;
+  // 3.20.1 : si le PC était éteint à 4 h 30, le mail de la veille part dès qu'il est rallumé (avant : jamais envoyé)
+  let jour;
+  if (min >= 4 * 60 + 30 && min < 5 * 60) jour = jourServiceTs(now());
+  else if (min >= 5 * 60) jour = jourServiceTs(now() - 864e5);
+  else return;
+  if (db.mailPointagesJour && db.mailPointagesJour >= jour) return;
   const x = mailPointages(jour);
   db.mailPointagesJour = jour;
   db.mailsAttente.push({ dest: m.dest || m.user, sujet: x.sujet, texte: x.texte, ts: now() });
