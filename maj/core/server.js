@@ -418,6 +418,7 @@ function planningDuJour(userId, ts) {
 // service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
   const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
+  if (p.arriveeManquante) return { ...p, prevu: pl.repos ? 'repos' : pl.texte };
   if (pl.repos) return { ...p, prevu: 'repos' };
   const jour = dateLocale(p.in);
   if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
@@ -556,6 +557,53 @@ if (!db.fraisier3141) {
   else if (cat) db.produits.push({ id: 'ps-fraisier', nom: 'Fraisier', prix: 1000, cat: cat.id, actif: true, options: [], stock: null });
   if (ex || cat) db.journal.push({ ts: Date.now(), user: '-', action: 'plat ajouté (3.14.1)', detail: 'Fraisier 1000 DA' });
   db.fraisier3141 = true;
+  setTimeout(() => saveNow(), 0);
+}
+// 3.21.0 (demande de Manil : « corrige tout ») : réparation des pointages décalés par le bug corrigé en 3.20.0.
+// Signature du bug : un pointage dont l'arrivée et le départ sont sur deux journées de service différentes
+// (ex. « arrivée 06/12 17:05 → départ 07/12 09:12 ») : l'« arrivée » était en fait le DÉPART du soir et le « départ »
+// était l'ARRIVÉE du lendemain. On remet chaque heure à sa place :
+//  - l'heure du soir ferme l'arrivée restée ouverte ce jour-là, sinon devient un « départ seul » (arrivée non pointée :
+//    in = out = heure du départ, arriveeManquante: true) ;
+//  - l'heure du matin devient l'arrivée du jour (sauf si l'employé a repointé dans les 3 min : doublon) ;
+//  - deux pointages ouverts le même jour = arrivée puis départ ; un pointage ouvert seul, à 21 h ou plus (ou avant 5 h),
+//    sur une journée passée, est un départ seul (personne ne commence à 22 h).
+// Les pointages déjà corrigés à la main (champ corrige) ne sont jamais touchés. Tout est noté dans le journal.
+function reparerPointages() {
+  const P = db.pointages, faits = [], hTs = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const jf = t => jourServiceTs(t).split('-').reverse().slice(0, 2).join('/');
+  const nouveau = (r, x) => { db.seq.pointage++; const n = { id: 'P' + db.seq.pointage, userId: r.userId, nom: r.nom, ...x, repare: '3.21.0' }; P.push(n); return n; };
+  for (let garde = 0; garde < 5000; garde++) {
+    const R = P.filter(p => p.out && !p.corrige && !p.arriveeManquante && jourServiceTs(p.in) !== jourServiceTs(p.out)).sort((a, b) => a.in - b.in)[0];
+    if (!R) break;
+    const tDep = R.in, tArr = R.out;
+    P.splice(P.indexOf(R), 1);
+    const ouvert = P.filter(p => p.userId === R.userId && !p.out && !p.corrige && p.in < tDep && jourServiceTs(p.in) === jourServiceTs(tDep)).sort((a, b) => b.in - a.in)[0];
+    if (ouvert) { ouvert.out = tDep; ouvert.repare = '3.21.0'; }
+    else nouveau(R, { in: tDep, out: tDep, arriveeManquante: true });
+    const doublon = P.find(p => p.userId === R.userId && p.in >= tArr && p.in - tArr < 3 * 60000);
+    if (doublon) { if (!doublon.corrige) { doublon.in = tArr; doublon.repare = '3.21.0'; } }
+    else nouveau(R, { in: tArr, out: null });
+    faits.push(R.nom + ' ' + jf(tDep) + ' : départ ' + hTs(tDep) + ' / ' + jf(tArr) + ' : arrivée ' + hTs(tArr));
+  }
+  const aujourdhui = jourServiceTs(Date.now()), parJour = {};
+  for (const p of P) if (!p.corrige) (parJour[p.userId + '|' + jourServiceTs(p.in)] = parJour[p.userId + '|' + jourServiceTs(p.in)] || []).push(p);
+  for (const [k, l] of Object.entries(parJour)) {
+    if (k.endsWith('|' + aujourdhui)) continue;
+    l.sort((a, b) => a.in - b.in);
+    for (let i = 0; i + 1 < l.length; i++) {
+      const a = l[i], b = l[i + 1];
+      if (!a.out && !b.out && !b.arriveeManquante) { a.out = b.in; a.repare = '3.21.0'; P.splice(P.indexOf(b), 1); l.splice(i + 1, 1); i--; faits.push(a.nom + ' ' + jf(a.in) + ' : ' + hTs(a.out) + ' = départ'); }
+    }
+    if (l.length === 1 && !l[0].out) { const h = new Date(l[0].in).getHours(); if (h >= 21 || h < 5) { l[0].out = l[0].in; l[0].arriveeManquante = true; l[0].repare = '3.21.0'; faits.push(l[0].nom + ' ' + jf(l[0].in) + ' : ' + hTs(l[0].in) + ' = départ (arrivée non pointée)'); } }
+  }
+  return faits;
+}
+if (!db.pointage3210) {
+  const faits = reparerPointages();
+  db.journal.push({ ts: Date.now(), user: '-', action: 'pointages réparés (3.21.0)', detail: faits.length + ' correction(s) : ' + faits.join(' ; ') });
+  db.pointage3210 = true;
+  if (faits.length) db.ptLongJusqua = jourServiceTs(Date.now() + 3 * 864e5); // pendant 3 jours, les mails renvoient 16 jours (réparations plus anciennes que 8 jours)
   setTimeout(() => saveNow(), 0);
 }
 // Pavlova (version 3.9.6) : le bon sort en cuisine et au comptoir (bar), plus sur l'imprimante asiatique
@@ -1306,11 +1354,12 @@ function envoyerRase(j, r, rase) {
 function jourServiceTs(ts) { return dateLocale(ts - 5 * 3600e3); }
 function donneesPointage(dateFin) {
   const fin = new Date(dateFin + 'T12:00'), jours = [];
-  for (let k = 7; k >= 0; k--) { const d = new Date(fin); d.setDate(d.getDate() - k); jours.push(dateLocale(d.getTime())); }
+  const nb = db.ptLongJusqua && jourServiceTs(Date.now()) <= db.ptLongJusqua ? 15 : 7;
+  for (let k = nb; k >= 0; k--) { const d = new Date(fin); d.setDate(d.getDate() - k); jours.push(dateLocale(d.getTime())); }
   const parJour = {}; for (const x of jours) parJour[x] = [];
   for (const p of db.pointages || []) {
     const js = jourServiceTs(p.in); if (!parJour[js]) continue;
-    parJour[js].push({ id: p.id, userId: p.userId, nom: p.nom, in: p.in, out: p.out || null, ...(p.avantCaissier ? { avantCaissier: true } : {}), ...(p.corrige ? { corrige: p.corrige } : {}) });
+    parJour[js].push({ id: p.id, userId: p.userId, nom: p.nom, in: p.in, out: p.out || null, ...(p.avantCaissier ? { avantCaissier: true } : {}), ...(p.arriveeManquante ? { arriveeManquante: true } : {}), ...(p.corrige ? { corrige: p.corrige } : {}) });
   }
   const planning = {};
   for (const [uid, sem] of Object.entries(db.planning || {})) { const u = db.users.find(x => x.id === uid); if (u) planning[u.nom] = sem; }
@@ -2646,6 +2695,7 @@ const routes = {
         const p = db.pointages[i], tin = b.in ? +b.in : p.in, tout = b.out ? +b.out : null;
         if (!ok(tin) || (tout !== null && !ok(tout))) E('Heure invalide');
         if (tout !== null && tout < tin) E('Le départ est avant l\'arrivée');
+        if (b.in && +b.in !== p.in) delete p.arriveeManquante;
         p.in = tin; p.out = tout; p.corrige = u.nom;
       }
     }
@@ -2978,7 +3028,7 @@ const server = http.createServer(async (req, res) => {
       } else if (url.pathname === '/export/pointages.csv') {
         nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)', 'Arrivé avant le caissier']];
         // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, p.arriveeManquante ? 'non pointée' : heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {
