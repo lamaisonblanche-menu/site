@@ -1,11 +1,11 @@
 {
- "version": "3.20.0",
- "date": "2026-12-07T09:09:23.500Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.20.1",
+ "date": "2026-12-08T02:53:57.671Z",
+ "notes": "Pointage : l'écran ne reste plus bloqué en mode pointage après une erreur. Rase automatique : elle n'est plus abandonnée après l'encaissement de la dernière table. Réservations obligatoires : plus de blocage à minuit. Manques retirés quand le ticket est annulé.",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "402b76f1cf3beb2ea2aa062ba54cd1fd4c6a9e514b9346df942bbb3a3ab04a0c"
+   "sha256": "a92c99696d64b6858386ef4bdd9015f095125a2bb5d547a5df284bfc5dc9f07d"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "147895d4b2235dc8f1b5abadcfb0e714b1ce8a51b2ba8144be6205af4ec4937b"
+   "sha256": "f6db2a698ca34958c7a87b4bd189377e5c4eb6ddc04e87e3555f86715b23ec77"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "abe1d27e39c6252487b80b1fce1cae325ba03fa13a97dd57e638e61190c4821f"
+   "sha256": "1dc3447bc5471abfaa7d4e6681637429c51e0556cccabf25e88d840edce321a9"
   },
   {
    "chemin": "suivi.js",
