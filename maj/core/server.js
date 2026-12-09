@@ -417,11 +417,14 @@ function planningDuJour(userId, ts) {
 // pour une pause (ou par erreur) puis revenait était compté « en retard » de plusieurs heures (retour à 15:30 pour un
 // service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
-  const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
+  // 3.21.2 : un « départ seul » (arrivée non pointée) pointé après minuit appartient à la journée de la veille :
+  // horaire prévu de la veille, et il ne compte pas comme un premier pointage du lendemain (sinon le retard de
+  // l'arrivée de l'après-midi n'était plus calculé).
+  const pl = planningDuJour(p.userId, p.arriveeManquante ? p.in - 5 * 3600e3 : p.in); if (!pl) return p;
   if (p.arriveeManquante) return { ...p, prevu: pl.repos ? 'repos' : pl.texte };
   if (pl.repos) return { ...p, prevu: 'repos' };
   const jour = dateLocale(p.in);
-  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
+  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && !(q.arriveeManquante && jourServiceTs(q.in) !== jour) && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
   const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
   return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
 }
@@ -784,13 +787,17 @@ const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/v
 //  - à tout moment : une réservation du site « à confirmer » bloque la caisse jusqu'à confirmation ou annulation
 //    (« pas de réponse » = rappeler : la caisse se rebloque 30 min plus tard).
 const LIBRE_RESAS = new Set(['POST /api/ruptures/valider', 'POST /api/reservation/appel', 'POST /api/reservations/valider', 'POST /api/reservation/statut', 'POST /api/reservation', 'POST /api/reservations/site', 'POST /api/logout', 'POST /api/produit/stock']);
-function resasDuJour() { const auj = dateLocale(now()); return db.reservations.filter(r => r.date === auj && ['a_confirmer', 'prevue'].includes(r.statut)); }
+// 3.19.1 : « aujourd'hui » = la journée de service (avant 5 h du matin = la veille), comme pour les ruptures. Avant, à minuit
+// la date changeait : le caissier encore en train d'encaisser ou de faire la rase était de nouveau bloqué par l'écran
+// « Réservations obligatoires » (réservations du lendemain) et devait les marquer « appelées » en pleine nuit.
+function jourResas() { return jourRuptures(); }
+function resasDuJour() { const auj = jourResas(); return db.reservations.filter(r => r.date === auj && ['a_confirmer', 'prevue'].includes(r.statut)); }
 function resasABloquer() { return db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now()) && !(r.rappel && r.rappel > now())); }
 // Plein écran seulement à l'ouverture (premier caissier de la journée). Pendant le service, une nouvelle réservation
 // ne bloque pas : bandeau + son sur la caisse (alertes.resas).
 function resasAFaire(u) {
   if (!u || u.role !== 'caissier' || rupturesAFaire(u)) return false;
-  const auj = dateLocale(now());
+  const auj = jourResas();
   if ((db.resasJour || {}).date === auj) return false;
   const reste = resasABloquer().length || resasDuJour().some(r => !r.appel || r.appel.date !== auj);
   if (!reste) { db.resasJour = { date: auj, par: u.nom, ts: now(), nombre: 0, auto: true }; save(); }
@@ -798,6 +805,7 @@ function resasAFaire(u) {
 }
 // 3.13.0 : droit « codes » (créer un employé avec son code, changer le code d'un employé ; jamais le poste ni un responsable)
 // 3.13.3 : le droit « codes » marche aussi pour un serveur / maître d'hôtel (Wael), jamais pour un compte cuisine.
+const refusCodes = new Map(), REFUS_CODES_MAX = 5, REFUS_CODES_FENETRE = 3600000; // 3.13.4 : essais de codes déjà pris, par personne
 function gereCodes(u) { return !!u && (u.role === 'admin' || (u.gereCodes === true && peut(u, 'serveur'))); }
 function pinAdmin(pin) { const u = parCode(pin); return u && u.role === 'admin' ? u : null; }
 // 3.10.0 : maître d'hôtel (maitre) = serveur + réservations + transfert de tables, sans argent ni annulation
@@ -1021,10 +1029,13 @@ function essaiReseau(p, buf, verifier) {
   const cle = p.ip + ':' + (+p.port || 9100);
   return new Promise(resolve => {
     const sock = net.connect({ host: p.ip, port: +p.port || 9100 });
-    let fini = false, connecte = false, ecrit = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
+    let fini = false, connecte = false, ecrit = false, parti = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
     const fin = r => { if (fini) return; fini = true; clearTimeout(attente); try { sock.destroy(); } catch (e) {} resolve({ ...r, connecte }); };
     const envoyer = () => {
-      if (fini || ecrit) return;
+      // 3.13.4 : une seule fois. Une imprimante qui renvoie plus de 2 octets d'état (en plusieurs morceaux) relançait l'envoi :
+      // le 2e appel écrivait sur une connexion déjà terminée, ce qui pouvait couper le bon en cours et le noter en échec.
+      if (fini || ecrit || parti) return;
+      parti = true;
       phaseEtat = false; clearTimeout(attente);
       sock.setTimeout(5000);
       sock.end(buf, () => { ecrit = true; attente = setTimeout(() => fin({ ok: true }), 2000); });
@@ -1500,7 +1511,7 @@ setInterval(envoyerAttente, 5 * 60000);
 function mailPointages(jour) {
   const jf = jour.split('-').reverse().join('/');
   const d = donneesPointage(jour), liste = d.jours[jour] || [];
-  const lignes = liste.slice().sort((a, b) => a.in - b.in).map(p => '  ' + p.nom + ' : arrivée ' + heure(p.in) + ' · départ ' + (p.out ? heure(p.out) : 'NON POINTÉ'));
+  const lignes = liste.slice().sort((a, b) => a.in - b.in).map(p => '  ' + p.nom + ' : arrivée ' + (p.arriveeManquante ? 'NON POINTÉE' : heure(p.in)) + ' · départ ' + (p.out ? heure(p.out) : 'NON POINTÉ'));
   return { sujet: '[Caisse MB] Pointages du ' + jf, texte: 'Pointages de la journée du ' + jf + ' (' + liste.length + ')\n\n' + (lignes.join('\n') || '  aucun') +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-POINTAGE ' + JSON.stringify(d) + '\n' };
 }
@@ -1522,11 +1533,21 @@ function verifierMailPointages() {
 }
 setInterval(() => { try { verifierMailPointages(); } catch (e) { console.error(e); } }, 60000);
 let raseAutoBusy = false, raseAutoReport = 0, raseAutoAverti = '';
+let raseAutoJour = '';
+// 3.19.2 : une vente « nouvelle » après l'heure de la rase automatique = le service continue, la rase se fera à la main.
+// Le ticket d'une table déjà ouverte AVANT cette heure ne compte pas : c'est justement la table que la rase attendait
+// (report de 30 min). Avant, encaisser cette dernière table annulait la rase automatique pour toute la nuit : la journée
+// restait ouverte et les ventes du lendemain s'ajoutaient à celles de la veille (une seule rase pour deux jours).
+function venteApresRase(j, debut) {
+  return db.tickets.some(t => { if (t.jour !== j.id || !(t.ts > debut)) return false; const c = db.commandes[t.cmdId]; return !(c && c.ouverte < debut); });
+}
 async function verifierRaseAuto() {
   const cfg = db.config.raseAuto || {};
   if (raseAutoBusy || !cfg.actif || !/^([01]\d|2[0-3]):[0-5]\d$/.test(cfg.heure || '')) return;
   const j = jourCourant(false);
   if (!j || j.clos || j.rase) return;
+  // 3.19.2 : les reports appartiennent à une journée ; une rase faite à la main entre-temps ne retarde plus la nuit suivante
+  if (raseAutoJour !== j.id) { raseAutoJour = j.id; raseAutoReport = 0; }
   const d = new Date(), [h, m] = cfg.heure.split(':').map(Number);
   const debut = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
   if (j.ouvert > debut) return;
@@ -1535,7 +1556,7 @@ async function verifierRaseAuto() {
   // et mélangeait les ventes du matin avec la journée de la veille. Hors de cette fenêtre, la rase se fait à la main.
   // 3.7.8 : plus de limite de 6 h. Si le PC était éteint à l'heure de la rase, elle se fait dès qu'il redémarre,
   // tant qu'aucun ticket n'a été encaissé depuis l'heure de la rase (sinon les ventes du jour seraient mélangées : rase à la main).
-  if (db.tickets.some(t => t.jour === j.id && t.ts > debut)) return;
+  if (venteApresRase(j, debut)) return;
   const echeance = debut + raseAutoReport * 1800000;
   if (now() < echeance) {
     if (echeance - now() <= 300000 && raseAutoAverti !== String(echeance)) {
@@ -1824,7 +1845,7 @@ function etatPublic(u) {
     user: { id: u.id, nom: u.nom, role: u.role, gereCodes: gereCodes(u) },
     rupturesAFaire: rupturesAFaire(u),
     resasAFaire: resasAFaire(u),
-    resasControle: resasAFaire(u) ? { jour: resasDuJour().map(resaPublic), aConfirmer: resasABloquer().map(resaPublic), aujourdhui: dateLocale(now()) } : null,
+    resasControle: resasAFaire(u) ? { jour: resasDuJour().map(resaPublic), aConfirmer: resasABloquer().map(resaPublic), aujourdhui: jourResas() } : null,
     rupturesJour: db.rupturesJour || null,
     config: c,
     raseAutoEtat: (() => {
@@ -1832,9 +1853,9 @@ function etatPublic(u) {
       if (!cfg.actif || !j || j.clos || j.rase) return null;
       const d = new Date(), [h, m] = String(cfg.heure || '02:00').split(':').map(Number);
       const base = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
-      if (j.ouvert > base || db.tickets.some(t => t.jour === j.id && t.ts > base)) return null;
-      const ts = base + raseAutoReport * 1800000;
-      return { ts, dansCinqMinutes: ts - now() <= 300000, report: raseAutoReport };
+      if (j.ouvert > base || venteApresRase(j, base)) return null;
+      const report = raseAutoJour === j.id ? raseAutoReport : 0, ts = base + report * 1800000;
+      return { ts, dansCinqMinutes: ts - now() <= 300000, report };
     })(),
     categories: db.categories.slice().sort((a, b) => a.ordre - b.ordre),
     produits: db.produits,
@@ -2017,7 +2038,7 @@ const routes = {
     const r = db.reservations.find(x => x.id === b.id);
     if (!r) E('Réservation introuvable');
     if (!['confirme', 'pas_de_reponse'].includes(b.resultat)) E('Résultat inconnu');
-    r.appel = { date: dateLocale(now()), resultat: b.resultat, par: u.nom, ts: now() };
+    r.appel = { date: jourResas(), resultat: b.resultat, par: u.nom, ts: now() };
     const avant = r.statut;
     if (b.resultat === 'confirme') { if (r.statut === 'a_confirmer') r.statut = 'prevue'; delete r.rappel; }
     else r.rappel = now() + 30 * 60000;
@@ -2028,7 +2049,7 @@ const routes = {
   },
   'POST /api/reservations/valider': (b, u) => {
     if (!peut(u, 'caissier')) E('Non autorisé', 403);
-    const auj = dateLocale(now());
+    const auj = jourResas();
     const manque = resasDuJour().filter(r => !r.appel || r.appel.date !== auj);
     if (manque.length) E('Appelez d’abord : ' + manque.map(r => r.nom + ' (' + r.heure + ')').join(', '));
     const site = resasABloquer();
@@ -2432,7 +2453,9 @@ const routes = {
     if (!j || j.clos) E('Journée déjà clôturée');
     const montant = Math.round(+b.montant);
     if (!(montant > 0)) E('Indiquez le montant qui manque');
-    if (montant > t.net) E('Le manque dépasse le montant de l’addition');
+    // 3.19.1 : plusieurs manques sur le même ticket ne peuvent pas dépasser l'addition (un manque déjà complété ne compte plus)
+    const dejaSignale = db.manques.filter(x => x.num === t.num && x.statut !== 'complete').reduce((n, x) => n + x.montant, 0);
+    if (montant + dejaSignale > t.net) E(dejaSignale ? 'Un manque de ' + fmt(dejaSignale) + ' DA est déjà noté sur ce ticket : le total dépasserait l’addition (' + fmt(t.net) + ' DA)' : 'Le manque dépasse le montant de l’addition');
     const qui = b.qui === 'serveur' ? { respId: t.serveurId || null, respNom: t.serveur || 'serveur' } : { respId: u.id, respNom: u.nom };
     const m = { id: 'M' + now() + Math.random().toString(36).slice(2, 5), num: t.num, table: t.salle === 'comptoir' ? 'Comptoir' : t.table, jour: t.jour, date: t.date, montant, ...qui, role: b.qui === 'serveur' ? 'serveur' : 'caissier', note: String(b.note || '').slice(0, 200), par: u.nom, ts: now(), statut: 'ouvert' };
     db.manques.push(m);
@@ -2491,6 +2514,12 @@ const routes = {
     if (b.rouvrir && (!c || !c.lignes.some(l => l.paye === tk.num))) E('Les articles de ce ticket ne sont plus sur la table : décochez « Remettre les articles sur la table », annulez, puis retapez-les.');
     if (c && c.statut !== 'ouverte' && Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === c.salle && x.table === c.table && x.id !== c.id)) E('La table ' + c.table + ' est de nouveau occupée : impossible de la rouvrir. Annulez sans rouvrir.');
     tk.annule = { par: chef.nom, motif: String(b.motif).slice(0, 120), ts: now() };
+    // 3.19.1 : un manque encore à compléter sur un ticket annulé n'a plus de sens : sans cela il restait retiré des espèces
+    // attendues (écart faux à la rase) et passait en retenue sur la paie du serveur ou du caissier.
+    for (let i = db.manques.length - 1; i >= 0; i--) {
+      const m = db.manques[i];
+      if (m.num === tk.num && m.statut === 'ouvert') { db.manques.splice(i, 1); journal(u, 'manque supprimé', 'Ticket ' + tk.num + ' annulé : manque de ' + fmt(m.montant) + ' DA (' + m.respNom + ') retiré'); }
+    }
     if (c) {
       for (const l of c.lignes) if (l.paye === tk.num) l.paye = null;
       c.statut = 'ouverte'; delete c.ticket; delete c.ferme;
@@ -2524,6 +2553,7 @@ const routes = {
     if (!db.config.raseAuto || !db.config.raseAuto.actif) E('Rase automatique désactivée');
     const j = jourCourant(false);
     if (!j || j.clos || j.rase || raseAutoBusy) E('Aucune rase à reporter');
+    if (raseAutoJour !== j.id) { raseAutoJour = j.id; raseAutoReport = 0; }
     raseAutoReport++;
     journal(u, 'rase automatique reportée', 'Report manuel de 30 minutes');
     save();
@@ -2704,7 +2734,8 @@ const routes = {
         const p = db.pointages[i], tin = b.in ? +b.in : p.in, tout = b.out ? +b.out : null;
         if (!ok(tin) || (tout !== null && !ok(tout))) E('Heure invalide');
         if (tout !== null && tout < tin) E('Le départ est avant l\'arrivée');
-        if (b.in && +b.in !== p.in) delete p.arriveeManquante;
+        // 3.21.2 : départ seul dont on corrige seulement l'heure de départ (arrivée = départ) : la marque reste
+        if (b.in && +b.in !== p.in && !(p.arriveeManquante && tout !== null && tin === tout)) delete p.arriveeManquante;
         p.in = tin; p.out = tout; p.corrige = u.nom;
       }
     }
@@ -2881,8 +2912,17 @@ const routes = {
       if (!cible) E('Employé introuvable', 404);
       if (cible.role === 'admin') E('Le code d\'un responsable ne se change pas ici', 403);
     }
+    // 3.13.4 : « déjà utilisé » permettait de deviner le code d'un responsable (les autres codes sont affichés, donc un code
+    // refusé qui n'est pas dans la liste est forcément celui d'un responsable), sans aucune limite d'essais. Pour une personne
+    // chargée des codes (pas le responsable) : 5 refus par heure au plus, chacun noté au journal (sans le code essayé).
+    const limite = u.role !== 'admin';
+    const refus = (refusCodes.get(u.id) || []).filter(t => now() - t < REFUS_CODES_FENETRE);
+    if (limite && refus.length >= REFUS_CODES_MAX) E('Trop de codes déjà pris essayés. Réessayez dans ' + Math.max(1, Math.ceil((refus[0] + REFUS_CODES_FENETRE - now()) / 60000)) + ' min, ou demandez au responsable.', 429);
     const pris = db.users.find(x => x !== cible && x.actif && (x.pin === pin || (x.badge && x.badge === pin)));
-    if (pris) E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    if (pris) {
+      if (limite) { refus.push(now()); refusCodes.set(u.id, refus); journal(u, 'code refusé', 'code déjà utilisé' + (cible ? ' (pour ' + cible.nom + ')' : ' (nouvel employé)')); save(); }
+      E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    }
     if (cible) {
       cible.pin = pin;
       journal(u, 'code changé', cible.nom);
@@ -3037,7 +3077,7 @@ const server = http.createServer(async (req, res) => {
       } else if (url.pathname === '/export/pointages.csv') {
         nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)', 'Arrivé avant le caissier']];
         // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, p.arriveeManquante ? 'non pointée' : heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = p.arriveeManquante ? jourServiceTs(p.in) : dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, p.arriveeManquante ? 'non pointée' : heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {
