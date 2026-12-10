@@ -1,11 +1,11 @@
 {
- "version": "3.21.1",
- "date": "2026-12-08T13:28:36.469Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.21.3",
+ "date": "2026-12-10T02:53:14.113Z",
+ "notes": "Analyse du 10/12 : une requête mal formée ne fait plus redémarrer la caisse, blocage après 10 codes faux réparé ; corrections du 09/12 reprises (pointage, rase automatique, manques, réservations)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "2b233679bff7037ea8aca46a0883d3f902b014295a072faf6ac5ea72ca1e6728"
+   "sha256": "af697d7c38ce2bbdb967af1529c7caebcc860ac35f29f981e479697a0a8dbcd6"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "63999ccd3355c645ce89f37a82d60c18b3c1a06628d39621b34db6b441482d73"
+   "sha256": "c81bfcf1efb8beb4cf8441ff950a71f41f507e043c09c5f28eeb428808b3a558"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "24f6dc49dadfe5e3f5402685e8dc8fab8632741efae8592415bacaf37c70dcb2"
+   "sha256": "e1ae669c04530bbc478853845437f732fbde07f89a54d943c668c03e27f2ef55"
   },
   {
    "chemin": "suivi.js",
