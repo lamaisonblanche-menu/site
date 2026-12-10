@@ -1995,7 +1995,10 @@ const PT_DOUBLON_MS = 3 * 60000;
 const routes = {
   'POST /api/login': (b, _u, req) => {
     const u = parCode(b.badge || b.pin);
-    const ip = b.badge && u ? ipDe(req) : controleEssais(req);
+    // 3.21.3 : seul un VRAI badge (numéro enregistré comme badge) passe pendant un blocage. Avant, un code envoyé dans le champ
+    // « badge » passait aussi : le blocage après 10 codes faux ne servait à rien (tous les codes pouvaient être essayés à la suite).
+    const vraiBadge = !!(u && u.badge && typeof b.badge === 'string' && u.badge === b.badge.trim());
+    const ip = vraiBadge ? ipDe(req) : controleEssais(req);
     if (!u) { echecAcces(ip); E(b.badge ? 'Badge inconnu' : 'Code incorrect', 401); }
     succesAcces(ip);
     const token = crypto.randomBytes(18).toString('hex');
@@ -3051,8 +3054,11 @@ const outilsSuivi = {
 const rapportsBureau = suivi.gestionnaire(outilsSuivi);
 suivi.demarrer(outilsSuivi);
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const q = Object.fromEntries(url.searchParams);
+  // 3.21.3 : une adresse illisible (ex. « // ») faisait planter tout le serveur (erreur hors du try) : la caisse redémarrait,
+  // et deux fois de suite juste après un démarrage, la mise à jour en cours était abandonnée. Maintenant : simple réponse 400.
+  let url, q;
+  try { url = new URL(req.url, 'http://x'); q = Object.fromEntries(url.searchParams); }
+  catch (e) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify({ erreur: 'Adresse invalide' })); }
   try {
     if (url.pathname === '/suivi' && req.method === 'GET') {
       res.writeHead(302, { Location: '/suivi/' }); return res.end();

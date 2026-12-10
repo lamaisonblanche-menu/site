@@ -508,3 +508,21 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   ce qui demande un autre moyen de distribuer les mises à jour).
 - Relu par rotation, non changé : réservations, ouverture de table, envoi, écran cuisine, ruptures, réimpressions, réglages, exports.
   À savoir : un compte « cuisine » peut marquer une réservation « arrivée » par l'API (pas de bouton) ; `doublon` ne se lève qu'au redémarrage.
+
+### 3.21.3 (10/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-10`, PR à valider par Manil ; contient la 3.21.2 et remplace la PR #40)
+- Aucun changement sur `caisse` depuis la 3.21.1 du 08/12 : la PR #40 (3.21.2) n'est pas fusionnée, elle est reprise ici telle quelle.
+- BUG corrigé (serveur HTTP) : `new URL(req.url)` était hors du `try`. Une seule requête avec une adresse illisible (`GET //`, envoyée par
+  n'importe quel appareil du réseau, sans code) faisait planter le serveur (promesse rejetée non gérée) : écran « connexion à la caisse… »
+  le temps du redémarrage, et deux plantages dans les 20 s après un démarrage faisaient abandonner la mise à jour en cours (`main.js`,
+  `marquerMauvaise`). Réponse 400 « Adresse invalide » maintenant.
+- SÉCURITÉ corrigée (`POST /api/login`) : pendant le blocage après 10 codes faux, tout identifiant envoyé dans le champ `badge` passait
+  s'il était bon, y compris un simple code. Le blocage ne ralentissait donc pas quelqu'un qui essaie tous les codes depuis le réseau.
+  Seul un vrai badge (`u.badge` identique) passe pendant un blocage ; un code dans `badge` est traité comme un code tapé.
+- Test : `app/tests/analyse-3.21.3.test.js` (échoue sur la 3.21.2).
+- Relu par rotation, non changé : encaissement (remises, séparation, plusieurs paiements, rendu), résumé de journée, rase et mail de rase,
+  commandes QR (`qr.js`), suivi du bureau (`suivi.js`), équipe et codes, carte, réglages, exports, veille des écrans.
+  À savoir : une table dont tous les articles sont offerts un par un s'encaisse à 0 DA avec le mode « mixte » (affichage seulement) ;
+  un corps de requête `null` donne « Erreur interne » (500) sans plantage.
+- Prix : site (`main`) et carte inchangés depuis le 04/12.
+- Rappels en attente de Manil : codes (dont celui du responsable) lisibles dans le dépôt public, seuil de remise avec code du responsable,
+  essais illimités sur le code du caissier pour annuler un plat (même famille que le blocage corrigé ici).

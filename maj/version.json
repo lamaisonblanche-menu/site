@@ -1,11 +1,11 @@
 {
- "version": "3.21.2",
- "date": "2026-12-09T02:55:18.337Z",
- "notes": "Pointage : départ seul après minuit corrigeable, retard du lendemain compté ; écran de pointage qui se referme ; rase automatique et manques (analyses du 06 au 09/12)",
+ "version": "3.21.3",
+ "date": "2026-12-10T02:53:14.113Z",
+ "notes": "Analyse du 10/12 : une requête mal formée ne fait plus redémarrer la caisse, blocage après 10 codes faux réparé ; corrections du 09/12 reprises (pointage, rase automatique, manques, réservations)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "f2a84ab22cd2a50a63b52fe6eccc6bc587efe01797cbbcf7157c921071ef5e62"
+   "sha256": "af697d7c38ce2bbdb967af1529c7caebcc860ac35f29f981e479697a0a8dbcd6"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "db38a9dbd5c53d3dd72f10ad847dc060f6081b21d4297e89cb76a0a31bbc3af2"
+   "sha256": "e1ae669c04530bbc478853845437f732fbde07f89a54d943c668c03e27f2ef55"
   },
   {
    "chemin": "suivi.js",
