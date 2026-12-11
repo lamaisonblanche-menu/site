@@ -429,3 +429,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 
 ### 3.21.1 (08/12/2026, Claude) — code du responsable
 - Migration `db.codeResp3211` : responsable(s) avec le code 1504 → 1305 (demande de Manil). Rien si 1305 est déjà pris ; noté au journal.
+
+### 3.22.0 (11/12/2026, Claude) — pointage : boutons « Arrivée » / « Départ » (signalé par Manil)
+- Manil signale encore des arrivées du matin prises pour le départ de la veille. La caisse ne devine plus : à l'étape employé (après le code caissier, ou en pointage libre), l'employé choisit ▶ Arrivée (vert) ou ■ Départ (rouge) avant de passer son badge / taper son code. Sans choix : message, et le jeton du caissier n'est pas consommé.
+- Serveur (`POST /api/pointage`, champ `type`) : « arrivee » alors qu'une arrivée est ouverte aujourd'hui → refusé (« appuyez sur Départ ») ; « depart » sans arrivée ouverte → « départ seul » (`in = out`, `arriveeManquante: true`, comme en 3.21.0), noté au journal et signalé à l'écran. Sans `type` (ancien écran), l'ancien fonctionnement reste.

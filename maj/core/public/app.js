@@ -155,6 +155,7 @@ function viewLogin() {
     <div class="sub">${P ? (S.pointageAutorisation ? 'Pointage · code employé' : S.ptLibre ? 'Pointage · votre code' : 'Pointage · code caissier') : 'Caisse'}</div>
     ${P && S.ptLibre && !S.pointageAutorisation ? `<div class="muted" style="text-align:center;margin:-4px 0 8px">Aucun caissier n’a encore pointé : tapez directement votre propre code.</div>` : ''}
     ${S.pointeMsg ? `<div class="pmsg ${S.pointeMsg.type}">${S.pointeMsg.html}</div>` : ''}
+    ${P && (S.pointageAutorisation || S.ptLibre) ? `<div class="pttype"><button class="${S.ptType === 'arrivee' ? 'on arr' : ''}" onclick="S.ptType='arrivee';render()">▶ Arrivée</button><button class="${S.ptType === 'depart' ? 'on dep' : ''}" onclick="S.ptType='depart';render()">■ Départ</button></div>` : ''}
     ${P && S.pointageAutorisation ? `<button class="avcs ${S.ptAvant ? 'on' : ''}" onclick="S.ptAvant=!S.ptAvant;render()"><span class="bx">${S.ptAvant ? '✓' : ''}</span>Arrivé avant le caissier</button>` : ''}
     <div class="dots" id="dots">${[0, 1, 2, 3, 4, 5].slice(0, Math.max(4, pin.length)).map(i => `<i class="${i < pin.length ? 'f' : ''}"></i>`).join('')}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button onclick="A.pinTouch('${n}')">${n}</button>`).join('')}
@@ -174,7 +175,7 @@ async function majPointageLibre() {
 function msgPointage(r) {
   const h = r.duree ? ' · ' + Math.floor(r.duree / 60) + ' h ' + String(r.duree % 60).padStart(2, '0') + ' travaillées' : '';
   const oubli = r.oubli ? '<br><small>⚠ Départ du ' + esc(r.oubli.jour.split('-').reverse().slice(0, 2).join('/')) + ' non pointé : à signaler au responsable</small>' : '';
-  return { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') + oubli : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h) };
+  return { type: r.type, html: (r.type === 'arrivee' ? 'Bonjour <b>' + esc(r.nom) + '</b> · arrivée à ' + r.heure + (r.avantCaissier ? '<br>● arrivé avant le caissier' : '') + oubli : 'Au revoir <b>' + esc(r.nom) + '</b> · départ à ' + r.heure + h + (r.sansArrivee ? '<br><small>⚠ Aucune arrivée pointée aujourd’hui : à signaler au responsable</small>' : '')) };
 }
 async function pointer(cred) {
   pin = '';
@@ -184,16 +185,22 @@ async function pointer(cred) {
 }
 async function pointerSuite(cred) {
   if (S.ptLibre == null) await majPointageLibre(); // état pas encore connu : on attend la réponse au lieu de deviner
+  // 3.22.0 : à l'étape employé, il faut choisir « Arrivée » ou « Départ » avant de pointer (le jeton du caissier n'est pas consommé)
+  if ((S.pointageAutorisation || S.ptLibre) && !S.ptType) {
+    S.pointeMsg = { type: 'bad', html: 'Choisissez d’abord <b>Arrivée</b> ou <b>Départ</b>, puis repassez le badge ou retapez le code' };
+    render(); return;
+  }
+  const type = S.ptType;
   try {
     if (!S.pointageAutorisation && S.ptLibre) {
       // 3.16.0 : aucun caissier pointé → l'employé pointe seul avec son code
       try {
-        const r = await api('/api/pointage', { ...cred });
+        const r = await api('/api/pointage', { ...cred, type }); S.ptType = null;
         S.pointeMsg = msgPointage(r); S.ptPause = Date.now() + 2500;
         bip(1);
       } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; majPointageLibre(); }
       render();
-      clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
+      clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; S.ptType = null; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
       return;
     }
     if (!S.pointageAutorisation) {
@@ -209,12 +216,12 @@ async function pointerSuite(cred) {
     S.pointageAutorisation = null;
     clearTimeout(S._autorisationTimer);
     const avantCaissier = !!S.ptAvant; S.ptAvant = false;
-    const r = await api('/api/pointage', { ...cred, autorisation, avantCaissier });
+    const r = await api('/api/pointage', { ...cred, autorisation, avantCaissier, type }); S.ptType = null;
     S.pointeMsg = msgPointage(r); S.ptPause = Date.now() + 2500;
     bip(1);
   } catch (e) { S.pointeMsg = { type: 'bad', html: esc(e.message || 'Erreur') }; majPointageLibre(); }
   render();
-  clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
+  clearTimeout(S._pt); S._pt = setTimeout(() => { const erreur = S.pointeMsg && S.pointeMsg.type === 'bad'; S.pointeMsg = null; if (!erreur) { S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; S.ptType = null; } if (S.view === 'login') render(); }, 5000); // 3.20.0 : après une erreur on reste sur le pointage pour réessayer
 }
 async function login(cred) {
   if (!cred) { cred = { pin }; }
@@ -1106,7 +1113,7 @@ const A = window.A = {
   },
   pinTouch(k) { A.pin(k); },
   reporterRase() { act(async () => { await api('/api/rase-auto/reporter', {}); toast('Rase reportée de 30 minutes'); await refresh(); }); },
-  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; S.ptLibre = null; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); if (on) majPointageLibre(); },
+  modePointage(on) { S.pointage = !!on; S.pointageAutorisation = null; S.ptAvant = false; S.ptType = null; S.ptLibre = null; clearTimeout(S._autorisationTimer); S.pointeMsg = null; pin = ''; render(); if (on) majPointageLibre(); },
   codeChanger(id) {
     const x = (S.codes || []).find(y => y.id === id); if (!x) return;
     modal(mh('Nouveau code pour ' + esc(x.nom)) + `<div class="field"><label>Nouveau code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>

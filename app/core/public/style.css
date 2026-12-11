@@ -707,3 +707,6 @@ body.vkb-on .mbox{max-height:100%}
 #dlg .mf{display:flex;gap:10px;justify-content:flex-end}
 @keyframes clign { from { opacity: 1 } to { opacity: .75 } }
 .btn.warn{background:#fff4e0;color:#8a5300;border-color:#e0a040}
+
+/* 3.22.0 : choix Arrivée / Départ au pointage */
+.pttype{display:flex;gap:12px;justify-content:center;margin:0 auto 14px}.pttype button{flex:1;max-width:200px;padding:16px 10px;font-size:20px;font-weight:700;border:3px solid #bbb;border-radius:14px;background:#fff;color:#333}.pttype button.on.arr{border-color:#16a34a;background:#16a34a;color:#fff}.pttype button.on.dep{border-color:#dc2626;background:#dc2626;color:#fff}

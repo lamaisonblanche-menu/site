@@ -2627,6 +2627,20 @@ const routes = {
     succesAcces(cle);
     const ouvert = pointageOuvert(u.id);
     let type, duree = 0, oubli = null;
+    // 3.22.0 (signalé par Manil) : l'employé choisit lui-même « Arrivée » ou « Départ » ; la caisse ne devine plus.
+    // Arrivée alors qu'une arrivée est déjà ouverte aujourd'hui : refusé (il doit appuyer sur Départ).
+    // Départ sans arrivée ouverte aujourd'hui : enregistré comme « départ seul » (arrivée non pointée, à corriger dans Gestion → Pointage).
+    const choix = b.type === 'arrivee' || b.type === 'depart' ? b.type : null;
+    if (choix === 'arrivee' && ouvert) E(u.nom + ' : arrivée déjà pointée à ' + heure(ouvert.in) + '. Pour partir, appuyez sur « Départ ».');
+    if (choix === 'depart' && !ouvert) {
+      const dernier = db.pointages.filter(p => p.userId === u.id && p.out).sort((a, b) => b.out - a.out)[0];
+      if (dernier && now() - dernier.out < PT_DOUBLON_MS && now() >= dernier.out) E(u.nom + ' : départ déjà pointé à ' + heure(dernier.out) + ' (rien n’a changé)');
+      db.seq.pointage++;
+      db.pointages.push({ id: 'P' + db.seq.pointage, userId: u.id, nom: u.nom, in: now(), out: now(), arriveeManquante: true });
+      journal(u, 'pointage', 'départ sans arrivée pointée aujourd’hui' + (accord.caissier ? ' · autorisé par ' + accord.caissier : ' · sans caissier (aucun caissier pointé)'));
+      save();
+      return { nom: u.nom, type: 'depart', heure: heure(now()), duree: 0, sansArrivee: true, autorisePar: accord.caissier, sansCaissier };
+    }
     if (ouvert) {
       if (now() - ouvert.in < PT_DOUBLON_MS) E(u.nom + ' : arrivée déjà pointée à ' + heure(ouvert.in) + ' (rien n’a changé)');
       ouvert.out = now(); type = 'depart'; duree = Math.round((ouvert.out - ouvert.in) / 60000);

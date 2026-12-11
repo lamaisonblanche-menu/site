@@ -1,11 +1,11 @@
 {
- "version": "3.21.1",
- "date": "2026-12-08T13:28:36.469Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.22.0",
+ "date": "2026-12-11T17:05:49.453Z",
+ "notes": "Pointage : boutons Arrivée / Départ",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "2b233679bff7037ea8aca46a0883d3f902b014295a072faf6ac5ea72ca1e6728"
+   "sha256": "46058ff89ee6dab89b7f99a6a21b117815ecf0e1f3967e51802d462c95f332fb"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "63999ccd3355c645ce89f37a82d60c18b3c1a06628d39621b34db6b441482d73"
+   "sha256": "2fb5cf35074fc3af5d502a2d67e466953beec47a5c59e4750acc0d1fa21b21aa"
   },
   {
    "chemin": "public/index.html",
@@ -33,7 +33,7 @@
   },
   {
    "chemin": "public/style.css",
-   "sha256": "b9e44c499fe932733e645c910daaf66a15661d7bd43a595c2741064ba5872b30"
+   "sha256": "9dd13721129f3e960603ac8cc9ebc3c92c931c56242eca11dcc74595d8eecfe9"
   },
   {
    "chemin": "public/suivi-client.js",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "24f6dc49dadfe5e3f5402685e8dc8fab8632741efae8592415bacaf37c70dcb2"
+   "sha256": "5c0ae9a4322b111692a3a837c747dda997dca491db80834206f2d018852cdc27"
   },
   {
    "chemin": "suivi.js",
