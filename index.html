@@ -205,6 +205,13 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .recap dt { color: var(--muted); }
 .recap dd { margin: 0; }
 .confirm .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.etapes { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; counter-reset: et; }
+.etapes li { counter-increment: et; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: start; }
+.etapes li::before { content: counter(et); grid-row: span 2; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 600; }
+.etapes li[data-etat="fait"]::before { content: "✓"; background: #1f7a3d; border-color: #1f7a3d; color: #fff; }
+.etapes li[data-etat="manque"]::before { content: "!"; background: #b42318; border-color: #b42318; color: #fff; }
+.etapes li[data-etat="attente"] b { opacity: .75; }
+.etapes li span { font-size: 14px; opacity: .8; }
 
 /* Infos */
 .infos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px; text-align: center; }
@@ -538,6 +545,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
           <p class="label" id="ok-label">Demande envoyée</p>
           <h3 id="ok-title">Merci, votre demande est bien reçue</h3>
           <p id="ok-text">Notre équipe vous appelle pour confirmer votre table.</p>
+          <ol class="etapes" id="etapes" aria-label="Suivi de la demande"></ol>
           <dl class="recap" id="recap"></dl>
           <p id="ok-wa" hidden>Pour aller plus vite, vous pouvez aussi l’envoyer sur WhatsApp.</p>
           <div class="actions">
@@ -717,6 +725,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       pers_more: "Plus de 8 personnes", noslot_opt: "Plus de créneau ce jour-là",
       ok_last: "Dernière étape obligatoire", r_ok_h: "Envoyez votre demande sur WhatsApp",
       r_ok_p: "Votre réservation n’est pas encore enregistrée. Appuyez sur le bouton ci-dessous : WhatsApp s’ouvre avec votre message déjà rempli, il vous suffit d’appuyer sur Envoyer. Sans ce message WhatsApp, votre demande ne sera pas prise en compte. Notre équipe vous rappelle ensuite pour confirmer votre table.",
+      st_lbl_ok: "Demande reçue · pas encore confirmée", r_ok_p2: "Votre demande est bien reçue, mais votre table n’est pas encore réservée. Envoyez-la aussi sur WhatsApp avec le bouton ci-dessous : sans ce message, elle ne sera pas traitée. Notre équipe vous appelle ensuite pour la confirmer.", st1_ok: "Demande reçue", st1_ok_d: "La Maison Blanche a bien reçu votre demande.", st1_no: "Demande pas encore reçue", st1_no_d: "L’envoi n’a pas abouti : envoyez-la sur WhatsApp avec le bouton ci-dessous.", st2: "Transmise à la caisse", st2_d: "Elle apparaît à la caisse du restaurant dans les minutes qui suivent.", st2_wa: "Elle est saisie à la caisse dès réception de votre message WhatsApp.", st3: "Réservation confirmée", st3_d: "Seulement après l’appel de notre équipe. Tant que nous ne vous avons pas appelé, votre table n’est pas réservée.",
       copy: "Copier", copied: "Copié",
       wa_liv: "Bonjour, je souhaite passer une commande en livraison à La Maison Blanche.",
       wa_resa: "Bonjour, je souhaite réserver une table à La Maison Blanche.",
@@ -742,6 +751,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       pers_more: "More than 8 people", noslot_opt: "No more slots that day",
       ok_last: "Final required step", r_ok_h: "Send your request on WhatsApp",
       r_ok_p: "Your booking is not registered yet. Tap the button below: WhatsApp opens with your message already filled in, just tap Send. Without this WhatsApp message, your request will not be taken into account. Our team will then call you to confirm your table.",
+      st_lbl_ok: "Request received · not confirmed yet", r_ok_p2: "Your request has been received, but your table is not booked yet. Also send it on WhatsApp with the button below: without this message, it will not be processed. Our team will then call you to confirm it.", st1_ok: "Request received", st1_ok_d: "La Maison Blanche has received your request.", st1_no: "Request not received yet", st1_no_d: "Sending failed: send it on WhatsApp with the button below.", st2: "Passed on to the restaurant’s till", st2_d: "It appears at the restaurant’s till within a few minutes.", st2_wa: "It is entered at the till as soon as your WhatsApp message arrives.", st3: "Booking confirmed", st3_d: "Only after our team has called you. Until we call you, your table is not booked.",
       copy: "Copy", copied: "Copied",
       wa_liv: "Hello, I would like to place a delivery order at La Maison Blanche.",
       wa_resa: "Hello, I would like to book a table at La Maison Blanche.",
@@ -767,6 +777,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       pers_more: "أكثر من 8 أشخاص", noslot_opt: "لا مواعيد متاحة في هذا اليوم",
       ok_last: "الخطوة الأخيرة الإلزامية", r_ok_h: "أرسل طلبك عبر واتساب",
       r_ok_p: "حجزك لم يُسجَّل بعد. اضغط على الزر أدناه: يُفتح واتساب ورسالتك جاهزة، وما عليك إلا الضغط على «إرسال». بدون رسالة الواتساب هذه لن يُؤخذ طلبك بعين الاعتبار. يتصل بك فريقنا بعد ذلك لتأكيد طاولتك.",
+      st_lbl_ok: "تم استلام الطلب · لم يُؤكَّد بعد", r_ok_p2: "تم استلام طلبك، لكن طاولتك لم تُحجز بعد. أرسله أيضًا عبر واتساب بالزر أدناه: بدون هذه الرسالة لن يُعالَج طلبك. يتصل بك فريقنا بعد ذلك لتأكيده.", st1_ok: "تم استلام الطلب", st1_ok_d: "تلقّى مطعم لا ميزون بلانش طلبك.", st1_no: "لم يُستلم الطلب بعد", st1_no_d: "لم يكتمل الإرسال: أرسله عبر واتساب بالزر أدناه.", st2: "أُحيل إلى صندوق المطعم", st2_d: "يظهر في صندوق المطعم خلال دقائق.", st2_wa: "يُسجَّل في الصندوق فور وصول رسالتك على واتساب.", st3: "تم تأكيد الحجز", st3_d: "فقط بعد اتصال فريقنا بك. ما دمنا لم نتصل بك، فطاولتك غير محجوزة.",
       copy: "نسخ", copied: "تم النسخ",
       wa_liv: "السلام عليكم، أود تقديم طلب توصيل من مطعم لا ميزون بلانش.",
       wa_resa: "السلام عليكم، أود حجز طاولة في مطعم لا ميزون بلانش.",
@@ -871,6 +882,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
     "Fondant au chocolat et sa boule de glace": ["Chocolate fondant with a scoop of ice cream", "فوندان الشوكولاتة مع كرة آيس كريم"],
     "Nougat glacé au coulis de fruits rouges": ["Iced nougat with red berry coulis", "نوغا مثلّجة بصلصة الفواكه الحمراء"],
     "Fraisier": ["Fraisier (strawberry cake)", "فريزيه (كعكة الفراولة)"],
+    "Mousse au chocolat": ["Chocolate mousse", "موس الشوكولاتة"],
 
     /* Asiatique */
     "À partager": ["To share", "للمشاركة"],
@@ -1077,7 +1089,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       { t: "Volailles", items: [["Ballotine de poulet au saumon et sauce suisse", 3000], ["Magret de canard au cassis", 4500], ["La blanquette exotique de La Maison Blanche", 3000]] },
       { t: "Plat du jour", items: [["Plat du jour", 4500]] },
       { t: "Pasta", items: [["Ravioli ricotta et épinards", 2600], ["Tagliatelles au saumon", 2800], ["Tagliatelles poulet et champignons", 2400], ["Linguine alla scoglio", 4500], ["Spaghetti moules et pesto", 2800], ["Spaghettis pesto burrata", 2300, "Spaghettis au pesto, servis avec une burrata"], ["Linguine aux crevettes", 2800, "Linguine aux crevettes et sauce rose"]] },
-      { t: "Desserts", items: [["Profiteroles au chocolat mou", 1200], ["Pavlova", 1000], ["Crème brûlée", 1000], ["Fondant au chocolat et sa boule de glace", 1000], ["Tiramisu", 1000], ["Nougat glacé au coulis de fruits rouges", 1200], ["Meringue lemon cake", 1000], ["Fraisier", 1000]] }
+      { t: "Desserts", items: [["Profiteroles au chocolat mou", 1200], ["Pavlova", 1000], ["Crème brûlée", 1000], ["Fondant au chocolat et sa boule de glace", 1000], ["Tiramisu", 1000], ["Nougat glacé au coulis de fruits rouges", 1200], ["Meringue lemon cake", 1000], ["Fraisier", 1000], ["Mousse au chocolat", 800]] }
     ]},
     { id: "asie", nom: "Asiatique", sections: [
       { t: "À partager", items: [["Nems au poulet × 3", 1700], ["Gyoza au poulet × 5", 2200], ["Soupe de gyoza", 2400], ["Crispy rice tempura × 5", 2300], ["Crispy rice avocat × 5", 2400], ["Futomaki × 10", 2500, "Saumon, avocat, cheese, concombre, salade à la sauce mayo yuzu"], ["Maki avocat × 12", 1800, "Avocat, cheese"], ["Maki saumon × 12", 2200, "Saumon"], ["Nigiri saumon × 3", 1800]] },
@@ -1371,9 +1383,17 @@ html[lang="ar"] .statement { line-height: 1.6; }
       rows.forEach(function (r) { recap.appendChild(el("dt", null, r[0])); recap.appendChild(el("dd", null, r[1])); });
       document.getElementById("wa").href = waUrl;
       /* L'envoi WhatsApp est obligatoire dans tous les cas : sans message WhatsApp, la demande n'est pas traitée */
-      document.getElementById("ok-label").textContent = MB.T("ok_last");
+      /* 3 étapes distinctes : demande reçue (e-mail parti) → transmise à la caisse → confirmée (après l'appel du restaurant) */
+      document.getElementById("ok-label").textContent = sent ? MB.T("st_lbl_ok") : MB.T("ok_last");
       document.getElementById("ok-title").textContent = MB.T("r_ok_h");
-      document.getElementById("ok-text").textContent = MB.T("r_ok_p");
+      document.getElementById("ok-text").textContent = sent ? MB.T("r_ok_p2") : MB.T("r_ok_p");
+      var et = document.getElementById("etapes"); et.innerHTML = "";
+      [[sent ? "fait" : "manque", sent ? "st1_ok" : "st1_no", sent ? "st1_ok_d" : "st1_no_d"],
+       ["attente", "st2", sent ? "st2_d" : "st2_wa"],
+       ["attente", "st3", "st3_d"]].forEach(function (x) {
+        var li = el("li", x[0]); li.dataset.etat = x[0];
+        li.appendChild(el("b", null, MB.T(x[1]))); li.appendChild(el("span", null, MB.T(x[2]))); et.appendChild(li);
+      });
       document.getElementById("ok-wa").hidden = true;
       form.hidden = true; ok.hidden = false; ok.focus();
       send.disabled = false; send.textContent = MB.T("continue");

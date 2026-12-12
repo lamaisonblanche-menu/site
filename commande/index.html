@@ -70,6 +70,7 @@ textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:10px
 .etat .ic{font-size:54px}
 .lien{color:var(--muted);text-decoration:underline;font-size:14px;padding:10px;display:block;margin:6px auto}
 .err{color:var(--bad);margin-top:10px}
+.ln.indispo .nm{color:var(--muted);text-decoration:line-through}.ln.indispo .err-ln{color:var(--bad);font-weight:600}.ln.indispo .mini{flex:none}.ln .mini .retirer{width:auto;height:auto;background:var(--bad);color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -143,15 +144,44 @@ function appel(chemin, corps) {
     }, function (e) { if (i < ordre.length) return essai(); throw e; });
   }
   return essai()
-    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.erreur || 'Erreur ' + r.status); e.code = r.status; throw e; } return j; }); });
+    .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.erreur || 'Erreur ' + r.status); e.code = r.status; e.indisponibles = j.indisponibles; throw e; } return j; }); });
+}
+// Articles du panier devenus indisponibles depuis l'ajout (retirés de la carte, épuisés, plus servis à cette heure,
+// ou signalés par le relais à l'envoi). Rien n'est retiré en silence : le client voit lequel et le retire lui-même.
+function raisonIndispo(l) {
+  var p = prod(l.pid);
+  if (!p) return 'n’est plus à la carte';
+  if (p.epuise) return 'est épuisé';
+  if (dispo(p)) return 'n’est pas servi à cette heure-ci';
+  return (S.indispo && S.indispo[l.pid]) || '';
+}
+function nomLigne(l) { var p = prod(l.pid); return p ? p.nom : (l.nom || 'Un article'); }
+function problemesPanier() {
+  return S.panier.map(function (l, i) { return { i: i, nom: nomLigne(l), raison: raisonIndispo(l) }; }).filter(function (x) { return x.raison; });
 }
 function actualiserPanier() {
-  var avant = S.panier.length;
-  S.panier = S.panier.filter(function (l) { return prod(l.pid); });
-  if (S.panier.length === avant) return false;
-  S.errEnvoi = 'Un article a été retiré de la carte. Vérifiez votre panier.';
-  garder();
-  return true;
+  var pb = problemesPanier();
+  S.errEnvoi = pb.length ? (pb.length > 1 ? 'Ces articles ne sont plus disponibles : ' : '') + pb.map(function (x) { return x.nom + ' ' + x.raison; }).join(' ; ') + '. Retirez-' + (pb.length > 1 ? 'les' : 'le') + ' pour envoyer la commande.' : '';
+  return pb.length > 0;
+}
+// Décision du 12/12/2026 : une commande n'est acceptée qu'à moins de 100 m du restaurant (vérifié par le relais).
+// La position est demandée seulement au moment d'envoyer, jamais pour consulter la carte ni pour demander l'addition.
+function positionPourCommande() {
+  return new Promise(function (ok, ko) {
+    if (!S.carte || !S.carte.positionRequise) return ok(null);
+    if (!navigator.geolocation || !window.isSecureContext) return ko(new Error('Votre téléphone ne permet pas de vérifier votre position. Un serveur peut prendre votre commande.'));
+    navigator.geolocation.getCurrentPosition(function (p) {
+      ok({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy });
+    }, function (e) {
+      ko(new Error(e && e.code === 1
+        ? 'Pour commander depuis la table, autorisez l’accès à votre position (réglages du navigateur), puis réessayez. Sinon, un serveur peut prendre votre commande.'
+        : 'Position introuvable. Activez la localisation, puis réessayez. Sinon, un serveur peut prendre votre commande.'));
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+  });
+}
+// recharge la carte (épuisés, horaires) juste avant d'afficher ou d'envoyer le panier
+function rafraichirCarte() {
+  return appel('/api/carte').then(function (c) { S.carte = c; }, function () { /* hors ligne : on garde la carte connue, le relais vérifiera */ });
 }
 function prod(id) { return S.carte.produits.find(function (p) { return p.id === id; }); }
 function cat(id) { return S.carte.categories.find(function (c) { return c.id === id; }); }
@@ -159,7 +189,7 @@ function opt(id) { return S.carte.options.find(function (o) { return o.id === id
 function universDe(p) { var c = cat(p.cat); return (c && c.univers) || 'La carte'; }
 function dispo(p) { if (p.epuise) return 'Épuisé'; var sv = S.carte.service; if (sv && sv.univers && sv.univers[universDe(p)] === false) return 'Pas servi à cette heure-ci'; return ''; }
 function prixLigne(l) { var p = prod(l.pid); if (!p) return 0; var x = p.prix; l.opts.forEach(function (o) { var g = opt(o.g); if (g && g.choix[o.i]) x += g.choix[o.i].prix || 0; }); return x * l.qte; }
-function total() { return S.panier.reduce(function (s, l) { return s + prixLigne(l); }, 0); }
+function total() { return S.panier.reduce(function (s, l) { return s + (raisonIndispo(l) ? 0 : prixLigne(l)); }, 0); }
 function nb() { return S.panier.reduce(function (s, l) { return s + l.qte; }, 0); }
 
 function charger() {
@@ -310,14 +340,17 @@ function vueSugg() {
 /* ---------- panier ---------- */
 function vuePanier() {
   var h = '<div class="voile" onclick="if(event.target===this)A.fermer()"><div class="feuille"><h3>Votre commande · Table ' + esc(S.table.table) + '</h3>';
+  var pbs = problemesPanier();
   S.panier.forEach(function (l, i) {
-    var p = prod(l.pid), os = l.opts.map(function (o) { var g = opt(o.g); return g && g.choix[o.i] ? g.choix[o.i].nom : ''; }).filter(Boolean);
-    h += '<div class="ln"><div class="tx">' + esc(p.nom) + (os.length ? '<small>' + esc(os.join(', ')) + '</small>' : '') + (l.note ? '<small>« ' + esc(l.note) + ' »</small>' : '') + '<small>' + da(prixLigne(l)) + '</small></div><div class="mini"><button onclick="A.lq(' + i + ',-1)">−</button><b>' + l.qte + '</b><button onclick="A.lq(' + i + ',1)">+</button></div></div>';
+    var os = l.opts.map(function (o) { var g = opt(o.g); return g && g.choix[o.i] ? g.choix[o.i].nom : ''; }).filter(Boolean), r = raisonIndispo(l);
+    h += '<div class="ln' + (r ? ' indispo' : '') + '" data-pid="' + esc(l.pid) + '"><div class="tx"><span class="nm">' + esc(nomLigne(l)) + '</span>' + (r ? '<small class="err-ln">⚠ ' + esc(r.charAt(0).toUpperCase() + r.slice(1)) + '</small>' : '') + (os.length ? '<small>' + esc(os.join(', ')) + '</small>' : '') + (l.note ? '<small>« ' + esc(l.note) + ' »</small>' : '') + (r ? '' : '<small>' + da(prixLigne(l)) + '</small>') + '</div>'
+      + (r ? '<div class="mini"><button class="retirer" onclick="A.retirer(' + i + ')">Retirer</button></div>' : '<div class="mini"><button onclick="A.lq(' + i + ',-1)">−</button><b>' + l.qte + '</b><button onclick="A.lq(' + i + ',1)">+</button></div>') + '</div>';
   });
   h += '<div class="grp"><div class="gt">Un mot pour la cuisine ? <small>(facultatif)</small></div><textarea maxlength="200" placeholder="Ex. : anniversaire, allergie…" oninput="S.noteCmd=this.value;garder()">' + esc(S.noteCmd || '') + '</textarea></div>';
   h += '<p style="color:var(--muted);font-size:14px">Votre commande sera validée par notre équipe avant d’être préparée. Le paiement se fait à la caisse.</p>';
+  if (S.carte.positionRequise) h += '<p style="color:var(--muted);font-size:14px">📍 À l’envoi, votre téléphone vous demandera votre position : les commandes ne sont possibles qu’à moins de 100 m du restaurant.</p>';
   h += (S.errEnvoi ? '<p class="err">' + esc(S.errEnvoi) + '</p>' : '');
-  var bloque = !S.carte.caisseEnLigne || S.table.pause || (S.carte.service && !S.carte.service.ouvert);
+  var bloque = !S.carte.caisseEnLigne || S.table.pause || (S.carte.service && !S.carte.service.ouvert) || pbs.length > 0;
   h += '<button class="cta ok" ' + (S.envoi || bloque || !nb() ? 'disabled' : '') + ' onclick="A.envoyer()"><span>' + (S.envoi ? 'Envoi…' : 'Envoyer la commande') + '</span><span>' + da(total()) + '</span></button>';
   return h + '<button class="btn2" onclick="A.fermer()">Continuer mes choix</button></div></div>';
 }
@@ -380,18 +413,24 @@ var A = window.A = {
     for (var k = 0; k < (p.options || []).length; k++) { var g = opt(p.options[k]); if (g && g.obligatoire && !f.opts.some(function (o) { return o.g === g.id; })) { f.err = 'Choisissez « ' + g.nom + ' ».'; return rendre(); } }
     var note = (f.note || '').trim(), cle = JSON.stringify([f.pid, f.opts, note]);
     var ex = S.panier.find(function (l) { return JSON.stringify([l.pid, l.opts, l.note]) === cle; });
-    if (ex) ex.qte = Math.min(20, ex.qte + f.qte); else S.panier.push({ pid: f.pid, qte: f.qte, opts: f.opts, note: note });
+    if (ex) ex.qte = Math.min(20, ex.qte + f.qte); else S.panier.push({ pid: f.pid, qte: f.qte, opts: f.opts, note: note, nom: p.nom });
     garder();
     S.feuille = f.depuisSuggestion ? 'panier' : null;
     rendre();
   },
   lq: function (i, d) { if (S.envoi) return; var l = S.panier[i]; l.qte = Math.min(20, l.qte + d); if (l.qte < 1) S.panier.splice(i, 1); garder(); if (!S.panier.length) S.feuille = null; rendre(); },
-  panier: function () { S.errEnvoi = ''; S.feuille = 'panier'; rendre(); },
+  panier: function () { S.errEnvoi = ''; S.feuille = 'panier'; actualiserPanier(); rendre(); rafraichirCarte().then(function () { if (S.feuille === 'panier' && !S.envoi) { actualiserPanier(); rendre(); } }); },
+  retirer: function (i) { if (S.envoi) return; var l = S.panier[i]; if (!l) return; if (S.indispo) delete S.indispo[l.pid]; S.panier.splice(i, 1); garder(); if (!S.panier.length) S.feuille = null; actualiserPanier(); rendre(); },
   suivi: function () { S.feuille = 'suivi'; rendre(); },
   fermer: function () { S.feuille = null; rendre(); },
   envoyer: function () {
     if (S.envoi || !S.panier.length) return;
-    if (actualiserPanier()) return rendre();
+    if (!S.verifie) {
+      // contrôle avec la carte du moment AVANT d'envoyer (un plat a pu être épuisé ou retiré depuis l'ajout)
+      S.envoi = true; rendre();
+      return rafraichirCarte().then(function () { S.envoi = false; S.verifie = true; A.envoyer(); S.verifie = false; });
+    }
+    if (actualiserPanier()) { S.feuille = 'panier'; return rendre(); }
     if (!S.suggestionVue && S.panier.some(function (l) {
       var u = universDe(prod(l.pid)); return u !== 'Desserts' && u !== 'Boissons';
     }) && suggestions().length) {
@@ -403,15 +442,22 @@ var A = window.A = {
     if (S.sidSig !== sig) { S.sid = uuid(); S.sidSig = sig; }
     garder();
     var resume = S.panier.map(function (l) { return l.qte + ' ' + prod(l.pid).nom; }).join(', ');
-    var demande = { t: JETON, sid: S.sid, type: 'commande', appareil: APP, note: S.noteCmd || '', lignes: S.panier.map(function (l) { return { pid: l.pid, qte: l.qte, opts: l.opts, note: l.note }; }) };
+    var demande = { t: JETON, sid: S.sid, type: 'commande', appareil: APP, note: S.noteCmd || '', lignes: S.panier.map(function (l) { return { pid: l.pid, qte: l.qte, opts: l.opts, note: l.note, nom: nomLigne(l) }; }) };
     var essai = function (n) {
       return appel('/api/commande', demande)
         .catch(function (e) { if (!e.code && n < 3) return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return essai(n + 1); }); throw e; });
     };
-    essai(0).then(function (r) {
+    positionPourCommande().then(function (pos) { if (pos) demande.position = pos; return essai(0); }, function (e) { e.code = e.code || 'position'; throw e; }).then(function (r) {
       S.commandes.push({ id: r.id, type: 'commande', statut: r.statut || 'envoyee', ts: Date.now(), resume: resume.length > 80 ? resume.slice(0, 77) + '…' : resume, total: total() });
       S.panier = []; S.suggestionVue = false; S.noteCmd = ''; S.sid = null; S.sidSig = null; S.envoi = false; S.feuille = 'suivi'; garder(); rendre(); suivre();
-    }).catch(function (e) { S.envoi = false; S.errEnvoi = e.code ? e.message : 'Connexion perdue. Vérifiez votre réseau puis réessayez : votre commande ne sera pas envoyée deux fois.'; rendre(); });
+    }).catch(function (e) {
+      S.envoi = false;
+      if (e.code === 409 && Array.isArray(e.indisponibles) && e.indisponibles.length) {
+        // le relais a refusé : on marque précisément les lignes en cause
+        S.indispo = S.indispo || {}; e.indisponibles.forEach(function (x) { S.indispo[x.pid] = x.raison; });
+        S.feuille = 'panier'; actualiserPanier(); garder(); return rendre();
+      }
+      S.errEnvoi = e.code ? e.message : 'Connexion perdue. Vérifiez votre réseau puis réessayez : votre commande ne sera pas envoyée deux fois.'; rendre(); });
   },
   addition: function () {
     if (S.envoiAddition || !confirm('Demander l’addition pour la table ' + S.table.table + ' ?')) return;
