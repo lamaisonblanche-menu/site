@@ -97,7 +97,7 @@ Seul `app/core/` se met à jour à distance. Toute modification de `app/main.js`
   Sans IP configurée, les impressions sont écrites dans `data/impressions-simulees/`.
 - **Écran cuisine** (rôle « cuisine ») : bons par poste, couleurs selon l'attente, bouton PRÊT → cloche chez le serveur, ruptures.
 - **Annulation d'un plat déjà envoyé : seuls les caissiers** (et le responsable). Un serveur doit faire passer le badge ou le code d'un caissier.
-- **Équipe** : serveurs, caissiers et comptes « cuisine » (bar et cuisine) ajoutés en 3.2.3 (une seule fois, drapeau `db.equipeInitiale`). Codes imposés par le patron en 3.3.3 (drapeau `db.equipe3`) : Mustapha 2000, Zoheir 1993 (chef de rang), Zahir 1996 ; Lyes (maître d’hôtel) 1515 en 3.3.4 (`db.equipe4`).
+- **Équipe** : serveurs, caissiers et comptes « cuisine » (bar et cuisine) ajoutés en 3.2.3 (une seule fois, drapeau `db.equipeInitiale`). Codes imposés par le patron en 3.3.3 et 3.3.4 (drapeaux `db.equipe3`, `db.equipe4`) — retirés du dépôt en 3.22.1.
 - **Badges** (lecteur USB qui tape comme un clavier) pour se connecter, autoriser, pointer arrivée/départ.
 - **Gestion** : rapports, carte et prix, options, équipe/codes/badges, plans, imprimantes, pointage, réglages, journal.
 - **Rase envoyée par mail** (Gmail, mot de passe d'application dans `config.mail`, jamais envoyé aux écrans) au format de la collection `caisse` de l'appli de gestion (ligne `DONNEES-CAISSE {json}`), rangée chaque nuit par une tâche planifiée Claude.
@@ -142,7 +142,7 @@ Toutes les modifications de la carte ou des codes passent par une **migration av
 - Groupes FrontCash manquants : Plats traditionnels, Formules, Suppléments (le patron doit donner articles + prix).
 - Jus de banane : pas sur la carte (prix à demander).
 - Sociétés payées par chèque : proposé un récap par société (Gestion → Rapports) + envoi du détail dans le suivi des chèques de l'appli de gestion. Pas encore validé.
-- Lyes (maître d'hôtel, code 1515) est « serveur » : il ne peut ni annuler un plat ni prendre une réservation. Le passer en caissier seulement si le patron le demande.
+- Lyes (maître d'hôtel) est « serveur » : il ne peut ni annuler un plat ni prendre une réservation. Le passer en caissier seulement si le patron le demande.
 - Réservations : vérifier au restaurant que la lecture IMAP de Gmail marche (Gestion → Réglages : mot de passe d'application Gmail, puis Résa → « Lire maintenant »). En cas d'erreur, le message s'affiche en bas de l'écran Résa.
 - Pas encore testé sur les vraies imprimantes ni sur l'imprimante USB des tickets.
 
@@ -179,7 +179,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Connexions gardées sur disque (`data/sessions.json`) : une mise à jour ne déconnecte plus les écrans.
 - Déconnexion automatique des écrans de salle : le réglage « Déconnexion automatique (secondes) » est de nouveau respecté (3.5.5 l'avait figé à 30 s).
 - Rapports : tableau « Sur facture, par société » (`rapport().parSociete`). Ticket payé sur facture : « Bon pour facture », signature et cachet.
-- Wafi : caissier, code 1009 (`db.equipe5`). Sauvegarde du jour nommée en date locale.
+- Wafi : caissier (`db.equipe5`). Sauvegarde du jour nommée en date locale.
 
 ### 3.6.0 (24/11/2026, Claude) — commandes des clients par QR code (validées par Manil)
 - Module `app/core/qr.js` (chargé par server.js), éteint par défaut : Gestion → Commandes QR (adresse du relais, clé secrète, horaires, pause par table, impression des QR). Détails, contrat d'API et passation : `docs/qr-commandes.md`.
@@ -204,7 +204,7 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Commandes QR : champ « Clé secrète du relais » affiché en clair + bouton « 📋 Coller » (l’appui long ne colle pas dans Electron).
 
 ### 3.6.7 (24/11/2026, Claude)
-- Youcef (serveur) : code 0110 (`db.equipe6`). Ne touche pas « Youcef D. » (sushiman).
+- Youcef (serveur) (`db.equipe6`). Ne touche pas « Youcef D. » (sushiman).
 
 ### 3.6.8 (24/11/2026, Claude) — alerte QR plus grosse (demande de Manil)
 - Nouvelle commande QR / addition : grande bannière rouge en haut (`qrAlerte`, `#qralerte`) au lieu du petit toast ; reste 12 s, un appui ouvre le panneau QR.
@@ -428,8 +428,42 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Vérifié sur les vrais pointages du 28/11 au 07/12 (copie de l'appli de gestion) : ~45 corrections (Mustapha, Moh, Said, Walid, Imad, Wafi, Nabil, Hacene, Kamel, Zahir, Ahmed, Lotfi…).
 
 ### 3.21.1 (08/12/2026, Claude) — code du responsable
-- Migration `db.codeResp3211` : responsable(s) avec le code 1504 → 1305 (demande de Manil). Rien si 1305 est déjà pris ; noté au journal.
+- Migration `db.codeResp3211` : code du responsable changé (demande de Manil). Codes retirés du dépôt en 3.22.1.
 
 ### 3.22.0 (11/12/2026, Claude) — pointage : boutons « Arrivée » / « Départ » (signalé par Manil)
 - Manil signale encore des arrivées du matin prises pour le départ de la veille. La caisse ne devine plus : à l'étape employé (après le code caissier, ou en pointage libre), l'employé choisit ▶ Arrivée (vert) ou ■ Départ (rouge) avant de passer son badge / taper son code. Sans choix : message, et le jeton du caissier n'est pas consommé.
 - Serveur (`POST /api/pointage`, champ `type`) : « arrivee » alors qu'une arrivée est ouverte aujourd'hui → refusé (« appuyez sur Départ ») ; « depart » sans arrivée ouverte → « départ seul » (`in = out`, `arriveeManquante: true`, comme en 3.21.0), noté au journal et signalé à l'écran. Sans `type` (ancien écran), l'ancien fonctionnement reste.
+
+### 3.22.1 (12/12/2026, Claude) — publiée avec l'accord de Manil
+- Rase automatique (reprise du correctif 3.19.2 de la branche `analyse/2026-12-10`, a2fe107, sans le reste de cette branche) :
+  `venteApresRase(j, debut)` — le ticket d'une table ouverte AVANT l'heure de la rase ne fait plus abandonner la rase automatique ;
+  une vente nouvelle (commande ouverte après l'heure) la laisse à la main, comme avant.
+- Nouveau par rapport à a2fe107 : les reports de 30 min sont gardés dans la base (`db.raseAutoPlan = { jour, report }`, champ facultatif,
+  remis à `null` après la rase). Avant, ils étaient en mémoire : après un redémarrage (mise à jour, coupure), l'échéance annoncée
+  (ex. 02:30) était oubliée et la rase pouvait se faire plus tôt. `raseAutoEtat` et `POST /api/rase-auto/reporter` lisent la base.
+- Boutons Arrivée / Départ de la 3.22.0 inchangés (`public/app.js` de a2fe107 NON repris : il est plus ancien que la 3.22.0).
+- Codes : plus aucun code d'employé ni de responsable dans `server.js` ni dans ce document (le dépôt est PUBLIC). Les migrations
+  d'équipe donnent un code au hasard (`codeAuHasard()`) sur une installation neuve ; au restaurant, elles ont déjà tourné : rien ne change.
+  Les codes de démonstration d'une installation neuve (responsable 1234, caisse 1111, serveur 2222) restent pour les tests.
+- Codes jamais renvoyés aux écrans : `GET /api/admin/users` et `POST /api/admin/users` renvoient `pin: ''`, `badge: ''`, `aCode`, `aBadge`
+  (`usersSansCodes()`) ; à l'enregistrement, code vide = inchangé, badge vide avec `aBadge` = inchangé. `GET /api/equipe/codes` et
+  `POST /api/equipe/code` ne renvoient plus le code (`aCode`). Écran « Codes » : « ✓ code enregistré » au lieu du code.
+- Repris de a2fe107 (3.13.4) : 5 refus « code déjà utilisé » par heure pour une personne chargée des codes (`refusCodes`), notés au journal.
+- Tests : `app/tests/cloture-nuit.test.js` (2 scénarios de clôture + pointage autour de minuit, `FAUSSE_TS`), `app/tests/codes-masques.test.js`,
+  `app/tests/fausse-heure.js` (accepte `FAUSSE_TS`). `tests-qr/*` et `tests-suivi/*` utilisent des codes fictifs posés par le responsable de démonstration.
+- Les anciens codes restent dans l'HISTORIQUE git public et dans `maj/` jusqu'à la prochaine publication : la rotation des codes au restaurant
+  est donc nécessaire (fiche `docs/rotation-codes.md`, à faire valider par Manil avant toute intervention sur la caisse réelle).
+- Règle : ne plus jamais changer un code par mise à jour. Un code se change sur la caisse (Gestion → Équipe ou écran « Codes »).
+- Réservations (même 3.22.1) : `resaDoublon(r)` = même jour, ±2 h, même téléphone (9 derniers chiffres) ou, sans téléphone, même nom.
+  E-mail du site déjà présent (double envoi du formulaire, ou saisie depuis WhatsApp/téléphone) → pas de 2e réservation : `sources` complété
+  (ex. ['whatsapp','site']), `doublonsSite`, journal. Saisie à la caisse d'un client déjà présent → 409 « Déjà une réservation… » (et « Confirmer »
+  si c'est la demande du site) ; « Réserver quand même » = `forcer`. Formulaire : « Reçue par » Téléphone / WhatsApp (`source: 'whatsapp'`).
+  Libellés : `a_confirmer` = « Demande — à confirmer » (transmise à la caisse), `prevue` = « Confirmée ». Test : `app/tests/resa-doublons.test.js`.
+- Relais (`relais/worker.js`, NON déployé) : `POST /api/commande` liste TOUS les articles retirés / épuisés / plus servis
+  (`indisponibles: [{pid, nom, raison}]`, 409) au lieu de s'arrêter au premier ; la page client (branche main, `commande/index.html`)
+  envoie `nom` par ligne. Le relais en ligne est plus ancien que le dépôt (il ne renvoie pas `positionRequise`) : à redéployer seulement avec l'accord de Manil.
+- Décision de Manil (12/12/2026) : rayon de 100 m APPLIQUÉ aux commandes QR (relais : `verifierPosition` dans `POST /api/commande`,
+  type « commande » seulement ; `positionRequise: true` dans `/api/carte` ; précision > 100 m refusée). La demande d'addition reste sans position.
+  Page client : position demandée seulement à l'envoi (`positionPourCommande`, `maximumAge: 0`), messages si refusée / introuvable / trop loin.
+  Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
+- Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.

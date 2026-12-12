@@ -8,7 +8,9 @@ const tel=async(p,b)=>{const r=await fetch(REL+p,{method:b?'POST':'GET',headers:
 (async()=>{
   const srv=spawn('node',[require('path').join(__dirname, '..', 'app/core/server.js')],{env:{...process.env,CAISSE_DATA:DATA,PORT}});
   await wait(1500);
-  const adm=(await api('/api/login',{pin:'1234'})).token, s=(await api('/api/login',{pin:'2000'})).token;
+  const adm=(await api('/api/login',{pin:'1234'})).token;
+  const __c = await api('/api/equipe/codes', null, adm); await api('/api/equipe/code', { id: __c.find(x => x.nom === 'Mustapha').id, pin: '0827' }, adm); await api('/api/equipe/code', { id: __c.find(x => x.nom === 'Wafi').id, pin: '0813' }, adm);
+  const s=(await api('/api/login',{pin:'0827'})).token;
   let r=await fetch(REL+'/caisse/sync',{method:'POST',headers:{Authorization:'Bearer faux'},body:'{}'});ok(r.status===401,'mauvaise clé refusée');
   await api('/api/qr/reglages',{actif:true,relais:REL,secret:'test-secret',ouverture:'00:00',ouvertureVendredi:'00:00',derniereCommande:'23:59',horaires:{Brunch:['00:00','23:59'],Asiatique:['00:00','23:59']}},adm);
   await wait(4000);

@@ -509,7 +509,7 @@ function resaBloquante(salleId, table) {
 }
 const plusJours = (date, n) => { const d = new Date(date + 'T12:00'); d.setDate(d.getDate() + n); return ymd(d); };
 const jourLong = date => { const auj = ymd(new Date()); const t = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); return date === auj ? 'Aujourd’hui · ' + t : date === plusJours(auj, 1) ? 'Demain · ' + t : t.charAt(0).toUpperCase() + t.slice(1); };
-const STATUT_R = { a_confirmer: ['À confirmer', 'warn'], prevue: ['Prévue', 'ok'], arrivee: ['Arrivée', 'navy'], annulee: ['Annulée', 'bad'], absent: ['Pas venu', 'bad'] };
+const STATUT_R = { a_confirmer: ['Demande — à confirmer', 'warn'], prevue: ['Confirmée', 'ok'], arrivee: ['Arrivée', 'navy'], annulee: ['Annulée', 'bad'], absent: ['Pas venu', 'bad'] };
 async function loadResa() {
   S.resaDate = S.resaDate || ymd(new Date());
   const r = await api('/api/reservations?du=' + S.resaDate + '&au=' + S.resaDate).catch(() => null);
@@ -525,7 +525,7 @@ function viewResa() {
   const salleN = id => (S.etat.config.salles.find(x => x.id === id) || {}).nom || '';
   const ligne = r => { const [st, cl] = STATUT_R[r.statut] || ['', '']; return `<div class="rv ${r.statut}">
     <div class="rv-h">${r.heure.replace(':', 'h')}</div>
-    <div class="rv-i"><b>${esc(r.nom)}</b> <span class="rv-p">${r.couverts} pers.</span>${r.source === 'site' ? ' <span class="pill">🌐 site</span>' : ''} <span class="pill ${cl}">${st}</span>
+    <div class="rv-i"><b>${esc(r.nom)}</b> <span class="rv-p">${r.couverts} pers.</span>${(r.sources || [r.source]).map(x => x === 'site' ? ' <span class="pill">🌐 site</span>' : x === 'whatsapp' ? ' <span class="pill">💬 WhatsApp</span>' : '').join('')} <span class="pill ${cl}">${st}</span>
       <div class="muted">${r.tel ? '📞 ' + esc(r.tel) + ' · ' : ''}${r.salle ? esc(salleN(r.salle)) + (r.table ? ' · table ' + esc(r.table) : '') : 'salle à choisir'}${r.date !== S.resaDate ? ' · ' + esc(jourLong(r.date)) : ''}</div>
       ${r.note ? `<div class="rv-n">💬 ${esc(r.note)}</div>` : ''}<div class="rv-par">Prise par ${esc(r.par || '')}</div></div>
     <div class="rv-a">${r.statut === 'a_confirmer' && cais ? `<button class="btn ok" onclick="A.resaForm('${r.id}',1)">Confirmer</button>` : ''}
@@ -679,7 +679,7 @@ function viewCodes() {
   const L = S.codes;
   if (!L) return topbar() + '<div class="main"><p>Chargement…</p></div>';
   const tri = L.slice().sort((a, b) => (b.actif - a.actif) || a.nom.localeCompare(b.nom, 'fr'));
-  const lignes = tri.map(x => `<tr style="${x.actif ? '' : 'opacity:.45'}"><td style="padding:10px"><b>${esc(x.nom)}</b>${x.actif ? '' : ' <span class="muted">(désactivé)</span>'}</td><td style="padding:10px">${ROLE[x.role] || esc(x.role)}</td><td style="padding:10px" class="num"><b>${esc(x.pin)}</b></td><td style="padding:10px;text-align:right"><button class="btn" onclick="A.codeChanger('${jsq(x.id)}')">Changer le code</button></td></tr>`).join('');
+  const lignes = tri.map(x => `<tr style="${x.actif ? '' : 'opacity:.45'}"><td style="padding:10px"><b>${esc(x.nom)}</b>${x.actif ? '' : ' <span class="muted">(désactivé)</span>'}</td><td style="padding:10px">${ROLE[x.role] || esc(x.role)}</td><td style="padding:10px">${x.aCode ? '<span class="pill ok">✓ code enregistré</span>' : '<span class="muted">aucun code</span>'}</td><td style="padding:10px;text-align:right"><button class="btn" onclick="A.codeChanger('${jsq(x.id)}')">Changer le code</button></td></tr>`).join('');
   return topbar() + `<div class="main"><div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h3 style="margin:0">Codes de l’équipe</h3><button class="btn dark" onclick="A.codeNouveau()">+ Nouvel employé</button></div>
     <p class="muted" style="margin-top:0">Vous pouvez créer un code pour un nouvel employé ou changer le code d’un employé. Le poste ne se change pas ici (demandez au responsable).</p>
     <table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#666"><th style="padding:10px">Nom</th><th style="padding:10px">Poste</th><th style="padding:10px">Code</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div></div>`;
@@ -849,7 +849,7 @@ function admEquipe() {
   ${adm.users.map((u, i) => `<tr class="${u.actif ? '' : 'x'}"><td><input value="${esc(u.nom)}" onchange="A.uset(${i},'nom',this.value)"></td>
     <td><select onchange="A.uset(${i},'role',this.value)">${Object.entries(ROLE).map(([k, n]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
     <td><button class="btn sm" onclick="A.employeClavier(${i})" aria-label="Changer le code de ${esc(u.nom)}">Changer le code</button></td>
-    <td><div class="row" style="flex-wrap:nowrap">${u.badge ? `<span class="pill ok">✓ badge enregistré</span><button class="btn sm ghost" onclick="A.uset(${i},'badge','');A.rr()">Retirer</button>` : `<button class="btn sm" onclick="A.badge(${i})">Passer le badge…</button>`}</div></td>
+    <td><div class="row" style="flex-wrap:nowrap">${(u.badge || u.aBadge) ? `<span class="pill ok">✓ badge enregistré</span><button class="btn sm ghost" onclick="A.uset(${i},'badge','');A.uset(${i},'aBadge',false);A.rr()">Retirer</button>` : `<button class="btn sm" onclick="A.badge(${i})">Passer le badge…</button>`}</div></td>
     <td><input type="checkbox" style="width:26px;height:26px" ${u.actif ? 'checked' : ''} onchange="A.uset(${i},'actif',this.checked)"></td></tr>`).join('')}</table></div>
   <p class="muted">Cliquez sur « Enregistrer » pour appliquer les modifications.</p>`;
 }
@@ -1133,7 +1133,7 @@ const A = window.A = {
       const r = await api('/api/equipe/code', body);
       closeModal(); vkbCacher();
       S.codes = await api('/api/equipe/codes');
-      toast((id ? 'Code de ' : 'Employé créé : ') + r.nom + ' → ' + r.pin + ' ✓');
+      toast((id ? 'Nouveau code enregistré pour ' : 'Employé créé : ') + r.nom + ' ✓');
       render();
     });
   },
@@ -1853,7 +1853,7 @@ Object.assign(A, {
   resaForm(id, confirmer) {
     const ex = id ? [...(S.resa ? S.resa.reservations : []), ...(S.resaConfirmer || [])].find(r => r.id === id) : null;
     const auj = ymd(new Date());
-    const st = ex ? { ...ex } : { date: S.resaDate && S.resaDate >= auj ? S.resaDate : auj, heure: '', nom: '', tel: '', couverts: 2, salle: '', table: '', note: '' };
+    const st = ex ? { ...ex } : { date: S.resaDate && S.resaDate >= auj ? S.resaDate : auj, heure: '', nom: '', tel: '', couverts: 2, salle: '', table: '', note: '', source: 'telephone' };
     st.champ = st.champ || 'rs-nom'; st.kb = !ex;
     const heures = []; for (let h = 9; h <= 22; h++) for (const m of [0, 30]) heures.push(String(h).padStart(2, '0') + ':' + (m ? '30' : '00'));
     const draw = () => {
@@ -1868,6 +1868,7 @@ Object.assign(A, {
       <div class="rs-g"><label>Jour</label><div class="chips">${[0, 1, 2].map(n => { const d = plusJours(auj, n); return `<button class="chip big ${st.date === d ? 'on' : ''}" onclick="A.rsv('date','${d}')">${n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' })}</button>`; }).join('')}
         <input type="date" class="rdate" value="${st.date}" min="${auj}" onchange="A.rsv('date',this.value)"></div></div>
       <div class="rs-g"><label>Heure</label><div class="chips rs-h">${heures.map(h => `<button class="chip ${st.heure === h ? 'on' : ''}" onclick="A.rsv('heure','${h}')">${h.replace(':', 'h')}</button>`).join('')}</div></div>
+      ${ex ? '' : `<div class="rs-g"><label>Reçue par</label><div class="chips"><button class="chip big ${st.source !== 'whatsapp' ? 'on' : ''}" onclick="A.rsv('source','telephone')">📞 Téléphone</button><button class="chip big ${st.source === 'whatsapp' ? 'on' : ''}" onclick="A.rsv('source','whatsapp')">💬 WhatsApp</button></div></div>`}
       <div class="rs-g"><label>Personnes</label><div class="chips">${[1, 2, 3, 4, 5, 6, 7, 8, 10, 12].map(n => `<button class="chip big ${+st.couverts === n ? 'on' : ''}" onclick="A.rsv('couverts',${n})">${n}</button>`).join('')}
         <button class="chip big" onclick="A.rsv('couverts',${Math.max(1, (+st.couverts || 0) + 1)})">+1</button>${+st.couverts > 12 || ![1, 2, 3, 4, 5, 6, 7, 8, 10, 12].includes(+st.couverts) ? `<b style="align-self:center;font-size:20px">${st.couverts}</b>` : ''}</div></div>
       <div class="rs-g"><label>Salle</label><div class="chips"><button class="chip big ${!st.salle ? 'on' : ''}" onclick="A.rsv('salle','')">Pas encore</button>${S.etat.config.salles.map(x => `<button class="chip big ${st.salle === x.id ? 'on' : ''}" onclick="A.rsv('salle','${x.id}')">${esc(x.nom)}</button>`).join('')}</div></div>

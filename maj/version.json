@@ -1,11 +1,11 @@
 {
- "version": "3.22.0",
- "date": "2026-12-11T17:06:08.285Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.22.1",
+ "date": "2026-12-12T01:32:45.356Z",
+ "notes": "Rase de nuit gardée après la dernière table et après redémarrage ; codes jamais affichés ; réservations sans doublon ; Mousse au chocolat 800 DA",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "46058ff89ee6dab89b7f99a6a21b117815ecf0e1f3967e51802d462c95f332fb"
+   "sha256": "08842eac2718502d9d72a2f89396da3c28fbc73356b2077551bf662c832101f8"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "2fb5cf35074fc3af5d502a2d67e466953beec47a5c59e4750acc0d1fa21b21aa"
+   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "5c0ae9a4322b111692a3a837c747dda997dca491db80834206f2d018852cdc27"
+   "sha256": "b8c3d47734ec60673cc395b34fe30217c96fa86ba00cc1afbbe6deaab41ae0aa"
   },
   {
    "chemin": "suivi.js",

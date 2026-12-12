@@ -187,11 +187,15 @@ if (db.version < 4) {
 // 3.19.0 : manques sur les additions (le client a laissé moins que le montant) : signalés par le caissier,
 // à compléter en caisse par le serveur ou le caissier ; non complétés à la rase = retenue sur la paie.
 if (!db.manques) db.manques = [];
+// 3.22.1 : plus aucun code d'employé n'est écrit dans ce fichier (le dépôt est PUBLIC). Sur une installation neuve,
+// chaque personne reçoit un code au hasard, que le responsable ou une personne chargée des codes remplace (écran « Codes »).
+// Au restaurant, ces blocs ont déjà tourné (drapeaux posés) : rien ne change pour les codes en service.
+function codeAuHasard() { let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c || x.badge === c)); return c; }
 if (!db.equipeInitiale) {
-  const EQUIPE = [["Ihab", "serveur", "7430"], ["Moncef", "serveur", "4864"], ["Youcef", "serveur", "6058"], ["Mustapha", "serveur", "7080"], ["Zahir", "serveur", "4077"], ["Abdou", "serveur", "6194"], ["Wafi", "caissier", "3861"], ["Rayen", "caissier", "2130"], ["Walid", "cuisine", "8205"], ["Lotfi", "cuisine", "9428"], ["Lounis", "cuisine", "1372"], ["Salima", "cuisine", "4491"], ["Moh", "cuisine", "5360"], ["Youcef D.", "cuisine", "7998"]];
-  for (const [nom, role, pin] of EQUIPE) {
+  const EQUIPE = [["Ihab", "serveur"], ["Moncef", "serveur"], ["Youcef", "serveur"], ["Mustapha", "serveur"], ["Zahir", "serveur"], ["Abdou", "serveur"], ["Wafi", "caissier"], ["Rayen", "caissier"], ["Walid", "cuisine"], ["Lotfi", "cuisine"], ["Lounis", "cuisine"], ["Salima", "cuisine"], ["Moh", "cuisine"], ["Youcef D.", "cuisine"]];
+  for (const [nom, role] of EQUIPE) {
     if (db.users.some(u => u.nom.toLowerCase() === nom.toLowerCase())) continue;
-    let code = pin; while (db.users.some(u => u.pin === code)) code = String(1000 + Math.floor(Math.random() * 9000));
+    const code = codeAuHasard();
     db.users.push({ id: 'u-' + slug(nom), nom, role, pin: code, badge: '', actif: true });
   }
   // les comptes d'essai de départ ne servent plus
@@ -203,31 +207,27 @@ if (!db.equipeInitiale) {
 if (!db.equipe2) {
   const ry = db.users.find(u => u.nom === 'Rayen'); if (ry) ry.nom = 'Rayan';
   if (!db.users.some(u => u.nom.toLowerCase() === 'lyes')) {
-    let code = '9117'; while (db.users.some(u => u.pin === code)) code = String(1000 + Math.floor(Math.random() * 9000));
+    const code = codeAuHasard();
     db.users.push({ id: 'u-lyes', nom: 'Lyes', role: 'serveur', pin: code, badge: '', actif: true });
   }
   db.equipe2 = true;
   setTimeout(() => saveNow(), 0);
 }
-// Codes imposés par le gérant (version 3.3.3) : Mustapha 2000, Zoheir (chef de rang) 1993, Zahir 1996
+// Équipe (version 3.3.3) : Mustapha, Zoheir (chef de rang), Zahir. 3.22.1 : codes retirés du fichier (installation neuve = code au hasard).
 if (!db.equipe3) {
-  const CODES = [["Mustapha", "serveur", "2000"], ["Zoheir", "serveur", "1993"], ["Zahir", "serveur", "1996"]];
-  for (const [nom, role, pin] of CODES) {
+  for (const [nom, role] of [["Mustapha", "serveur"], ["Zoheir", "serveur"], ["Zahir", "serveur"]]) {
     let u = db.users.find(x => x.nom.toLowerCase() === nom.toLowerCase());
-    if (!u) { u = { id: 'u-' + slug(nom), nom, role, pin: '', badge: '', actif: true }; db.users.push(u); }
-    // si quelqu'un d'autre avait déjà ce code, il reçoit un nouveau code
-    for (const o of db.users) if (o !== u && o.pin === pin) { let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c) || ['2000', '1993', '1996'].includes(c)); o.pin = c; }
-    u.pin = pin; u.actif = true;
+    if (!u) { u = { id: 'u-' + slug(nom), nom, role, pin: codeAuHasard(), badge: '', actif: true }; db.users.push(u); }
+    u.actif = true;
   }
   db.equipe3 = true;
   setTimeout(() => saveNow(), 0);
 }
-// Code imposé (version 3.3.4) : Lyes, maître d'hôtel, 1515
+// Lyes (serveur). 3.22.1 : code retiré du fichier (installation neuve = code au hasard).
 if (!db.equipe4) {
   let u = db.users.find(x => x.nom.toLowerCase() === 'lyes');
-  if (!u) { u = { id: 'u-lyes', nom: 'Lyes', role: 'serveur', pin: '', badge: '', actif: true }; db.users.push(u); }
-  for (const o of db.users) if (o !== u && o.pin === '1515') { let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c) || ['2000', '1993', '1996', '1515'].includes(c)); o.pin = c; }
-  u.pin = '1515'; u.actif = true;
+  if (!u) { u = { id: 'u-lyes', nom: 'Lyes', role: 'serveur', pin: codeAuHasard(), badge: '', actif: true }; db.users.push(u); }
+  u.role = 'serveur'; u.actif = true;
   db.equipe4 = true;
   setTimeout(() => saveNow(), 0);
 }
@@ -342,21 +342,19 @@ function retirerOptionsSupplement() {
   db.options = db.options.filter(g => g.id !== 'supplements');
   for (const p of db.produits) p.options = (p.options || []).filter(g => g !== 'supplements');
 }
-// Code imposé (version 3.5.7) : Wafi, caissier, 1009
+// Wafi (caissier). 3.22.1 : code retiré du fichier (installation neuve = code au hasard).
 if (!db.equipe5) {
   let u = db.users.find(x => x.nom.toLowerCase() === 'wafi');
-  if (!u) { u = { id: 'u-wafi', nom: 'Wafi', role: 'caissier', pin: '', badge: '', actif: true }; db.users.push(u); }
-  for (const o of db.users) if (o !== u && o.pin === '1009') { let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c) || ['2000', '1993', '1996', '1515', '1009'].includes(c)); o.pin = c; }
-  u.pin = '1009'; u.role = 'caissier'; u.actif = true;
+  if (!u) { u = { id: 'u-wafi', nom: 'Wafi', role: 'caissier', pin: codeAuHasard(), badge: '', actif: true }; db.users.push(u); }
+  u.role = 'caissier'; u.actif = true;
   db.equipe5 = true;
   setTimeout(() => saveNow(), 0);
 }
-// Code imposé (version 3.6.7) : Youcef, serveur, 0110 (pas « Youcef D. », le sushiman)
+// Youcef (serveur). 3.22.1 : code retiré du fichier (installation neuve = code au hasard).
 if (!db.equipe6) {
   let u = db.users.find(x => x.nom.toLowerCase() === 'youcef');
-  if (!u) { u = { id: 'u-youcef', nom: 'Youcef', role: 'serveur', pin: '', badge: '', actif: true }; db.users.push(u); }
-  for (const o of db.users) if (o !== u && o.pin === '0110') { let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c) || ['2000', '1993', '1996', '1515', '1009', '0110'].includes(c)); o.pin = c; }
-  u.pin = '0110'; u.role = 'serveur'; u.actif = true;
+  if (!u) { u = { id: 'u-youcef', nom: 'Youcef', role: 'serveur', pin: codeAuHasard(), badge: '', actif: true }; db.users.push(u); }
+  u.role = 'serveur'; u.actif = true;
   db.equipe6 = true;
   setTimeout(() => saveNow(), 0);
 }
@@ -379,8 +377,7 @@ if (!db.codes3131) {
 if (!db.planning1) {
   let w = db.users.find(x => x.nom.toLowerCase() === 'wael');
   if (!w) {
-    let c; do c = String(1000 + Math.floor(Math.random() * 9000)); while (db.users.some(x => x.pin === c));
-    w = { id: 'u-wael', nom: 'Wael', role: 'serveur', pin: c, badge: '', actif: true }; db.users.push(w);
+    w = { id: 'u-wael', nom: 'Wael', role: 'serveur', pin: codeAuHasard(), badge: '', actif: true }; db.users.push(w);
   }
   w.role = 'serveur'; w.actif = true; // Wael passe de caissier à commis de salle
   const P = {
@@ -559,6 +556,17 @@ if (!db.fraisier3141) {
   db.fraisier3141 = true;
   setTimeout(() => saveNow(), 0);
 }
+// 3.22.1 (demande de Manil, 12/12/2026) : Mousse au chocolat, 800 DA, desserts de la carte (bon en cuisine), comme le Fraisier.
+if (!db.mousse3221) {
+  const n = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const cat = db.categories.find(c => c.id === 'desserts-carte') || db.categories.find(c => c.id === 'desserts');
+  const ex = db.produits.find(p => !String(p.id).startsWith('essai-') && n(p.nom) === 'mousse au chocolat');
+  if (ex) { ex.prix = 800; ex.actif = true; }
+  else if (cat) db.produits.push({ id: 'ps-mousse-chocolat', nom: 'Mousse au chocolat', prix: 800, cat: cat.id, actif: true, options: [], stock: null });
+  if (ex || cat) db.journal.push({ ts: Date.now(), user: '-', action: 'plat ajouté (3.22.1)', detail: 'Mousse au chocolat 800 DA' });
+  db.mousse3221 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // 3.21.0 (demande de Manil : « corrige tout ») : réparation des pointages décalés par le bug corrigé en 3.20.0.
 // Signature du bug : un pointage dont l'arrivée et le départ sont sur deux journées de service différentes
 // (ex. « arrivée 06/12 17:05 → départ 07/12 09:12 ») : l'« arrivée » était en fait le DÉPART du soir et le « départ »
@@ -599,12 +607,8 @@ function reparerPointages() {
   }
   return faits;
 }
-// 3.21.1 (demande de Manil, 08/12/2026) : code du responsable 1504 → 1305.
+// 3.21.1 : changement du code du responsable (déjà fait au restaurant). 3.22.1 : codes retirés du fichier ; ne plus jamais changer un code par mise à jour.
 if (!db.codeResp3211) {
-  const r = db.users.filter(u => u.role === 'admin' && String(u.pin) === '1504');
-  const pris = db.users.some(u => u.actif && String(u.pin) === '1305' && !r.includes(u));
-  if (r.length && !pris) { for (const u of r) u.pin = '1305'; db.journal.push({ ts: Date.now(), user: '-', action: 'code du responsable changé (3.21.1)', detail: r.map(u => u.nom).join(', ') }); }
-  else db.journal.push({ ts: Date.now(), user: '-', action: 'code du responsable NON changé (3.21.1)', detail: pris ? '1305 déjà pris par un autre compte' : 'aucun responsable avec le code 1504' });
   db.codeResp3211 = true;
   setTimeout(() => saveNow(), 0);
 }
@@ -1446,7 +1450,7 @@ const E = (msg, code = 400) => { throw new Err(code, msg); };
 const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function jourTxt(date) { const d = new Date(date + 'T12:00'); return JOURS_FR[d.getDay()] + ' ' + d.getDate() + ' ' + MOIS_FR[d.getMonth()]; }
-function resaPublic(r) { return { id: r.id, date: r.date, heure: r.heure, nom: r.nom, tel: r.tel, couverts: r.couverts, salle: r.salle, table: r.table, note: r.note, statut: r.statut, source: r.source, par: r.par, ts: r.ts, appel: r.appel || null }; }
+function resaPublic(r) { return { id: r.id, date: r.date, heure: r.heure, nom: r.nom, tel: r.tel, couverts: r.couverts, salle: r.salle, table: r.table, note: r.note, statut: r.statut, source: r.source, sources: r.sources || [r.source], par: r.par, ts: r.ts, appel: r.appel || null }; }
 function resaTexte(r) {
   return [
     'Client : ' + r.nom + (r.tel ? ' - ' + r.tel : ''),
@@ -1521,7 +1525,19 @@ function verifierMailPointages() {
   save(); envoyerAttente();
 }
 setInterval(() => { try { verifierMailPointages(); } catch (e) { console.error(e); } }, 60000);
-let raseAutoBusy = false, raseAutoReport = 0, raseAutoAverti = '';
+const refusCodes = new Map(), REFUS_CODES_MAX = 5, REFUS_CODES_FENETRE = 3600000;
+function usersSansCodes() { return db.users.map(x => { const { pin, badge, ...r } = x; return { ...r, pin: '', badge: '', aCode: !!pin, aBadge: !!badge }; }); }
+let raseAutoBusy = false, raseAutoAverti = '';
+// 3.22.1 (reprise du correctif 3.19.2, branche analyse/2026-12-10, a2fe107) :
+// une vente « nouvelle » après l'heure de la rase = le service continue, la rase se fera à la main.
+// Le ticket d'une table déjà ouverte AVANT cette heure ne compte pas : c'est la table que la rase attendait.
+function venteApresRase(j, debut) {
+  return db.tickets.some(t => { if (t.jour !== j.id || !(t.ts > debut)) return false; const c = db.commandes[t.cmdId]; return !(c && c.ouverte < debut); });
+}
+// 3.22.1 : les reports de 30 min sont gardés dans la base (db.raseAutoPlan = { jour, report }), rattachés à la journée.
+// Avant (et dans a2fe107), ils étaient en mémoire : après un redémarrage, l'échéance annoncée était oubliée.
+function raseAutoReportDe(j) { const p = db.raseAutoPlan; return p && j && p.jour === j.id ? (p.report | 0) : 0; }
+function raseAutoReporter(j) { db.raseAutoPlan = { jour: j.id, report: raseAutoReportDe(j) + 1 }; return db.raseAutoPlan.report; }
 async function verifierRaseAuto() {
   const cfg = db.config.raseAuto || {};
   if (raseAutoBusy || !cfg.actif || !/^([01]\d|2[0-3]):[0-5]\d$/.test(cfg.heure || '')) return;
@@ -1535,8 +1551,8 @@ async function verifierRaseAuto() {
   // et mélangeait les ventes du matin avec la journée de la veille. Hors de cette fenêtre, la rase se fait à la main.
   // 3.7.8 : plus de limite de 6 h. Si le PC était éteint à l'heure de la rase, elle se fait dès qu'il redémarre,
   // tant qu'aucun ticket n'a été encaissé depuis l'heure de la rase (sinon les ventes du jour seraient mélangées : rase à la main).
-  if (db.tickets.some(t => t.jour === j.id && t.ts > debut)) return;
-  const echeance = debut + raseAutoReport * 1800000;
+  if (venteApresRase(j, debut)) return;
+  const echeance = debut + raseAutoReportDe(j) * 1800000;
   if (now() < echeance) {
     if (echeance - now() <= 300000 && raseAutoAverti !== String(echeance)) {
       raseAutoAverti = String(echeance);
@@ -1551,7 +1567,7 @@ async function verifierRaseAuto() {
   // sur la journée suivante (comme une rase « forcée » à la main). Avant, la rase n'avait jamais lieu.
   const forcer = r.tablesOuvertes && now() >= debut + 3 * 3600000;
   if (r.tablesOuvertes && !forcer) {
-    raseAutoReport++;
+    raseAutoReporter(j);
     journal(null, 'rase automatique reportée', r.tablesOuvertes + ' table(s) ouvertes ; report 30 minutes');
     save();
     return;
@@ -1591,7 +1607,7 @@ async function verifierRaseAuto() {
   } catch (e) {
     journal(null, 'erreur rase automatique', String(e.message || e));
     try { saveNow(); } catch (_) {}
-  } finally { raseAutoBusy = false; raseAutoReport = 0; }
+  } finally { raseAutoBusy = false; if (j.rase) { db.raseAutoPlan = null; try { saveNow(); } catch (_) {} } }
 }
 setInterval(() => { verifierRaseAuto().catch(e => console.error(e)); }, 15000);
 // Extinction de nuit même quand la rase a déjà été faite à la main (version 3.5.6).
@@ -1619,6 +1635,17 @@ function verifierResa(b) {
   return r;
 }
 const minutes = h => +h.slice(0, 2) * 60 + +h.slice(3, 5);
+// 3.22.1 : doublons de réservation (même demande reçue par e-mail du site, par WhatsApp et/ou saisie à la caisse).
+// Même jour, à 2 h près, même téléphone (9 derniers chiffres) ; sans téléphone d'un des deux côtés : même nom.
+const telCle = t => String(t || '').replace(/\D/g, '').slice(-9);
+const nomCle = n => String(n || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+function resaDoublon(r, saufId) {
+  const t = telCle(r.tel), n = nomCle(r.nom);
+  return db.reservations.find(x => x.id !== saufId && x.date === r.date && !['annulee', 'absent'].includes(x.statut) &&
+    Math.abs(minutes(x.heure) - minutes(r.heure)) <= 120 &&
+    ((t.length >= 8 && telCle(x.tel) === t) || (n && nomCle(x.nom) === n && (t.length < 8 || telCle(x.tel).length < 8))));
+}
+const STATUT_RESA_TXT = { a_confirmer: 'demande à confirmer', prevue: 'confirmée', arrivee: 'arrivée' };
 function conflitTable(r, id) {
   if (!r.table) return null;
   return db.reservations.find(x => x.id !== id && x.date === r.date && x.salle === r.salle && x.table === r.table && ['a_confirmer', 'prevue'].includes(x.statut) && Math.abs(minutes(x.heure) - minutes(r.heure)) < 120);
@@ -1796,6 +1823,15 @@ async function lireSite() {
       if (!r || db.siteVus.includes(r.id)) continue;
       db.siteVus.push(r.id); if (db.siteVus.length > 600) db.siteVus = db.siteVus.slice(-400);
       if (r.date < dateLocale(now())) continue;
+      // 3.22.1 : la même demande est déjà dans la caisse (double envoi du formulaire, ou saisie depuis WhatsApp / téléphone) :
+      // pas de 2e réservation, on note seulement que le site l'a aussi reçue. Le statut (confirmée ou non) ne change pas.
+      const dbl = resaDoublon(r);
+      if (dbl) {
+        dbl.sources = [...new Set([...(dbl.sources || [dbl.source]), 'site'])];
+        dbl.doublonsSite = (dbl.doublonsSite || 0) + 1;
+        journal(null, 'réservation du site déjà dans la caisse', r.nom + ' ' + r.date + ' ' + r.heure + ' → ' + dbl.id + ' (' + (STATUT_RESA_TXT[dbl.statut] || dbl.statut) + ')');
+        ajout++; continue;
+      }
       db.seq.resa++;
       db.reservations.push({ ...r, ext: r.id, id: 'R' + db.seq.resa, statut: 'a_confirmer', source: 'site', par: 'Site', ts: now() });
       ajout++;
@@ -1832,9 +1868,9 @@ function etatPublic(u) {
       if (!cfg.actif || !j || j.clos || j.rase) return null;
       const d = new Date(), [h, m] = String(cfg.heure || '02:00').split(':').map(Number);
       const base = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();
-      if (j.ouvert > base || db.tickets.some(t => t.jour === j.id && t.ts > base)) return null;
-      const ts = base + raseAutoReport * 1800000;
-      return { ts, dansCinqMinutes: ts - now() <= 300000, report: raseAutoReport };
+      if (j.ouvert > base || venteApresRase(j, base)) return null;
+      const report = raseAutoReportDe(j), ts = base + report * 1800000;
+      return { ts, dansCinqMinutes: ts - now() <= 300000, report };
     })(),
     categories: db.categories.slice().sort((a, b) => a.ordre - b.ordre),
     produits: db.produits,
@@ -2004,9 +2040,12 @@ const routes = {
       save(); notifier('[Caisse MB] ' + (confirme ? 'Réservation du site confirmée' : 'Réservation modifiée') + ' : ' + ex.nom + ', ' + ex.couverts + ' pers., ' + jourTxt(ex.date) + ' à ' + ex.heure, resaTexte(ex) + '\n' + (confirme ? 'Confirmée' : 'Modifiée') + ' par : ' + u.nom);
       return resaPublic(ex);
     }
+    const dbl = resaDoublon(r);
+    if (dbl && !b.forcer) E('Déjà une réservation pour ce client : ' + dbl.nom + ', ' + dbl.heure + ', ' + dbl.couverts + ' pers. (' + (STATUT_RESA_TXT[dbl.statut] || dbl.statut) + (dbl.source === 'site' ? ', reçue par le site' : '') + ')' + (dbl.statut === 'a_confirmer' ? ' — appuyez plutôt sur « Confirmer » sur cette ligne' : ''), 409);
     db.seq.resa++;
     // 3.18.0 : prise au téléphone = le client vient d'être eu en ligne : appel du jour déjà fait
-    const n = { id: 'R' + db.seq.resa, ...r, statut: 'prevue', source: 'telephone', par: u.nom, ts: now(), appel: { date: dateLocale(now()), resultat: 'confirme', par: u.nom, ts: now() } };
+    // 3.22.1 : source « whatsapp » possible (demande reçue sur WhatsApp et saisie par la caisse)
+    const n = { id: 'R' + db.seq.resa, ...r, statut: 'prevue', source: b.source === 'whatsapp' ? 'whatsapp' : 'telephone', par: u.nom, ts: now(), appel: { date: dateLocale(now()), resultat: 'confirme', par: u.nom, ts: now() } };
     db.reservations.push(n);
     journal(u, 'réservation', n.nom + ' ' + n.date + ' ' + n.heure + ' ' + n.couverts + ' pers.');
     save(); notifier('[Caisse MB] Nouvelle réservation : ' + n.nom + ', ' + n.couverts + ' pers., ' + jourTxt(n.date) + ' à ' + n.heure, resaTexte(n));
@@ -2524,10 +2563,10 @@ const routes = {
     if (!db.config.raseAuto || !db.config.raseAuto.actif) E('Rase automatique désactivée');
     const j = jourCourant(false);
     if (!j || j.clos || j.rase || raseAutoBusy) E('Aucune rase à reporter');
-    raseAutoReport++;
+    const report = raseAutoReporter(j);
     journal(u, 'rase automatique reportée', 'Report manuel de 30 minutes');
     save();
-    return { report: raseAutoReport };
+    return { report };
   },
   'POST /api/rase': async (b, u) => {
     if (!peut(u, 'caissier')) E('Non autorisé', 403);
@@ -2863,13 +2902,21 @@ const routes = {
     return rapport(q.du || t, q.au || t);
   },
   'GET /api/journal': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.journal.slice(-500).reverse(); },
-  'GET /api/admin/users': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return db.users; },
+  // 3.22.1 : les codes et les badges ne sortent plus jamais de la caisse (ni vers les écrans, ni vers le responsable).
+  // L'écran reçoit seulement « a un code » / « a un badge ». Pour changer un code, on tape le nouveau : l'ancien n'est jamais lu.
+  'GET /api/admin/users': (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return usersSansCodes(); },
   'POST /api/admin/users': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     const list = b.users || [];
     const codes = new Map();
     const unique = (code, nom) => { if (!code) return; if (codes.has(code)) E('Le même code ou badge est utilisé par ' + codes.get(code) + ' et ' + nom); codes.set(code, nom); };
+    // 3.22.1 : code vide = code inchangé (personne existante) ; badge vide avec aBadge = badge inchangé
+    const ancien = new Map(db.users.map(x => [x.id, x]));
     for (const x of list) {
+      const a = x.id && ancien.get(x.id);
+      if (a && (x.pin === undefined || x.pin === null || String(x.pin) === '')) x.pin = a.pin;
+      if (a && !String(x.badge || '').trim() && x.aBadge) x.badge = a.badge;
+      delete x.aCode; delete x.aBadge;
       if (!x.nom || !/^\d{4,6}$/.test(String(x.pin))) E('Chaque personne doit avoir un nom et un code de 4 à 6 chiffres');
       if (!['admin', 'caissier', 'maitre', 'serveur', 'cuisine'].includes(x.role)) E('Rôle inconnu');
       if (x.actif) { unique(String(x.pin), x.nom); unique(String(x.badge || '').trim(), x.nom); }
@@ -2878,12 +2925,12 @@ const routes = {
     const droitsCodes = new Set(db.users.filter(x => x.gereCodes).map(x => x.id));
     db.users = list.map((x, i) => ({ id: x.id || ('u' + now() + i), nom: String(x.nom).slice(0, 30), role: x.role, pin: String(x.pin), badge: String(x.badge || '').trim().slice(0, 64), actif: !!x.actif, ...(droitsCodes.has(x.id) ? { gereCodes: true } : {}) }));
     journal(u, 'équipe modifiée', db.users.length + ' personnes');
-    save(); return db.users;
+    save(); return usersSansCodes();
   },
   // 3.13.0 : écran « Codes de l'équipe » (Wafi et le responsable). Le poste ne se change pas ici, les responsables n'apparaissent pas.
   'GET /api/equipe/codes': (b, u) => {
     if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
-    return db.users.filter(x => x.role !== 'admin').map(x => ({ id: x.id, nom: x.nom, role: x.role, pin: x.pin, actif: x.actif !== false }));
+    return db.users.filter(x => x.role !== 'admin').map(x => ({ id: x.id, nom: x.nom, role: x.role, aCode: !!x.pin, actif: x.actif !== false }));
   },
   'POST /api/equipe/code': (b, u) => {
     if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
@@ -2895,8 +2942,16 @@ const routes = {
       if (!cible) E('Employé introuvable', 404);
       if (cible.role === 'admin') E('Le code d\'un responsable ne se change pas ici', 403);
     }
+    // 3.22.1 (repris de a2fe107, 3.13.4) : « déjà utilisé » permet de deviner un code ; pour une personne chargée des codes
+    // (pas le responsable) : 5 refus par heure au plus, chacun noté au journal (sans le code essayé).
+    const limite = u.role !== 'admin';
+    const refus = (refusCodes.get(u.id) || []).filter(t => now() - t < REFUS_CODES_FENETRE);
+    if (limite && refus.length >= REFUS_CODES_MAX) E('Trop de codes déjà pris essayés. Réessayez dans ' + Math.max(1, Math.ceil((refus[0] + REFUS_CODES_FENETRE - now()) / 60000)) + ' min, ou demandez au responsable.', 429);
     const pris = db.users.find(x => x !== cible && x.actif && (x.pin === pin || (x.badge && x.badge === pin)));
-    if (pris) E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    if (pris) {
+      if (limite) { refus.push(now()); refusCodes.set(u.id, refus); journal(u, 'code refusé', 'code déjà utilisé' + (cible ? ' (pour ' + cible.nom + ')' : ' (nouvel employé)')); save(); }
+      E('Ce code est déjà utilisé par une autre personne. Choisissez-en un autre.', 409);
+    }
     if (cible) {
       cible.pin = pin;
       journal(u, 'code changé', cible.nom);
@@ -2909,7 +2964,7 @@ const routes = {
       db.users.push(cible);
       journal(u, 'employé créé', nom + ' (' + b.role + ')');
     }
-    save(); return { id: cible.id, nom: cible.nom, role: cible.role, pin: cible.pin, actif: cible.actif };
+    save(); return { id: cible.id, nom: cible.nom, role: cible.role, aCode: true, actif: cible.actif };
   },
   'POST /api/admin/carte': (b, u) => {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);

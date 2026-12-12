@@ -182,8 +182,13 @@ test('serveur réel, accès aux seuls rapports, ventes en direct et CSV', async 
       assert.equal(r.status, 200, j.erreur);
       return j;
     }
-    const serveur = (await api('/api/login', { pin: '2000' })).token;
-    const caissier = (await api('/api/login', { pin: '1009' })).token;
+    // 3.22.1 : plus de vrais codes dans les tests ; codes fictifs posés par le responsable de démonstration
+    const adm = (await api('/api/login', { pin: '1234' })).token;
+    const codes = await api('/api/equipe/codes', null, adm);
+    await api('/api/equipe/code', { id: codes.find(x => x.nom === 'Mustapha').id, pin: '0827' }, adm);
+    await api('/api/equipe/code', { id: codes.find(x => x.nom === 'Wafi').id, pin: '0813' }, adm);
+    const serveur = (await api('/api/login', { pin: '0827' })).token;
+    const caissier = (await api('/api/login', { pin: '0813' })).token;
     const etat = await api('/api/etat', null, serveur);
     const article = etat.produits.find(p => p.actif && p.prix > 0 && !p.options.length && p.id !== 'supplement-fixe');
     const c = await api('/api/commande/ouvrir', { salle: 'brunch', table: '20' }, serveur);

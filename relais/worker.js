@@ -121,7 +121,7 @@ export class Relais {
     const e = await this.charger();
     if (!e.carte) return json({ erreur: 'Carte indisponible pour le moment' }, 503);
     const { essais, ...carte } = e.carte;
-    return json({ ...carte, positionRequise: false, suiviSuggestions: true, service: e.service, caisseEnLigne: this.enLigne() }, 200, { 'Cache-Control': 'private, max-age=5' });
+    return json({ ...carte, positionRequise: true, suiviSuggestions: true, service: e.service, caisseEnLigne: this.enLigne() }, 200, { 'Cache-Control': 'private, max-age=5' });
   }
   async suggestion(req) {
     const b = await req.json().catch(() => ({})), e = await this.charger();
@@ -209,8 +209,12 @@ export class Relais {
     if (!this.enLigne()) return json({ erreur: 'La commande en ligne est indisponible pour le moment. Un serveur prendra votre commande.' }, 503);
     const type = b.type === 'addition' ? 'addition' : 'commande';
     if (type === 'commande' && e.service && !e.service.ouvert) return json({ erreur: e.service.message || 'Les commandes sont fermées pour le moment.' }, 409);
-    // Décision du gérant : ni Wi-Fi ni géolocalisation imposés au client (le contrôle de position de 3.6.1 est retiré).
-    // verifierPosition() reste disponible si un jour on veut le réactiver.
+    // Décision du gérant (12/12/2026) : une COMMANDE n'est acceptée qu'à moins de 100 m du restaurant (position du téléphone,
+    // précision de 100 m au plus). Une demande d'addition n'est pas concernée. Toujours pas de Wi-Fi imposé.
+    if (type === 'commande') {
+      const pb = verifierPosition(b.position);
+      if (pb) return json({ erreur: pb, position: true }, 403);
+    }
     const maint = Date.now();
     if (type === 'addition' && e.additions?.[b.t] && maint - e.additions[b.t] < 60000) {
       return json({ erreur: 'Une addition a déjà été demandée pour cette table. Patientez une minute.' }, 429);
@@ -220,16 +224,20 @@ export class Relais {
       if (!Array.isArray(b.lignes) || !b.lignes.length || b.lignes.length > LIM.lignes) return json({ erreur: 'Panier vide ou trop grand' }, 400);
       const carte = e.carte || { produits: [], options: [], categories: [] };
       let total = 0;
+      // Articles retirés, épuisés ou plus servis depuis l'ajout au panier : on les liste TOUS (nom + raison),
+      // pour que le client sache lesquels retirer avant de confirmer. Rien n'est envoyé à la caisse dans ce cas.
+      const indisponibles = [];
       for (const l of b.lignes) {
         const essai = this.offresDisponibles(e).find(x => x.id === l.pid);
         if (!essai && (e.essaisPris?.[l.pid] || (carte.essais || []).some(x => x.id === l.pid))) {
           return json({ erreur: 'Cette portion d’essai vient d’être réservée.' }, 409);
         }
         const p = essai || carte.produits.find(x => x.id === l.pid);
-        if (!p) return json({ erreur: 'Un article n’est plus à la carte. Rechargez la page.' }, 409);
-        if (p.epuise) return json({ erreur: p.nom + ' est épuisé.' }, 409);
+        const nomPanier = String(l.nom || '').slice(0, 80) || 'Un article';
+        if (!p) { indisponibles.push({ pid: String(l.pid || '').slice(0, 60), nom: nomPanier, raison: 'n’est plus à la carte' }); continue; }
+        if (p.epuise) { indisponibles.push({ pid: p.id, nom: p.nom, raison: 'est épuisé' }); continue; }
         const cat = carte.categories.find(c => c.id === p.cat);
-        if (cat && e.service && e.service.univers && e.service.univers[cat.univers] === false) return json({ erreur: p.nom + ' n’est pas servi à cette heure-ci.' }, 409);
+        if (cat && e.service && e.service.univers && e.service.univers[cat.univers] === false) { indisponibles.push({ pid: p.id, nom: p.nom, raison: 'n’est pas servi à cette heure-ci' }); continue; }
         const qte = parseInt(l.qte, 10);
         if (!(qte >= 1 && qte <= LIM.qte)) return json({ erreur: 'Quantité invalide' }, 400);
         if (essai) {
@@ -241,6 +249,10 @@ export class Relais {
         for (const o of opts) { const g = carte.options.find(x => x.id === o.g); if (g && g.choix[o.i]) prix += g.choix[o.i].prix || 0; }
         total += prix * qte;
         lignes.push({ pid: p.id, qte, opts, note: String(l.note || '').slice(0, 120) });
+      }
+      if (indisponibles.length) {
+        const liste = indisponibles.map(x => x.nom + ' ' + x.raison).join(' ; ');
+        return json({ erreur: (indisponibles.length > 1 ? 'Ces articles ne sont plus disponibles : ' : '') + liste + '. Retirez-' + (indisponibles.length > 1 ? 'les' : 'le') + ' de votre panier.', indisponibles }, 409);
       }
       if (carte.montantMax && total > carte.montantMax * 1.5) return json({ erreur: 'Commande trop importante pour être passée en ligne. Un serveur va venir vous voir.' }, 409);
     }

@@ -74,7 +74,10 @@ test('avant-premières de l’activation au retour en caisse', async t => {
   const pos = (route, body, token) => api('http://127.0.0.1:' + portCaisse, route, body, token);
   const web = (route, body, adresse) => api(rel, route, body, '', adresse);
   const admin = await jusquA(async () => (await pos('/api/login', { pin: '1234' })).token);
-  const caissier = (await pos('/api/login', { pin: '1009' })).token;
+  // 3.22.1 : code fictif posé par le responsable de démonstration (plus de vrais codes dans le dépôt)
+  const codes = await pos('/api/equipe/codes', null, admin);
+  await pos('/api/equipe/code', { id: Object.values(codes).find(x => x && x.nom === 'Wafi').id, pin: '0813' }, admin);
+  const caissier = (await pos('/api/login', { pin: '0813' })).token;
   const reglages = { actif: true, relais: rel, secret, ouverture: '00:00', ouvertureVendredi: '00:00', derniereCommande: '23:59', horaires: {} };
   assert.equal((await pos('/api/qr/reglages', reglages, admin)).http, 200);
   const q = await pos('/api/qr/admin', null, admin);

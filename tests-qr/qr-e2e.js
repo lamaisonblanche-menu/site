@@ -22,7 +22,10 @@ async function api(p, body, tok) { const r = await fetch('http://localhost:' + P
 const ok = (c, m) => { console.log((c ? '  OK  ' : '  ÉCHEC ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   await start();
-  const adm = (await api('/api/login', { pin: '1234' })).token, srvTok = (await api('/api/login', { pin: '2000' })).token, cai = (await api('/api/login', { pin: '1009' })).token;
+  const adm = (await api('/api/login', { pin: '1234' })).token;
+  // 3.22.1 : codes fictifs (plus de vrais codes dans le dépôt)
+  const __c = await api('/api/equipe/codes', null, adm); await api('/api/equipe/code', { id: __c.find(x => x.nom === 'Mustapha').id, pin: '0827' }, adm); await api('/api/equipe/code', { id: __c.find(x => x.nom === 'Wafi').id, pin: '0813' }, adm);
+  const srvTok = (await api('/api/login', { pin: '0827' })).token, cai = (await api('/api/login', { pin: '0813' })).token;
   // 1. envoi classique inchangé
   let e = await api('/api/etat', null, srvTok);
   const viande = e.produits.find(p => (p.options || []).includes('cuisson') && p.actif !== false);
