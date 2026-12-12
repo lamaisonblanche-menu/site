@@ -314,6 +314,71 @@ html[lang="ar"] .statement { line-height: 1.6; }
 "openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Saturday","Sunday","Monday","Tuesday","Wednesday","Thursday"],"opens":"09:00","closes":"23:00"},{"@type":"OpeningHoursSpecification","dayOfWeek":"Friday","opens":"16:00","closes":"23:00"}],
 "acceptsReservations":true,"hasMenu":"https://lamaisonblanchehydra.com/#menu"}
 </script>
+<style>
+/* unslop polish — direction: calm, careful, a little ceremonious. A white house, cream paper, black ink.
+   Kept: palette, Marcellus + Jost, photos, uppercase labels, section order. */
+
+/* Spacing: back on the 4px grid */
+.btn { padding: 0 32px; }
+.site-nav { gap: 32px; }
+.hero .actions { gap: 16px; }
+.hero .hours { gap: 16px 64px; }
+.band { padding-block: 24px; }
+.band li + li::before { margin: 0 24px; }
+#maison .label { margin-bottom: 24px !important; }
+.intro-text { margin-top: 32px; gap: 16px; }
+.space { gap: 16px; }
+.space .btn { margin-top: 12px; }
+.sig .meta { padding-bottom: 16px; }
+.sig-grid { gap: 48px 32px; }
+.course h3 { margin-bottom: 24px; }
+.course ul { gap: 20px; }
+.steps li { padding: 20px 0; gap: 12px; }
+.note { margin-top: 24px; }
+form.resa { gap: 24px; }
+.infos > div { gap: 12px; }
+footer.site p { margin-top: 24px; }
+
+/* One hairline color on light surfaces */
+.space + .space, .space dl { border-color: var(--line); }
+.liv-dish { border-bottom-color: var(--line); }
+
+/* Layout: not every section centered. The rooms, the plates and delivery read from the left */
+#espaces .head, #signatures .head, #livraison .head { text-align: start; justify-items: start; }
+#espaces .head, #signatures .head { grid-template-columns: minmax(0, 1fr) minmax(0, 36ch); column-gap: 48px; align-items: end; }
+#espaces .head .label, #signatures .head .label { grid-column: 1; }
+#espaces .head h2, #signatures .head h2 { grid-column: 1; }
+#espaces .head .sub { grid-column: 2; grid-row: 2; justify-self: end; text-align: end; padding-bottom: 8px; }
+#livraison .head .sub { max-width: 64ch; }
+@media (max-width: 760px) {
+  #espaces .head, #signatures .head { grid-template-columns: 1fr; }
+  #espaces .head .sub { grid-column: 1; grid-row: auto; justify-self: start; text-align: start; }
+}
+
+/* Signature: the dotted leaders of the printed menu, also on booking hours and opening hours */
+.space dl { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+.space dt { display: flex; align-items: baseline; gap: 12px; }
+.space dt::after { content: ""; flex: 1 1 16px; min-width: 16px; border-bottom: 1px dotted #c4c3bf; transform: translateY(-5px); }
+.space dd { text-align: end; font-variant-numeric: tabular-nums; }
+.infos table { width: min(320px, 100%); }
+.infos tbody { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
+.infos tr { display: contents; }
+.infos td { padding: 0; }
+.infos td:first-child { display: flex; align-items: baseline; gap: 12px; text-align: start; padding-inline-end: 12px; }
+.infos td:first-child::after { content: ""; flex: 1 1 16px; min-width: 16px; border-bottom: 1px dotted #c4c3bf; transform: translateY(-5px); }
+.infos td:last-child { text-align: end; }
+
+/* Motion: one entrance at the top, everything below is simply there */
+.motion .hero-photo::after { animation: none; }
+.motion .hero .wrap > * { animation-duration: .6s; }
+.motion .hero .wrap > :nth-child(2) { animation-delay: .06s; } .motion .hero .wrap > :nth-child(3) { animation-delay: .12s; }
+.motion .hero .wrap > :nth-child(4) { animation-delay: .18s; } .motion .hero .wrap > :nth-child(5) { animation-delay: .24s; }
+.motion .rv { opacity: 1; transform: none; transition: none; }
+#menu-panel > * { animation-duration: .3s; }
+#menu-panel > *:nth-child(n) { animation-delay: 0s; }
+
+/* unslop by @heydamir (CC BY 4.0) */
+</style>
 </head>
 <body>
 
@@ -345,11 +410,10 @@ html[lang="ar"] .statement { line-height: 1.6; }
     <div class="wrap">
       <p class="label" data-i18n="hero_label">Restaurant · Hydra, Alger</p>
       <h1><img class="hero-logo" src="logo-blanc.png" alt="La Maison Blanche" width="973" height="696" fetchpriority="high"></h1>
-      <p class="tag" data-i18n="hero_tag">Brunch, cuisine gastronomique et asiatique, avec des produits de saison.</p>
+      <p class="tag" data-i18n="hero_tag">Brunch, cuisine gastronomique et asiatique, avec des produits de saison</p>
       <div class="actions">
         <a class="btn btn-solid" href="#reserver" data-i18n="hero_b1">Réserver une table</a>
         <a class="btn btn-line" href="#menu" data-i18n="hero_b2">Découvrir le menu</a>
-        <a class="btn btn-line" href="#livraison" data-i18n="hero_b3">Commander en livraison</a>
       </div>
       <div class="hours">
         <span><span class="muted" data-i18n="d_satthu">Samedi au jeudi</span><b data-i18n="hr_day">9 h – 23 h</b></span>
@@ -366,7 +430,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
   <section class="room" id="maison">
     <div class="wrap">
       <p class="label" style="text-align:center;margin-bottom:22px" data-i18n="m_label">La maison</p>
-      <p class="statement" data-i18n="m_statement">Du premier café du matin au dernier dessert du soir, une seule maison au cœur d’Hydra.</p>
+      <p class="statement" data-i18n="m_statement">Du premier café du matin au dernier dessert du soir, une seule maison au cœur d’Hydra</p>
       <div class="intro-text">
         <p data-i18n="m_text">Une salle brunch lumineuse, un espace gastronomique et une terrasse entourée de verdure, rue des Frères Ben Ali. En cuisine, des produits de saison ; au bar, des cocktails maison sans alcool.</p>
       </div>
@@ -378,7 +442,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       <div class="head center">
         <p class="label" data-i18n="e_label">Nos espaces</p>
         <h2 data-i18n="e_h2">Trois ambiances</h2>
-        <p class="sub" data-i18n="e_sub">Choisissez votre espace au moment de réserver.</p>
+        <p class="sub" data-i18n="e_sub">Choisissez votre espace au moment de réserver</p>
       </div>
       <div class="spaces">
         <article class="space">
@@ -429,11 +493,11 @@ html[lang="ar"] .statement { line-height: 1.6; }
       <div class="head center">
         <p class="label" data-i18n="mn_label">Le menu</p>
         <h2 data-i18n="mn_h2">Notre carte</h2>
-        <p class="sub" data-i18n="mn_sub">Prix en dinars algériens (DA).</p>
+        <p class="sub" data-i18n="mn_sub">Prix en dinars algériens</p>
       </div>
       <div class="menu-tabs" role="tablist" aria-label="Menu" id="menu-tabs"></div>
       <div class="menu-panel" id="menu-panel" role="tabpanel"></div>
-      <p class="menu-note" data-i18n="mn_note">La carte peut évoluer selon les saisons et les arrivages.</p>
+      <p class="menu-note" data-i18n="mn_note">La carte peut évoluer selon les saisons et les arrivages</p>
     </div>
   </section>
 
@@ -605,15 +669,15 @@ html[lang="ar"] .statement { line-height: 1.6; }
     en: {
       nav_maison: "About", nav_espaces: "Spaces", nav_sig: "Signatures", nav_menu: "Menu", nav_infos: "Info", nav_liv: "Delivery", nav_resa: "Book",
       hero_label: "Restaurant · Hydra, Algiers",
-      hero_tag: "Brunch, fine dining and Asian cuisine, made with seasonal produce.",
+      hero_tag: "Brunch, fine dining and Asian cuisine, made with seasonal produce",
       hero_b1: "Book a table", hero_b2: "See the menu", hero_b3: "Order for delivery",
       d_satthu: "Saturday to Thursday", d_fri: "Friday", w_brunch: "Brunch",
       hr_day: "9 am – 11 pm", hr_fri: "4 pm – 11 pm", hr_until18: "Until 6 pm", i_until18: "until 6 pm",
       b_brunch: "Brunch", b_gastro: "Fine dining", b_asie: "Asian cuisine", b_saison: "Seasonal produce", b_bar: "Alcohol-free bar",
       m_label: "The house",
-      m_statement: "From the first morning coffee to the last evening dessert, one house in the heart of Hydra.",
+      m_statement: "From the first morning coffee to the last evening dessert, one house in the heart of Hydra",
       m_text: "A bright brunch room, a fine-dining room and a terrace surrounded by greenery, on rue des Frères Ben Ali. In the kitchen, seasonal produce; at the bar, house-made alcohol-free cocktails.",
-      e_label: "Our spaces", e_h2: "Three atmospheres", e_sub: "Choose your space when you book.",
+      e_label: "Our spaces", e_h2: "Three atmospheres", e_sub: "Choose your space when you book",
       sp1_h: "Brunch room", sp1_p: "Eggs, toasts, French toast brioche, pancakes and house cocktails. A bright room for brunch with friends or family.",
       dt_resa: "Booking", dd_b1: "9 am – 5:30 pm", dd_b2: "4 pm – 5:30 pm", sp1_btn: "Book for brunch",
       allday: "All day",
@@ -623,7 +687,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       sp3_note: "Open depending on the weather: if the terrace is closed on the day of your visit, we will offer you a table inside.",
       sp3_btn: "Book on the terrace",
       s_label: "Our signatures", s_h2: "The house plates",
-      mn_label: "The menu", mn_h2: "Our menu", mn_sub: "Prices in Algerian dinars (DA).", mn_note: "The menu may change with the seasons and what the market brings.",
+      mn_label: "The menu", mn_h2: "Our menu", mn_sub: "Prices in Algerian dinars", mn_note: "The menu may change with the seasons and what the market brings",
       l_label: "Delivery", l_h2: "Order for delivery",
       l_sub: "Choose your dishes and send your order: we call you back to confirm it and tell you the delivery fee. Cash payment on delivery. We deliver to all communes of Algiers, from 9 am to 11 pm (from 4 pm on Fridays).",
       l_your: "Your order", l_empty: "Your basket is empty. Add dishes with the + button.",
@@ -656,15 +720,15 @@ html[lang="ar"] .statement { line-height: 1.6; }
     ar: {
       nav_maison: "عن المطعم", nav_espaces: "الفضاءات", nav_sig: "أطباقنا المميزة", nav_menu: "القائمة", nav_infos: "معلومات", nav_liv: "التوصيل", nav_resa: "احجز",
       hero_label: "مطعم · حيدرة، الجزائر العاصمة",
-      hero_tag: "برانش، مطبخ راقٍ وأطباق آسيوية، بمنتجات موسمية.",
+      hero_tag: "برانش، مطبخ راقٍ وأطباق آسيوية، بمنتجات موسمية",
       hero_b1: "احجز طاولة", hero_b2: "اكتشف القائمة", hero_b3: "اطلب التوصيل",
       d_satthu: "من السبت إلى الخميس", d_fri: "الجمعة", w_brunch: "البرانش",
       hr_day: "9:00 – 23:00", hr_fri: "16:00 – 23:00", hr_until18: "حتى 18:00", i_until18: "حتى 18:00",
       b_brunch: "برانش", b_gastro: "مطبخ راقٍ", b_asie: "مطبخ آسيوي", b_saison: "منتجات موسمية", b_bar: "بار بدون كحول",
       m_label: "عن المطعم",
-      m_statement: "من أول قهوة في الصباح إلى آخر حلوى في المساء، دار واحدة في قلب حيدرة.",
+      m_statement: "من أول قهوة في الصباح إلى آخر حلوى في المساء، دار واحدة في قلب حيدرة",
       m_text: "قاعة برانش مضيئة، وفضاء للمطبخ الراقي، وتراس تحيط به الخضرة، في شارع الإخوة بن علي. في المطبخ منتجات موسمية، وفي البار كوكتيلات من إعدادنا بدون كحول.",
-      e_label: "فضاءاتنا", e_h2: "ثلاثة أجواء", e_sub: "اختر الفضاء الذي يناسبك عند الحجز.",
+      e_label: "فضاءاتنا", e_h2: "ثلاثة أجواء", e_sub: "اختر الفضاء الذي يناسبك عند الحجز",
       sp1_h: "قاعة البرانش", sp1_p: "بيض، توست، بريوش بردو، بان كيك وكوكتيلات من إعدادنا. قاعة مضيئة لبرانش مع الأصدقاء أو العائلة.",
       dt_resa: "الحجز", dd_b1: "9:00 – 17:30", dd_b2: "16:00 – 17:30", sp1_btn: "احجز للبرانش",
       allday: "طوال اليوم",
@@ -674,7 +738,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       sp3_note: "يفتح حسب الطقس: إذا كان التراس مغلقًا يوم زيارتك، نقترح عليك طاولة في الداخل.",
       sp3_btn: "احجز في التراس",
       s_label: "أطباقنا المميزة", s_h2: "أطباق الدار",
-      mn_label: "القائمة", mn_h2: "قائمة أطباقنا", mn_sub: "الأسعار بالدينار الجزائري (دج).", mn_note: "قد تتغير القائمة حسب المواسم وتوفّر المنتجات.",
+      mn_label: "القائمة", mn_h2: "قائمة أطباقنا", mn_sub: "الأسعار بالدينار الجزائري", mn_note: "قد تتغير القائمة حسب المواسم وتوفّر المنتجات",
       l_label: "التوصيل", l_h2: "اطلب التوصيل",
       l_sub: "اختر أطباقك وأرسل طلبك، ثم نتصل بك لتأكيده وإعلامك بتكلفة التوصيل. الدفع نقدًا عند الاستلام. التوصيل إلى جميع بلديات الجزائر العاصمة، من 9 صباحًا إلى 11 ليلًا (يوم الجمعة ابتداءً من 4 مساءً).",
       l_your: "طلبك", l_empty: "سلّتك فارغة. أضف الأطباق بالضغط على زر +.",
@@ -1002,7 +1066,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
     tr: function (fr) { if (lang === "fr" || !fr) return fr; var t = CARTE[fr]; return t ? t[lang === "en" ? 0 : 1] : fr; },
     /* Nom d'un plat dans un message envoyé au restaurant : traduit, avec le nom français entre parenthèses */
     dish: function (fr) { var t = MB.tr(fr); return t === fr ? fr : t + " (" + fr + ")"; },
-    da: function (n) { return fmt(n) + (lang === "ar" ? " دج" : " DA"); },
+    da: function (n) { return lang === "ar" ? "\u2066" + fmt(n) + "\u2069 دج" : fmt(n) + " DA"; },
     time: function (hm) { return lang === "fr" ? hm.replace(":", " h ") : hm; },
     pers: function (i) {
       if (lang === "en") return i + (i > 1 ? " people" : " person");
@@ -1162,7 +1226,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
         var li = el("li", "dish"), line = el("span", "line"), n = el("span", "n", MB.tr(it[0]));
         if (it[2]) n.appendChild(el("small", null, MB.tr(it[2])));
         if (PHOTOS[it[0]]) { var th = el("img", "thumb"); th.src = "photos/mini/" + PHOTOS[it[0]] + ".jpg"; th.alt = ""; th.loading = "lazy"; li.appendChild(th); }
-        line.appendChild(n); line.appendChild(el("span", "dots")); line.appendChild(el("span", "p", fmt(it[1])));
+        line.appendChild(n); line.appendChild(el("span", "dots")); line.appendChild(el("span", "p", MB.da(it[1])));
         li.appendChild(line);
         ul.appendChild(li);
       });
