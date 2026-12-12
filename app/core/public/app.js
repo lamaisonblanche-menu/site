@@ -206,6 +206,7 @@ async function pointerSuite(cred) {
     if (!S.pointageAutorisation) {
       const a = await api('/api/pointage/autoriser', cred);
       S.pointageAutorisation = a.autorisation;
+      S.ptType = null; // 3.22.2 : nouvelle autorisation = nouveau choix Arrivée / Départ (pas celui de la personne d'avant)
       clearTimeout(S._autorisationTimer);
       S._autorisationTimer = setTimeout(() => { S.pointageAutorisation = null; S.ptAvant = false; if (S.pointage) render(); }, 60000);
       S.pointeMsg = null;
@@ -282,12 +283,26 @@ function verifierInactivite() {
     // 3.13.2 (demande du gérant) : à la caisse principale aussi, un caissier ou le responsable revient à l'écran
     // du code (avant : simple retour au plan, et n'importe qui pouvait ouvrir une table sous son nom).
     // Fenêtre ouverte (ex. encaissement, compte des billets) : 2 min au lieu de 30 s.
-    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden);
+    // 3.19.1 : écran « Réservations obligatoires » (le caissier est au téléphone avec le client, le numéro est à l'écran) : 2 min aussi.
+    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden) || !!S.etat.resasAFaire;
     if (!fenetre || Date.now() - lastTouch >= VEILLE_FENETRE_SEC * 1000) { garderBrouillon(); logout(); return; }
   }
   const c = $('#clock'); if (c) c.textContent = hm(Date.now());
 }
 setInterval(verifierInactivite, 1000);
+// 3.20.1 : l'écran de pointage ne reste jamais ouvert tout seul. Depuis 3.20.0, après une erreur (code faux, « déjà pointé »)
+// il restait en mode pointage sans limite : la personne suivante qui tapait son code pour ouvrir la caisse pointait à la place
+// (un départ enregistré en plein service). Sans appui pendant 30 s (60 s quand le caissier vient d'autoriser), retour à « Caisse ».
+const POINTAGE_VEILLE_SEC = 30;
+function verifierPointageOublie() {
+  if (!S.pointage || S.ptEnCours || (S.etat && S.view !== 'login')) return;
+  const sec = S.pointageAutorisation ? 60 : POINTAGE_VEILLE_SEC;
+  if (Date.now() - lastTouch < sec * 1000) return;
+  clearTimeout(S._pt); clearTimeout(S._autorisationTimer);
+  S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; S.ptType = null; S.pointeMsg = null; pin = '';
+  render();
+}
+setInterval(verifierPointageOublie, 1000);
 
 // ------------------------------------------------------------ Barre du haut
 function topbar() {
@@ -823,7 +838,7 @@ function admPointage() {
     const ret = ps.reduce((s, p) => s + (p.retard || 0), 0);
     const avc = ps.filter(p => p.avantCaissier).length;
     return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span>${ret ? ` <span class="pill warn">retards : ${ret} min</span>` : ''}${avc ? ` <span class="pill avc">● arrivé avant le caissier : ${avc} fois</span>` : ''}</h3><table class="l"><tr><th>Date</th><th>Prévu</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
-      ${ps.map(p => `<tr><td>${new Date(p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
+      ${ps.map(p => `<tr><td>${new Date(p.arriveeManquante ? p.in - 5 * 3600e3 : p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
         <td>${p.prevu ? esc(p.prevu === 'repos' ? 'Repos' : p.prevu.replace('-', ' – ')) : '—'}</td>
         <td>${p.arriveeManquante ? '<span class="pill warn">arrivée non pointée</span> ' : ''}<input type="time" value="${p.arriveeManquante ? '' : t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px">${p.retard ? ` <span class="pill warn">+${p.retard} min</span>` : ''}<button class="pill avc ${p.avantCaissier ? '' : 'off'}" title="Arrivé avant le caissier" onclick="A.ptAvc('${p.id}',${p.avantCaissier ? 0 : 1})">● ${p.avantCaissier ? 'avant le caissier' : ''}</button></td>
         <td>${p.out ? `<input type="time" value="${t(p.out)}" onchange="A.ptSet('${p.id}','out',this.value)" style="width:120px">` : `<span class="pill warn">présent</span> <button class="btn sm ghost" onclick="A.ptSet('${p.id}','out','maintenant')">Pointer le départ</button>`}</td>
@@ -951,11 +966,10 @@ function admReglages() {
     <div class="field"><label>Lien du QR code imprimé en bas du ticket et de l’addition (vide = pas de QR code)</label><input value="${esc(c.qrLien || '')}" onchange="adm.cfg.qrLien=this.value.trim()"></div>
     <div class="field"><label>Texte sous le QR code</label><input value="${esc(c.qrTexte || '')}" onchange="adm.cfg.qrTexte=this.value"></div>
     <button class="btn" onclick="A.testPrint('ticket')">Imprimer un ticket d’essai</button></div>
-  <div class="panel"><h3>Clôture Z et extinction nocturnes</h3>
-    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule puis éteint le PC. Si la rase a déjà été faite, le PC s’éteint simplement. Les tables ouvertes repoussent la clôture de 30 minutes. Le montant des espèces ne sera pas inventé. Le PC principal Windows peut s'éteindre après sauvegarde.</p>
+  <div class="panel"><h3>Rase automatique de nuit</h3>
+    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule (sans compter les espèces : le comptage reste à faire). Les tables ouvertes repoussent la clôture de 30 minutes. La caisse n’éteint jamais le PC : il reste allumé.</p>
     <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).actif ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),actif:this.checked}"> Activer la rase automatique</label>
     <div class="field"><label>Heure de la clôture</label><input type="time" value="${esc((c.raseAuto || {}).heure || '02:00')}" onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),heure:this.value}"></div>
-    <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).extinction !== false ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),extinction:this.checked}"> Éteindre le PC Windows principal après sauvegarde</label>
     <button class="btn dark" onclick="A.saveCfg()">Enregistrer</button></div>
   <div class="panel"><h3>Envoi automatique de la rase</h3>
     <p class="muted">Après chaque rase, la caisse envoie le rapport par mail. Il est ensuite rangé automatiquement dans l’appli de gestion. Il faut un « mot de passe d’application » Gmail (16 lettres), pas le mot de passe habituel.</p>
@@ -1440,6 +1454,8 @@ const A = window.A = {
   np(id, k) {
     let v = npv[id] || '';
     if (k === '⌫') v = v.slice(0, -1); else if (v.length < 9) v = (v + k).replace(/^0+/, '');
+    // 3.19.2 : à la rase, « 0 » doit pouvoir être tapé (journée sans espèces à retirer) ; sinon « Clôturer » restait grisé
+    if (id === 'rase' && v === '' && /^0+$/.test(k)) v = '0';
     npv[id] = v; window.__np[id](v);
   },
   sortie() {
@@ -1492,6 +1508,7 @@ const A = window.A = {
       modal(mh('Rase de fin de journée') + `
       ${r.tablesOuvertes ? `<p class="pill bad" style="display:block;padding:10px;border-radius:10px">⚠ Il reste ${r.tablesOuvertes} table(s) ouverte(s) pour ${da(r.montantOuvert)}. Encaissez-les d’abord.</p>` : ''}
       <table class="l"><tr><td>Espèces encaissées</td><td class="r num">${da(r.especes)}</td></tr><tr><td>− Sorties de caisse</td><td class="r num">${da(r.totalSorties)}</td></tr>
+      ${r.manquesOuverts ? `<tr><td>− Manques sur additions non complétés (retenue sur la paie)</td><td class="r num">${da(r.manquesOuverts)}</td></tr>` : ''}
       <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(r.aRemettre)}</b></td></tr>
       ${r.cheque ? `<tr><td class="muted">Chèques à remettre avec la rase (non comptés dans les espèces)</td><td class="r num muted">${da(r.cheque)}</td></tr>` : ''}
       ${r.tpe ? `<tr><td class="muted">Carte TPE (à vérifier avec le ticket du terminal)</td><td class="r num muted">${da(r.tpe)}</td></tr>` : ''}</table>
@@ -1577,8 +1594,16 @@ const A = window.A = {
   ptSet(id, k, v) {
     const p = adm.pointages.find(x => x.id === id); if (!p) return;
     const base = new Date(p.in); let ts;
-    if (v === 'maintenant') ts = Date.now(); else { const [h, m] = v.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); ts = d.getTime(); if (k === 'out' && ts < p.in) ts += 864e5; }
-    act(async () => { await api('/api/admin/pointage', { id, in: k === 'in' ? ts : p.in, out: k === 'out' ? ts : p.out }); adm.pointages = null; A.atab('pointage'); toast('Corrigé ✓'); });
+    if (v === 'maintenant') ts = Date.now(); else { const [h, m] = v.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); ts = d.getTime(); if (k === 'out' && ts < p.in && !p.arriveeManquante) ts += 864e5; }
+    let tin = k === 'in' ? ts : p.in, tout = k === 'out' ? ts : p.out;
+    // 3.21.2 : « départ seul » (arrivée non pointée, in = out = heure du départ). Départ après minuit : l'arrivée tapée
+    // est la veille (avant : « Le départ est avant l'arrivée », correction impossible). Départ corrigé : l'heure la
+    // plus proche de l'ancienne, et l'arrivée reste « non pointée ».
+    if (p.arriveeManquante && v !== 'maintenant') {
+      if (k === 'in') { if (ts > p.out) tin = ts - 864e5; }
+      else { tout = [ts - 864e5, ts, ts + 864e5].sort((x, y) => Math.abs(x - p.out) - Math.abs(y - p.out))[0]; tin = tout; }
+    }
+    act(async () => { await api('/api/admin/pointage', { id, in: tin, out: tout }); adm.pointages = null; A.atab('pointage'); toast('Corrigé ✓'); });
   },
   planSet(id, i, v) { const P = adm.planning.planning; P[id] = P[id] || [null, null, null, null, null, null, null]; P[id][i] = v.trim() || null; },
   planSave() { act(async () => { await api('/api/admin/planning', { planning: adm.planning.planning }); adm.planning = null; adm.pointages = null; S.planAjout = null; A.atab('pointage'); toast('Planning enregistré ✓'); }); },
