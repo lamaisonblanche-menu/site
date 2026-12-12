@@ -45,7 +45,7 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: auto; scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 76px); background: var(--paper); }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-weight: 300; font-size: 17px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+body { background: var(--paper); color: var(--ink); font-family: var(--f-body); font-weight: 300; font-size: 17px; line-height: 1.65; font-size-adjust: from-font; -webkit-font-smoothing: antialiased; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 40; background: var(--paper); }
 .wrap { max-width: 1200px; margin: 0 auto; padding-left: max(24px, env(safe-area-inset-left, 0px)); padding-right: max(24px, env(safe-area-inset-right, 0px)); }
 h1, h2, h3 { font-family: var(--f-display); font-weight: 400; margin: 0; text-wrap: balance; letter-spacing: .01em; line-height: 1.15; }
@@ -185,6 +185,8 @@ form.resa { display: grid; gap: 26px; }
 .field .hint { font-size: 13px; color: var(--muted); letter-spacing: 0; text-transform: none; font-weight: 300; }
 input, select, textarea { width: 100%; min-height: 48px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--muted); border-radius: 0; background: transparent; color: var(--fg); font: 300 17px var(--f-body); }
 input:focus, select:focus, textarea:focus { border-bottom-color: var(--fg); }
+:is(input, select, textarea)[aria-invalid="true"] { border-bottom: 2px solid #f08a80; }
+.cart :is(input, select, textarea)[aria-invalid="true"] { border-bottom-color: #b3261e; }
 select option { color: #111; background: #fff; }
 textarea { min-height: 80px; resize: vertical; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -258,7 +260,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 @media (max-width: 960px) { .cart-bar.show { display: block; } }
 
 footer.site { padding-block: 72px 56px; text-align: center; border-top: 1px solid var(--line); }
-footer.site img { width: 120px; margin: 0 auto; filter: invert(1); }
+footer.site img { width: 120px; height: auto; margin: 0 auto; filter: invert(1); }
 footer.site p { margin-top: 26px; font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--muted); }
 /* Mouvements : lents, discrets, une seule courbe pour tout le site */
 :root { --ease: cubic-bezier(.22, .61, .36, 1); }
@@ -317,7 +319,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
 
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="#accueil" aria-label="La Maison Blanche"><img src="logo.png" alt=""></a>
+    <a class="brand" href="#accueil" aria-label="La Maison Blanche"><img src="logo.png" alt="" width="486" height="348"></a>
     <nav class="site-nav" id="nav" aria-label="Navigation">
       <a href="#maison" data-i18n="nav_maison">La maison</a>
       <a href="#espaces" data-i18n="nav_espaces">Espaces</a>
@@ -342,7 +344,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
   <section class="hero hero-photo dark">
     <div class="wrap">
       <p class="label" data-i18n="hero_label">Restaurant · Hydra, Alger</p>
-      <h1><img class="hero-logo" src="logo-blanc.png" alt="La Maison Blanche" fetchpriority="high"></h1>
+      <h1><img class="hero-logo" src="logo-blanc.png" alt="La Maison Blanche" width="973" height="696" fetchpriority="high"></h1>
       <p class="tag" data-i18n="hero_tag">Brunch, cuisine gastronomique et asiatique, avec des produits de saison.</p>
       <div class="actions">
         <a class="btn btn-solid" href="#reserver" data-i18n="hero_b1">Réserver une table</a>
@@ -588,7 +590,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
 
 <footer class="site dark">
   <div class="wrap">
-    <img src="logo.png" alt="La Maison Blanche">
+    <img src="logo.png" alt="La Maison Blanche" width="486" height="348" loading="lazy">
     <p data-i18n="foot">23, rue des Frères Ben Ali · Hydra · Alger</p>
   </div>
 </footer>
@@ -1010,7 +1012,27 @@ html[lang="ar"] .statement { line-height: 1.6; }
     locale: function () { return LOCALES[lang]; },
     langName: function () { return NAMES[lang]; },
     on: function (cb) { subs.push(cb); },
-    set: function (l) { apply(l, true); }
+    set: function (l) { apply(l, true); },
+    /* Formulaire : signale le champ en erreur (bordure + lecteurs d'écran) et y place le curseur */
+    flag: function (form, errEl, map, problem) {
+      Array.prototype.forEach.call(form.querySelectorAll('[aria-invalid="true"]'), MB.unflag);
+      var el = null;
+      for (var k in map) { if (MB.T(k) === problem) { el = map[k]; break; } }
+      if (!el) return;
+      el.setAttribute("aria-invalid", "true");
+      el._mbErr = errEl.id;
+      var ids = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (i) { return i && i !== errEl.id; });
+      ids.push(errEl.id); el.setAttribute("aria-describedby", ids.join(" "));
+      var clear = function () { MB.unflag(el); el.removeEventListener("input", clear); el.removeEventListener("change", clear); };
+      el.addEventListener("input", clear); el.addEventListener("change", clear);
+      el.focus({ preventScroll: false });
+    },
+    unflag: function (el) {
+      el.setAttribute("aria-invalid", "false");
+      if (!el._mbErr) return;
+      var ids = (el.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (i) { return i && i !== el._mbErr; });
+      if (ids.length) el.setAttribute("aria-describedby", ids.join(" ")); else el.removeAttribute("aria-describedby");
+    }
   };
   window.MB = MB;
 
@@ -1239,7 +1261,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
       else if (tel.replace(/\D/g, "").length < 9) problem = MB.T("e_tel");
       else if (!adr) problem = MB.T("e_adr");
       else if (!com) problem = MB.T("e_com");
-      if (problem) { lerr.textContent = problem; lerr.hidden = false; return; }
+      if (problem) { lerr.textContent = problem; lerr.hidden = false; MB.flag(lform, lerr, {e_noslot_liv: lheure, e_asie: lheure, e_brunch: lheure, e_name: document.getElementById("l-nom"), e_tel: document.getElementById("l-tel"), e_adr: document.getElementById("l-adr"), e_com: document.getElementById("l-commune")}, problem); return; }
 
       var d = algerNow(); d.setDate(d.getDate() + +jourIn.value);
       /* Le client voit tout dans sa langue ; l'e-mail reçu par l'équipe reste en français */
@@ -1358,7 +1380,7 @@ html[lang="ar"] .statement { line-height: 1.6; }
     else if (!nom) problem = MB.T("e_name");
     else if (tel.replace(/\D/g, "").length < 9) problem = MB.T("e_tel");
     else if (form.email.value && !form.email.checkValidity()) problem = MB.T("e_email");
-    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    if (problem) { err.textContent = problem; err.hidden = false; MB.flag(form, err, {e_noslot: heureIn, e_group: persIn, e_name: form.nom, e_tel: form.tel, e_email: form.email}, problem); return; }
 
     var e = CONFIG.espaces[espace()];
     var data = {
