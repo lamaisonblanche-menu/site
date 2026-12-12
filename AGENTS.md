@@ -467,3 +467,21 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   Page client : position demandée seulement à l'envoi (`positionPourCommande`, `maximumAge: 0`), messages si refusée / introuvable / trop loin.
   Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
 - Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.
+
+### 3.22.2 (12/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-12`, PR à valider par Manil ; remplace la PR #41 et les précédentes)
+- Reprise, par-dessus la 3.22.1, des corrections de `analyse/2026-12-10` (a2fe107) que la 3.22.1 n'avait pas reprises. Les deux premières ont été
+  revérifiées sur la 3.22.1 publiée (elles y sont toujours) :
+  - 3.21.3 : une adresse illisible (ex. `GET //`) envoyée par n'importe quel appareil du réseau faisait planter le serveur (`new URL` hors du `try`) → réponse 400.
+  - 3.21.3 : pendant le blocage après 10 codes faux, un code envoyé dans le champ `badge` de `POST /api/login` passait → seul un vrai badge enregistré passe (`vraiBadge`).
+  - 3.21.2 : « départ seul » après minuit corrigeable dans Gestion → Pointage, retard du lendemain de nouveau compté, export et mail des pointages (« NON POINTÉE »).
+  - 3.20.1 : l'écran de pointage revient à « Caisse » après 30 s sans appui (`verifierPointageOublie`, 60 s après l'autorisation du caissier).
+  - 3.19.2 : « 0 » accepté au pavé de la rase ; ligne « Manques non complétés » dans la fenêtre de rase.
+  - 3.19.1 : réservations obligatoires sur la journée de service (`jourResas()`, plus de blocage du caissier à minuit) ; manques : total limité à l'addition,
+    manque ouvert retiré quand le ticket est annulé ; écran des réservations obligatoires : veille de 2 min à la caisse principale.
+  - 3.13.4 : `essaiReseau` n'envoie le bon qu'une fois (`parti`). Réglages : texte « Rase automatique de nuit » (la caisse n'éteint jamais le PC, case d'extinction retirée).
+- NON repris de a2fe107 : sa rase automatique en mémoire (`raseAutoReport`, `raseAutoJour`) — la version 3.22.1 (`db.raseAutoPlan`) reste ; `codes-equipe.test.js`
+  (il lisait les codes renvoyés par l'API ; remplacé par `codes-masques.test.js`).
+- Nouveau (3.22.0) : le choix Arrivée / Départ est remis à zéro à chaque nouvelle autorisation du caissier et au retour automatique à « Caisse »
+  (avant, le choix de la personne précédente pouvait rester sélectionné pour la suivante après une erreur).
+- Vérifié : prix de la caisse = prix du site (130 articles, dont Mousse au chocolat 800) ; commande complète de bout en bout ; 26 fichiers de tests.
+- Vu, non changé : « Enregistrer » dans Gestion → Équipe remplace toute la liste — un employé créé entre-temps depuis l'écran « Codes » serait perdu (rare).
