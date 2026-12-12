@@ -1,7 +1,7 @@
 {
  "version": "3.22.1",
- "date": "2026-12-12T01:32:45.356Z",
- "notes": "Rase de nuit gardée après la dernière table et après redémarrage ; codes jamais affichés ; réservations sans doublon ; Mousse au chocolat 800 DA",
+ "date": "2026-12-12T01:33:10.880Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
