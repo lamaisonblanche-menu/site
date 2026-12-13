@@ -485,3 +485,15 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   (avant, le choix de la personne précédente pouvait rester sélectionné pour la suivante après une erreur).
 - Vérifié : prix de la caisse = prix du site (130 articles, dont Mousse au chocolat 800) ; commande complète de bout en bout ; 26 fichiers de tests.
 - Vu, non changé : « Enregistrer » dans Gestion → Équipe remplace toute la liste — un employé créé entre-temps depuis l'écran « Codes » serait perdu (rare).
+
+### 3.22.3 (13/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-13`, PR à valider par Manil ; contient la 3.22.2 de la PR #42 et la remplace)
+- Plats offerts à l'unité (« Offrir cet article », code du responsable) : ils n'étaient ni dans le CA ni dans « Offerts » (qui ne compte que les
+  tables offertes en entier) → aucune trace sur la rase. `offertsUnite(tickets)` ; `resumeJour()` renvoie `offertsArticles` (valeur) et `offertsDetail` ;
+  rapport Z / X : ligne « Plats offerts à l'unité » (seulement s'il y en a) ; mail de rase : bloc « Plats offerts à l'unité — détail » (heure, table,
+  ticket, plat, valeur, offert par, serveur) avant `DONNEES-CAISSE`, qui ne change pas (`offert` garde son sens) ; Gestion → Rapports : mention sous
+  « Remises · offerts » (`rapport().offertsArticles`). Champ ligne facultatif `offertPar` (nom du responsable qui a offert, posé par `offrir-ligne`).
+- Aucun calcul d'argent modifié : CA, espèces attendues, écart, « Offerts » identiques. Test : `app/tests/offerts-unite.test.js`.
+- Vérifié le 13/12 : `caisse` n'a pas changé depuis la 3.22.1 ; prix caisse = prix du site (130 articles) ; 1 100 demandes mal formées sur toutes les
+  routes : aucune ne fait tomber le serveur (hors l'adresse illisible corrigée en 3.22.2).
+- Vu, non changé : une table dont tous les plats sont offerts à l'unité donne un ticket à 0 DA noté « Plusieurs modes » (sans effet sur les totaux).
+- Proposé, non fait : envoyer aussi la valeur des plats offerts à l'unité à l'appli de gestion (nouveau champ dans `DONNEES-CAISSE`, à prévoir côté appli).

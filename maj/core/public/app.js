@@ -768,7 +768,7 @@ function admRapports() {
     <div class="card"><div class="k">Sur facture</div><div class="v num">${da(R.societe)}</div></div>
     <div class="card"><div class="k">Tickets · ticket moyen</div><div class="v num">${R.nbTickets} · ${fmt(R.ticketMoyen)}</div></div>
     <div class="card"><div class="k">Couverts</div><div class="v num">${R.couverts}</div></div>
-    <div class="card"><div class="k">Remises · offerts</div><div class="v num">${fmt(R.remises)} · ${fmt(R.offert)}</div></div>
+    <div class="card"><div class="k">Remises · offerts</div><div class="v num">${fmt(R.remises)} · ${fmt(R.offert)}</div>${R.offertsArticles ? `<div class="k">+ ${fmt(R.offertsArticles)} DA de plats offerts à l’unité</div>` : ''}</div>
     <div class="card"><div class="k">Table ${esc(S.etat.config.tablePatron)} offerte</div><div class="v num">${fmt(R.patron || 0)}</div></div>
     <div class="card"><div class="k">Sorties de caisse</div><div class="v num">${da(R.sorties)}</div></div>
     <div class="card"><div class="k">Période précédente</div><div class="v num">${da(R.precedent)}</div><div class="muted" style="font-size:13px">${R.precedent ? (R.ca >= R.precedent ? '▲ +' : '▼ ') + Math.round((R.ca - R.precedent) / R.precedent * 100) + ' %' : ''} (${R.precedentDu.slice(8, 10)}/${R.precedentDu.slice(5, 7)} → ${R.precedentAu.slice(8, 10)}/${R.precedentAu.slice(5, 7)})</div></div>

@@ -1,11 +1,11 @@
 {
- "version": "3.22.2",
- "date": "2026-12-12T02:59:37.053Z",
- "notes": "Sécurité : la caisse ne redémarre plus sur une demande mal formée, blocage des codes faux respecté ; pointage et rase : corrections",
+ "version": "3.22.3",
+ "date": "2026-12-13T02:58:30.227Z",
+ "notes": "Plats offerts à l'unité visibles sur la rase ; la caisse ne redémarre plus sur une demande mal formée ; blocage des codes faux ; pointage",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "88273e458ab7d4f9835d59b21bc8896cc6ce4ea3d5f3abd3dd550463d5c9243b"
+   "sha256": "288a28e0596d9a646e0f633323771927cb64ada3bb6a8f4770dc129cea36ab28"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "fee4e78c0a6ca2dd2f91b4ad29f9203ac22c2e4ee826581e957df1b070491f2b"
+   "sha256": "3cd769806d80aa0c07cb183516934bc4783be0683b91b3f588e1aadfd1914112"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "6fa68cea65f9af8d16aba057d4f13751c17c71e2da50a3b96c4b658fe98ef073"
+   "sha256": "16fdbe1d2e22f869fe8a91465e811a2f0c498a5b26e040daf2480b59dc9c373c"
   },
   {
    "chemin": "suivi.js",

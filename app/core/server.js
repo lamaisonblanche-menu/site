@@ -1248,6 +1248,11 @@ function fermerTablesVides(qui) {
 }
 // ---------------------------------------------------------------- Calculs journée
 function manquesEnPaie(j) { for (const m of db.manques) if (m.jour === j.id && m.statut === 'ouvert') { m.statut = 'paie'; m.paieTs = now(); } }
+function offertsUnite(tks) {
+  const liste = [];
+  for (const t of tks) for (const l of t.lignes || []) if (l.offert && !l.annule) liste.push({ num: t.num, ts: t.ts, table: t.salle === 'comptoir' ? 'Comptoir' : t.table, qte: l.qte, nom: l.nom, montant: l.qte * l.prix, par: l.offertPar || '', serveur: t.serveur || '' });
+  return liste;
+}
 function resumeJour(j) {
   if (!j) return null;
   const tks = db.tickets.filter(t => t.jour === j.id && !t.annule);
@@ -1264,8 +1269,12 @@ function resumeJour(j) {
   const ouvertes = Object.values(db.commandes).filter(c => c.statut === 'ouverte' && c.lignes.some(l => !l.annule && !l.paye));
   const manques = db.manques.filter(m => m.jour === j.id);
   const manquesOuverts = sum(manques.filter(m => m.statut !== 'complete'), m => m.montant);
+  // 3.22.3 : plats offerts un par un (« Offrir cet article », code du responsable). Ils ne sont ni dans le CA ni dans « Offerts »
+  // (qui ne compte que les tables offertes en entier) : avant, ils n'apparaissaient nulle part dans la rase.
+  const offertsDetail = offertsUnite(tks);
   return {
     jour: j, nbTickets: tks.length, ca: especes + cheque + tpe + societe, especes, cheque, tpe, societe, offert,
+    offertsArticles: sum(offertsDetail, x => x.montant), offertsDetail,
     remises: sum(tks, t => t.remise || 0), patron: sum(tks.filter(t => t.patron), valeurPatron),
     couverts: sum(tks, t => t.couverts || 0),
     sorties, totalSorties, fondCaisse: db.config.fondCaisse,
@@ -1308,6 +1317,7 @@ function rapport(du, au) {
     precedent, precedentDu: pdu, precedentAu: pau, tempsPrep,
     parSociete: Object.values(parSociete).sort((a, b) => b.montant - a.montant),
     du, au, nbTickets: tks.length, ca, especes, cheque, tpe, societe, offert, patron, remises, couverts,
+    offertsArticles: offertsUnite(tks).reduce((s, x) => s + x.montant, 0),
     ticketMoyen: tks.length ? Math.round(ca / tks.length) : 0,
     plats: Object.values(plats).sort((a, b) => b.qte - a.qte),
     categories: cats, jours, serveurs, heures,
@@ -1398,7 +1408,11 @@ function mailRase(j, r, rase) {
   const tkPatron = db.tickets.filter(t => t.jour === j.id && !t.annule && t.patron);
   const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
     tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
-  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
+  // 3.22.3 : détail des plats offerts à l'unité (dans le mail seulement, DONNEES-CAISSE ne change pas)
+  const off = r.offertsDetail || [];
+  const detailOfferts = off.length ? '\n\nPlats offerts à l\'unité — détail (' + fmt(r.offertsArticles) + ' DA)\n' +
+    off.map(x => '  ' + heure(x.ts) + '  table ' + x.table + '  ticket ' + x.num + '  ' + x.qte + ' x ' + x.nom + '  ' + fmt(x.montant) + ' DA' + (x.par ? '  offert par ' + x.par : '') + (x.serveur ? '  serveur ' + x.serveur : '')).join('\n') : '';
+  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron + detailOfferts +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\nDONNEES-POINTAGE ' + JSON.stringify(donneesPointage(j.date)) + '\n';
   const auto = rase.compte === null || rase.automatique;
   return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
@@ -1413,6 +1427,7 @@ function raseDoc(r, rase) {
   d.bold(1).lr('CHIFFRE D\'AFFAIRES', fmt(r.ca) + ' DA').bold(0);
   d.lr('  dont espèces', fmt(r.especes)); d.lr('  dont chèques', fmt(r.cheque)); d.lr('  dont carte (TPE)', fmt(r.tpe)); d.lr('  dont sur facture', fmt(r.societe));
   d.lr('Remises', fmt(r.remises)); d.lr('Offerts', fmt(r.offert)); d.lr('Table ' + db.config.tablePatron + ' offerte', fmt(r.patron));
+  if (r.offertsArticles) d.lr('Plats offerts à l\'unité', fmt(r.offertsArticles)); // 3.22.3 (la ligne n'apparaît que s'il y en a)
   d.lr('Annulations après envoi', fmt(r.totalAnnulations));
   d.line();
   d.bold(1).t('Par serveur').bold(0); for (const [k, v] of Object.entries(r.parServeur)) d.lr('  ' + k, fmt(v));
@@ -2287,6 +2302,7 @@ const routes = {
     const chef = pinAdmin(b.pin);
     if (!chef) E('Code du responsable obligatoire', 403);
     l.offert = !l.offert;
+    if (l.offert) l.offertPar = chef.nom; else delete l.offertPar; // 3.22.3 : qui a offert (détail dans le mail de rase)
     journal(u, l.offert ? 'article offert' : 'article plus offert', 'Table ' + c.table + ' : ' + l.qte + ' ' + l.nom + ' par ' + chef.nom);
     save();
     return c;
