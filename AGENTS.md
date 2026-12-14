@@ -467,3 +467,51 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   Page client : position demandée seulement à l'envoi (`positionPourCommande`, `maximumAge: 0`), messages si refusée / introuvable / trop loin.
   Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
 - Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.
+
+### 3.22.4 (14/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-14`, PR à valider par Manil ; contient la 3.22.3 de la PR #43 et la remplace)
+- SÉCURITÉ (enfin fait, « proposé, non fait » depuis le 27/11) : limite d'essais sur les CODES D'AUTORISATION. Les vérifications de `b.pin`
+  (offrir un plat, annuler un plat, annuler un ticket, offrir la table / remise de la totalité, ouvrir une table réservée) n'étaient pas
+  comptées : un employé DÉJÀ CONNECTÉ pouvait essayer tous les codes à 4 chiffres à la suite (des milliers en quelques secondes) pour deviner
+  celui d'un caissier ou du responsable, puis offrir des plats gratuitement ou annuler des tickets payés. Désormais `codeAutorisation(req, pin, role)`
+  compte chaque code FAUX : 10 en 5 min → blocage de 2 min (`essaisCodes`, mêmes seuils que la connexion mais compteur SÉPARÉ et JAMAIS remis à
+  zéro par un code juste — sinon il suffirait d'intercaler son propre code pour l'effacer). Un appel sans code (caissier déjà habilité qui annule
+  un plat) ne compte pas ; le vrai code reste accepté tant que l'écran n'est pas bloqué. Aucun calcul d'argent modifié. Test : `app/tests/codes-essais.test.js`.
+- Vérifié le 14/12 : `caisse` n'a pas changé depuis la 3.22.1 (la 3.22.2/3.22.3 attendent toujours Manil) ; prix caisse = prix du site (130 articles) ;
+  commande complète de bout en bout (table, cuisson obligatoire, envoi, annulation refusée au serveur, encaissement espèces, rase, rapport Z) ;
+  droits par rôle revus (aucun, cuisine, serveur) : rien d'ouvert à tort ; node --check sur server.js / qr.js / suivi.js / app.js ; 52 tests OK.
+- Vu, non changé : la CONNEXION (`/api/login`) efface son compteur d'essais dès qu'un code juste passe (voulu depuis l'incident 3.7.3 des écrans
+  partagés), donc un employé qui connaît son propre code peut intercaler une connexion pour relancer des essais de connexion. Le nouveau compteur des
+  codes d'autorisation, lui, n'est pas effaçable ainsi. Durcir aussi la connexion risquerait de bloquer un écran de salle partagé en plein service :
+  à décider avec Manil (quel seuil ?).
+- Proposé, non fait (rappels) : envoyer la valeur des plats offerts à l'unité à l'appli de gestion ; seuil de remise (en %) demandant le code du
+  responsable ; table 18 réservée à la caisse.
+
+### 3.22.2 (12/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-12`, PR à valider par Manil ; remplace la PR #41 et les précédentes)
+- Reprise, par-dessus la 3.22.1, des corrections de `analyse/2026-12-10` (a2fe107) que la 3.22.1 n'avait pas reprises. Les deux premières ont été
+  revérifiées sur la 3.22.1 publiée (elles y sont toujours) :
+  - 3.21.3 : une adresse illisible (ex. `GET //`) envoyée par n'importe quel appareil du réseau faisait planter le serveur (`new URL` hors du `try`) → réponse 400.
+  - 3.21.3 : pendant le blocage après 10 codes faux, un code envoyé dans le champ `badge` de `POST /api/login` passait → seul un vrai badge enregistré passe (`vraiBadge`).
+  - 3.21.2 : « départ seul » après minuit corrigeable dans Gestion → Pointage, retard du lendemain de nouveau compté, export et mail des pointages (« NON POINTÉE »).
+  - 3.20.1 : l'écran de pointage revient à « Caisse » après 30 s sans appui (`verifierPointageOublie`, 60 s après l'autorisation du caissier).
+  - 3.19.2 : « 0 » accepté au pavé de la rase ; ligne « Manques non complétés » dans la fenêtre de rase.
+  - 3.19.1 : réservations obligatoires sur la journée de service (`jourResas()`, plus de blocage du caissier à minuit) ; manques : total limité à l'addition,
+    manque ouvert retiré quand le ticket est annulé ; écran des réservations obligatoires : veille de 2 min à la caisse principale.
+  - 3.13.4 : `essaiReseau` n'envoie le bon qu'une fois (`parti`). Réglages : texte « Rase automatique de nuit » (la caisse n'éteint jamais le PC, case d'extinction retirée).
+- NON repris de a2fe107 : sa rase automatique en mémoire (`raseAutoReport`, `raseAutoJour`) — la version 3.22.1 (`db.raseAutoPlan`) reste ; `codes-equipe.test.js`
+  (il lisait les codes renvoyés par l'API ; remplacé par `codes-masques.test.js`).
+- Nouveau (3.22.0) : le choix Arrivée / Départ est remis à zéro à chaque nouvelle autorisation du caissier et au retour automatique à « Caisse »
+  (avant, le choix de la personne précédente pouvait rester sélectionné pour la suivante après une erreur).
+- Vérifié : prix de la caisse = prix du site (130 articles, dont Mousse au chocolat 800) ; commande complète de bout en bout ; 26 fichiers de tests.
+- Vu, non changé : « Enregistrer » dans Gestion → Équipe remplace toute la liste — un employé créé entre-temps depuis l'écran « Codes » serait perdu (rare).
+
+### 3.22.3 (13/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-13`, PR à valider par Manil ; contient la 3.22.2 de la PR #42 et la remplace)
+- Plats offerts à l'unité (« Offrir cet article », code du responsable) : ils n'étaient ni dans le CA ni dans « Offerts » (qui ne compte que les
+  tables offertes en entier) → aucune trace sur la rase. `offertsUnite(tickets)` ; `resumeJour()` renvoie `offertsArticles` (valeur) et `offertsDetail` ;
+  rapport Z / X : ligne « Plats offerts à l'unité » (seulement s'il y en a) ; mail de rase : bloc « Plats offerts à l'unité — détail » (heure, table,
+  ticket, plat, valeur, offert par, serveur) avant `DONNEES-CAISSE`, qui ne change pas (`offert` garde son sens) ; Gestion → Rapports : mention sous
+  « Remises · offerts » (`rapport().offertsArticles`). Champ ligne facultatif `offertPar` (nom du responsable qui a offert, posé par `offrir-ligne`).
+- Aucun calcul d'argent modifié : CA, espèces attendues, écart, « Offerts » identiques. Test : `app/tests/offerts-unite.test.js`.
+- Vérifié le 13/12 : `caisse` n'a pas changé depuis la 3.22.1 ; prix caisse = prix du site (130 articles) ; 1 100 demandes mal formées sur toutes les
+  routes : aucune ne fait tomber le serveur (hors l'adresse illisible corrigée en 3.22.2).
+- Vu, non changé : une table dont tous les plats sont offerts à l'unité donne un ticket à 0 DA noté « Plusieurs modes » (sans effet sur les totaux).
+- Proposé, non fait : envoyer aussi la valeur des plats offerts à l'unité à l'appli de gestion (nouveau champ dans `DONNEES-CAISSE`, à prévoir côté appli).

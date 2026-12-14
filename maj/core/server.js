@@ -414,11 +414,14 @@ function planningDuJour(userId, ts) {
 // pour une pause (ou par erreur) puis revenait était compté « en retard » de plusieurs heures (retour à 15:30 pour un
 // service prévu à 11:00 = +270 min), et le total des retards de la personne était faux.
 function avecPlanning(p) {
-  const pl = planningDuJour(p.userId, p.in); if (!pl) return p;
+  // 3.21.2 : un « départ seul » (arrivée non pointée) pointé après minuit appartient à la journée de la veille :
+  // horaire prévu de la veille, et il ne compte pas comme un premier pointage du lendemain (sinon le retard de
+  // l'arrivée de l'après-midi n'était plus calculé).
+  const pl = planningDuJour(p.userId, p.arriveeManquante ? p.in - 5 * 3600e3 : p.in); if (!pl) return p;
   if (p.arriveeManquante) return { ...p, prevu: pl.repos ? 'repos' : pl.texte };
   if (pl.repos) return { ...p, prevu: 'repos' };
   const jour = dateLocale(p.in);
-  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
+  if (db.pointages.some(q => q.userId === p.userId && q.id !== p.id && !(q.arriveeManquante && jourServiceTs(q.in) !== jour) && dateLocale(q.in) === jour && (q.in < p.in || (q.in === p.in && q.id < p.id)))) return { ...p, prevu: pl.texte };
   const d = new Date(p.in), arr = d.getHours() * 60 + d.getMinutes();
   return { ...p, prevu: pl.texte, retard: Math.max(0, arr - pl.debut) };
 }
@@ -767,6 +770,36 @@ function echecAcces(ip) {
   essaisAcces.set(ip, x);
 }
 function succesAcces(ip) { essaisAcces.delete(ip); }
+// 3.22.4 : limite d'essais sur les CODES D'AUTORISATION (offrir, annuler un plat, annuler un ticket, offrir la table / remise
+// de la totalité, ouvrir une table réservée). Avant, ces vérifications de `b.pin` n'étaient pas comptées : un employé connecté
+// pouvait essayer tous les codes à la suite pour deviner celui du caissier ou du responsable (plats offerts, tickets annulés).
+// Compteur SÉPARÉ de celui de la connexion, et JAMAIS remis à zéro par un code juste (sinon il suffirait d'intercaler son
+// propre code pour l'effacer). Seul un code FAUX compte ; un appel sans code (caissier déjà habilité) ne compte pas.
+const essaisCodes = new Map();
+function controleCodes(req) {
+  const ip = ipDe(req), t = now();
+  const x = essaisCodes.get(ip);
+  if (x && x.bloqueJusqua > t) E('Trop de codes faux sur cet écran. Réessayez dans ' + Math.max(1, Math.ceil((x.bloqueJusqua - t) / 60000)) + ' min.', 429);
+  if (essaisCodes.size > 2000) for (const [k, v] of essaisCodes) if (t - v.debut > 3600000) essaisCodes.delete(k);
+  return ip;
+}
+function echecCode(ip) {
+  const t = now(), ancien = essaisCodes.get(ip);
+  const x = ancien && t - ancien.debut < ESSAIS_FENETRE ? ancien : { debut: t, n: 0, bloqueJusqua: 0 };
+  x.n++;
+  if (x.n >= ESSAIS_MAX) { x.bloqueJusqua = t + ESSAIS_BLOCAGE; x.n = 0; x.debut = t; }
+  essaisCodes.set(ip, x);
+}
+// Résout un code d'autorisation en comptant un essai raté. `role` = niveau exigé (ex. 'admin', 'caissier').
+// Renvoie l'utilisateur habilité, ou null (sans lever d'erreur) : l'appelant décide du message. Un `pin` vide ne compte pas.
+function codeAutorisation(req, pin, role) {
+  controleCodes(req);
+  const code = String(pin || '').trim();
+  const u = code ? parCode(code) : null;
+  if (u && peut(u, role)) return u;
+  if (code) echecCode(ipDe(req));
+  return null;
+}
 function userDe(req) {
   const t = req.headers['x-token'];
   const s = t && sessions.get(t);
@@ -788,13 +821,17 @@ const LIBRE_RUPTURES = new Set(['POST /api/produit/stock', 'POST /api/ruptures/v
 //  - à tout moment : une réservation du site « à confirmer » bloque la caisse jusqu'à confirmation ou annulation
 //    (« pas de réponse » = rappeler : la caisse se rebloque 30 min plus tard).
 const LIBRE_RESAS = new Set(['POST /api/ruptures/valider', 'POST /api/reservation/appel', 'POST /api/reservations/valider', 'POST /api/reservation/statut', 'POST /api/reservation', 'POST /api/reservations/site', 'POST /api/logout', 'POST /api/produit/stock']);
-function resasDuJour() { const auj = dateLocale(now()); return db.reservations.filter(r => r.date === auj && ['a_confirmer', 'prevue'].includes(r.statut)); }
+// 3.19.1 : « aujourd'hui » = la journée de service (avant 5 h du matin = la veille), comme pour les ruptures. Avant, à minuit
+// la date changeait : le caissier encore en train d'encaisser ou de faire la rase était de nouveau bloqué par l'écran
+// « Réservations obligatoires » (réservations du lendemain) et devait les marquer « appelées » en pleine nuit.
+function jourResas() { return jourRuptures(); }
+function resasDuJour() { const auj = jourResas(); return db.reservations.filter(r => r.date === auj && ['a_confirmer', 'prevue'].includes(r.statut)); }
 function resasABloquer() { return db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now()) && !(r.rappel && r.rappel > now())); }
 // Plein écran seulement à l'ouverture (premier caissier de la journée). Pendant le service, une nouvelle réservation
 // ne bloque pas : bandeau + son sur la caisse (alertes.resas).
 function resasAFaire(u) {
   if (!u || u.role !== 'caissier' || rupturesAFaire(u)) return false;
-  const auj = dateLocale(now());
+  const auj = jourResas();
   if ((db.resasJour || {}).date === auj) return false;
   const reste = resasABloquer().length || resasDuJour().some(r => !r.appel || r.appel.date !== auj);
   if (!reste) { db.resasJour = { date: auj, par: u.nom, ts: now(), nombre: 0, auto: true }; save(); }
@@ -1025,10 +1062,13 @@ function essaiReseau(p, buf, verifier) {
   const cle = p.ip + ':' + (+p.port || 9100);
   return new Promise(resolve => {
     const sock = net.connect({ host: p.ip, port: +p.port || 9100 });
-    let fini = false, connecte = false, ecrit = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
+    let fini = false, connecte = false, ecrit = false, parti = false, attente = null, phaseEtat = false, recu = Buffer.alloc(0);
     const fin = r => { if (fini) return; fini = true; clearTimeout(attente); try { sock.destroy(); } catch (e) {} resolve({ ...r, connecte }); };
     const envoyer = () => {
-      if (fini || ecrit) return;
+      // 3.13.4 : une seule fois. Une imprimante qui renvoie plus de 2 octets d'état (en plusieurs morceaux) relançait l'envoi :
+      // le 2e appel écrivait sur une connexion déjà terminée, ce qui pouvait couper le bon en cours et le noter en échec.
+      if (fini || ecrit || parti) return;
+      parti = true;
       phaseEtat = false; clearTimeout(attente);
       sock.setTimeout(5000);
       sock.end(buf, () => { ecrit = true; attente = setTimeout(() => fin({ ok: true }), 2000); });
@@ -1238,6 +1278,11 @@ function fermerTablesVides(qui) {
 }
 // ---------------------------------------------------------------- Calculs journée
 function manquesEnPaie(j) { for (const m of db.manques) if (m.jour === j.id && m.statut === 'ouvert') { m.statut = 'paie'; m.paieTs = now(); } }
+function offertsUnite(tks) {
+  const liste = [];
+  for (const t of tks) for (const l of t.lignes || []) if (l.offert && !l.annule) liste.push({ num: t.num, ts: t.ts, table: t.salle === 'comptoir' ? 'Comptoir' : t.table, qte: l.qte, nom: l.nom, montant: l.qte * l.prix, par: l.offertPar || '', serveur: t.serveur || '' });
+  return liste;
+}
 function resumeJour(j) {
   if (!j) return null;
   const tks = db.tickets.filter(t => t.jour === j.id && !t.annule);
@@ -1254,8 +1299,12 @@ function resumeJour(j) {
   const ouvertes = Object.values(db.commandes).filter(c => c.statut === 'ouverte' && c.lignes.some(l => !l.annule && !l.paye));
   const manques = db.manques.filter(m => m.jour === j.id);
   const manquesOuverts = sum(manques.filter(m => m.statut !== 'complete'), m => m.montant);
+  // 3.22.3 : plats offerts un par un (« Offrir cet article », code du responsable). Ils ne sont ni dans le CA ni dans « Offerts »
+  // (qui ne compte que les tables offertes en entier) : avant, ils n'apparaissaient nulle part dans la rase.
+  const offertsDetail = offertsUnite(tks);
   return {
     jour: j, nbTickets: tks.length, ca: especes + cheque + tpe + societe, especes, cheque, tpe, societe, offert,
+    offertsArticles: sum(offertsDetail, x => x.montant), offertsDetail,
     remises: sum(tks, t => t.remise || 0), patron: sum(tks.filter(t => t.patron), valeurPatron),
     couverts: sum(tks, t => t.couverts || 0),
     sorties, totalSorties, fondCaisse: db.config.fondCaisse,
@@ -1298,6 +1347,7 @@ function rapport(du, au) {
     precedent, precedentDu: pdu, precedentAu: pau, tempsPrep,
     parSociete: Object.values(parSociete).sort((a, b) => b.montant - a.montant),
     du, au, nbTickets: tks.length, ca, especes, cheque, tpe, societe, offert, patron, remises, couverts,
+    offertsArticles: offertsUnite(tks).reduce((s, x) => s + x.montant, 0),
     ticketMoyen: tks.length ? Math.round(ca / tks.length) : 0,
     plats: Object.values(plats).sort((a, b) => b.qte - a.qte),
     categories: cats, jours, serveurs, heures,
@@ -1388,7 +1438,11 @@ function mailRase(j, r, rase) {
   const tkPatron = db.tickets.filter(t => t.jour === j.id && !t.annule && t.patron);
   const detailPatron = tkPatron.length ? '\n\nTable ' + db.config.tablePatron + ' offerte — détail (' + tkPatron.length + ' ticket' + (tkPatron.length > 1 ? 's' : '') + ', ' + fmt(tkPatron.reduce((s, t) => s + valeurPatron(t), 0)) + ' DA)\n' +
     tkPatron.map(t => '  ' + heure(t.ts) + '  ticket ' + t.num + '  ' + fmt(valeurPatron(t)) + ' DA  serveur ' + (t.serveur || '?') + '  encaissé par ' + (t.caissier || '?')).join('\n') : '';
-  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron +
+  // 3.22.3 : détail des plats offerts à l'unité (dans le mail seulement, DONNEES-CAISSE ne change pas)
+  const off = r.offertsDetail || [];
+  const detailOfferts = off.length ? '\n\nPlats offerts à l\'unité — détail (' + fmt(r.offertsArticles) + ' DA)\n' +
+    off.map(x => '  ' + heure(x.ts) + '  table ' + x.table + '  ticket ' + x.num + '  ' + x.qte + ' x ' + x.nom + '  ' + fmt(x.montant) + ' DA' + (x.par ? '  offert par ' + x.par : '') + (x.serveur ? '  serveur ' + x.serveur : '')).join('\n') : '';
+  const texte = 'Rase de la journée n° ' + j.n + ' du ' + jour + '\n\n' + raseDoc(r, rase).texte().replace(/\[(LOGO|QR[^\]]*)\]\n?/g, '') + detailPatron + detailOfferts +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-CAISSE ' + JSON.stringify(d) + '\nDONNEES-POINTAGE ' + JSON.stringify(donneesPointage(j.date)) + '\n';
   const auto = rase.compte === null || rase.automatique;
   return { dest: m.dest || m.user, sujet: '[Caisse MB] Rase du ' + jour + ' - CA ' + fmt(r.ca) + ' DA - ' + (auto ? 'rase automatique, espèces à compter' : 'écart ' + fmt(rase.ecart) + ' DA'), texte };
@@ -1403,6 +1457,7 @@ function raseDoc(r, rase) {
   d.bold(1).lr('CHIFFRE D\'AFFAIRES', fmt(r.ca) + ' DA').bold(0);
   d.lr('  dont espèces', fmt(r.especes)); d.lr('  dont chèques', fmt(r.cheque)); d.lr('  dont carte (TPE)', fmt(r.tpe)); d.lr('  dont sur facture', fmt(r.societe));
   d.lr('Remises', fmt(r.remises)); d.lr('Offerts', fmt(r.offert)); d.lr('Table ' + db.config.tablePatron + ' offerte', fmt(r.patron));
+  if (r.offertsArticles) d.lr('Plats offerts à l\'unité', fmt(r.offertsArticles)); // 3.22.3 (la ligne n'apparaît que s'il y en a)
   d.lr('Annulations après envoi', fmt(r.totalAnnulations));
   d.line();
   d.bold(1).t('Par serveur').bold(0); for (const [k, v] of Object.entries(r.parServeur)) d.lr('  ' + k, fmt(v));
@@ -1504,7 +1559,7 @@ setInterval(envoyerAttente, 5 * 60000);
 function mailPointages(jour) {
   const jf = jour.split('-').reverse().join('/');
   const d = donneesPointage(jour), liste = d.jours[jour] || [];
-  const lignes = liste.slice().sort((a, b) => a.in - b.in).map(p => '  ' + p.nom + ' : arrivée ' + heure(p.in) + ' · départ ' + (p.out ? heure(p.out) : 'NON POINTÉ'));
+  const lignes = liste.slice().sort((a, b) => a.in - b.in).map(p => '  ' + p.nom + ' : arrivée ' + (p.arriveeManquante ? 'NON POINTÉE' : heure(p.in)) + ' · départ ' + (p.out ? heure(p.out) : 'NON POINTÉ'));
   return { sujet: '[Caisse MB] Pointages du ' + jf, texte: 'Pointages de la journée du ' + jf + ' (' + liste.length + ')\n\n' + (lignes.join('\n') || '  aucun') +
     '\n\n--- Données pour l\'appli de gestion (ne pas modifier) ---\nDONNEES-POINTAGE ' + JSON.stringify(d) + '\n' };
 }
@@ -1860,7 +1915,7 @@ function etatPublic(u) {
     user: { id: u.id, nom: u.nom, role: u.role, gereCodes: gereCodes(u) },
     rupturesAFaire: rupturesAFaire(u),
     resasAFaire: resasAFaire(u),
-    resasControle: resasAFaire(u) ? { jour: resasDuJour().map(resaPublic), aConfirmer: resasABloquer().map(resaPublic), aujourdhui: dateLocale(now()) } : null,
+    resasControle: resasAFaire(u) ? { jour: resasDuJour().map(resaPublic), aConfirmer: resasABloquer().map(resaPublic), aujourdhui: jourResas() } : null,
     rupturesJour: db.rupturesJour || null,
     config: c,
     raseAutoEtat: (() => {
@@ -2010,7 +2065,10 @@ const PT_DOUBLON_MS = 3 * 60000;
 const routes = {
   'POST /api/login': (b, _u, req) => {
     const u = parCode(b.badge || b.pin);
-    const ip = b.badge && u ? ipDe(req) : controleEssais(req);
+    // 3.21.3 : seul un VRAI badge (numéro enregistré comme badge) passe pendant un blocage. Avant, un code envoyé dans le champ
+    // « badge » passait aussi : le blocage après 10 codes faux ne servait à rien (tous les codes pouvaient être essayés à la suite).
+    const vraiBadge = !!(u && u.badge && typeof b.badge === 'string' && u.badge === b.badge.trim());
+    const ip = vraiBadge ? ipDe(req) : controleEssais(req);
     if (!u) { echecAcces(ip); E(b.badge ? 'Badge inconnu' : 'Code incorrect', 401); }
     succesAcces(ip);
     const token = crypto.randomBytes(18).toString('hex');
@@ -2056,7 +2114,7 @@ const routes = {
     const r = db.reservations.find(x => x.id === b.id);
     if (!r) E('Réservation introuvable');
     if (!['confirme', 'pas_de_reponse'].includes(b.resultat)) E('Résultat inconnu');
-    r.appel = { date: dateLocale(now()), resultat: b.resultat, par: u.nom, ts: now() };
+    r.appel = { date: jourResas(), resultat: b.resultat, par: u.nom, ts: now() };
     const avant = r.statut;
     if (b.resultat === 'confirme') { if (r.statut === 'a_confirmer') r.statut = 'prevue'; delete r.rappel; }
     else r.rappel = now() + 30 * 60000;
@@ -2067,7 +2125,7 @@ const routes = {
   },
   'POST /api/reservations/valider': (b, u) => {
     if (!peut(u, 'caissier')) E('Non autorisé', 403);
-    const auj = dateLocale(now());
+    const auj = jourResas();
     const manque = resasDuJour().filter(r => !r.appel || r.appel.date !== auj);
     if (manque.length) E('Appelez d’abord : ' + manque.map(r => r.nom + ' (' + r.heure + ')').join(', '));
     const site = resasABloquer();
@@ -2092,7 +2150,7 @@ const routes = {
   'POST /api/reservations/site': async (b, u) => { if (!peut(u, 'maitre')) E('Non autorisé', 403); return await lireSite(); },
   'POST /api/logout': (b, u, req) => { sessions.delete(req.headers['x-token']); return {}; },
 
-  'POST /api/commande/ouvrir': (b, u) => {
+  'POST /api/commande/ouvrir': (b, u, req) => {
     if (u.role === 'cuisine') E('Non autorisé', 403);
     const salle = b.salle;
     let table = String(b.table || '');
@@ -2122,8 +2180,8 @@ const routes = {
       const h = new Date(), mn = h.getHours() * 60 + h.getMinutes(), auj = dateLocale(now());
       const rs = db.reservations.find(x => x.date === auj && x.salle === salle && x.table === table && x.statut === 'prevue' && mn >= minutes(x.heure) - 30 && mn <= minutes(x.heure) + 60);
       if (rs) {
-        const chef = parCode(b.pin);
-        if (!chef || !peut(chef, 'caissier')) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : seul un caissier peut l\'ouvrir', 403);
+        const chef = codeAutorisation(req, b.pin, 'caissier');
+        if (!chef) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : seul un caissier peut l\'ouvrir', 403);
         journal(u, 'table réservée ouverte', salleNom(salle) + ' ' + table + ' (' + rs.nom + ') autorisé par ' + chef.nom);
       }
     }
@@ -2242,14 +2300,14 @@ const routes = {
     }
     return { erreurs };
   },
-  'POST /api/commande/annuler-ligne': async (b, u) => {
+  'POST /api/commande/annuler-ligne': async (b, u, req) => {
     const c = getCmd(b.id);
     const l = c.lignes.find(x => x.id === b.ligne);
     if (!l || l.annule) E('Ligne introuvable');
     if (l.paye) E('Cet article est déjà payé');
     // seuls les caissiers (et le responsable) peuvent annuler un plat déjà envoyé
-    const chef = peut(u, 'caissier') ? u : parCode(b.pin);
-    if (!chef || !peut(chef, 'caissier')) E('Seul un caissier peut annuler un plat : passez le badge ou tapez le code d\'un caissier', 403);
+    const chef = peut(u, 'caissier') ? u : codeAutorisation(req, b.pin, 'caissier');
+    if (!chef) E('Seul un caissier peut annuler un plat : passez le badge ou tapez le code d\'un caissier', 403);
     if (!b.motif) E('Motif obligatoire');
     const q = Math.max(1, Math.min(l.qte, parseInt(b.qte, 10) || l.qte));
     let cible = l;
@@ -2266,14 +2324,15 @@ const routes = {
     for (const k of postesDe(l.pid)) { const r = await imprimer(k, d); if (!r.ok) erreurs.push(r.erreur); }
     return { commande: c, erreurs };
   },
-  'POST /api/commande/offrir-ligne': (b, u) => {
+  'POST /api/commande/offrir-ligne': (b, u, req) => {
     const c = getCmd(b.id);
     const l = c.lignes.find(x => x.id === b.ligne);
     if (!l || l.annule) E('Ligne introuvable');
     if (l.paye) E('Cet article est déjà payé');
-    const chef = pinAdmin(b.pin);
+    const chef = codeAutorisation(req, b.pin, 'admin');
     if (!chef) E('Code du responsable obligatoire', 403);
     l.offert = !l.offert;
+    if (l.offert) l.offertPar = chef.nom; else delete l.offertPar; // 3.22.3 : qui a offert (détail dans le mail de rase)
     journal(u, l.offert ? 'article offert' : 'article plus offert', 'Table ' + c.table + ' : ' + l.qte + ' ' + l.nom + ' par ' + chef.nom);
     save();
     return c;
@@ -2364,8 +2423,11 @@ const routes = {
     journal(u, 'addition', 'Table ' + c.table + ' ' + fmt(totalCmd(c)) + ' DA');
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
-  'POST /api/commande/encaisser': async (b, u) => {
+  'POST /api/commande/encaisser': async (b, u, req) => {
     if (!peut(u, 'caissier')) E('Seule la caisse peut encaisser', 403);
+    // 3.22.4 : le code du responsable (offrir la table, remise de la totalité) est résolu une seule fois, avec limite d'essais.
+    let adminResolu;
+    const estAdmin = () => { if (adminResolu === undefined) adminResolu = codeAutorisation(req, b.pin, 'admin'); return !!adminResolu; };
     const operation = cleOperation(u, b.operation);
     const precedent = operation && db.tickets.find(t => t.cmdId === b.id && t.operation === operation);
     if (precedent) return { ticket: precedent, partiel: precedent.partiel, erreurs: ['Paiement déjà enregistré. Vérifiez le ticket avant de réimprimer.'] };
@@ -2392,7 +2454,7 @@ const routes = {
       // le caissier applique lui-même la remise (pas de code responsable)
       remise = b.remise.type === 'pct' ? Math.round(total * Math.min(100, +b.remise.valeur) / 100) : Math.min(total, Math.round(+b.remise.valeur));
       // 3.10.2 : une remise qui ramène l'addition à 0 est une table offerte : elle demande le code du responsable, comme « Offert »
-      if (total > 0 && remise >= total && !pinAdmin(b.pin)) E('Une remise de la totalité revient à offrir la table : choisissez « Offert » (code du responsable)', 403);
+      if (total > 0 && remise >= total && !estAdmin()) E('Une remise de la totalité revient à offrir la table : choisissez « Offert » (code du responsable)', 403);
     }
     const tablePatron = estTablePatron(c);
     if (tablePatron) { remise = 0; b.paiements = [{ mode: 'offert', montant: 0 }]; b.motif = 'Table ' + db.config.tablePatron + ' offerte'; }
@@ -2403,7 +2465,7 @@ const routes = {
     for (const p of pays) if (!MODES[p.mode]) E('Mode de paiement inconnu');
     const offert = pays.some(p => p.mode === 'offert');
     if (offert && pays.length > 1) E('Une table offerte ne peut pas être payée en plus');
-    if (offert && !tablePatron && !pinAdmin(b.pin)) E('Code du responsable obligatoire pour offrir la table', 403);
+    if (offert && !tablePatron && !estAdmin()) E('Code du responsable obligatoire pour offrir la table', 403);
     for (const p of pays) if (p.mode === 'societe' && !p.societe) E('Nom de la société obligatoire');
     const net = offert ? 0 : total - remise;
     if (pays.length === 1 && !offert && !(pays[0].montant > 0)) pays[0].montant = net;
@@ -2471,7 +2533,9 @@ const routes = {
     if (!j || j.clos) E('Journée déjà clôturée');
     const montant = Math.round(+b.montant);
     if (!(montant > 0)) E('Indiquez le montant qui manque');
-    if (montant > t.net) E('Le manque dépasse le montant de l’addition');
+    // 3.19.1 : plusieurs manques sur le même ticket ne peuvent pas dépasser l'addition (un manque déjà complété ne compte plus)
+    const dejaSignale = db.manques.filter(x => x.num === t.num && x.statut !== 'complete').reduce((n, x) => n + x.montant, 0);
+    if (montant + dejaSignale > t.net) E(dejaSignale ? 'Un manque de ' + fmt(dejaSignale) + ' DA est déjà noté sur ce ticket : le total dépasserait l’addition (' + fmt(t.net) + ' DA)' : 'Le manque dépasse le montant de l’addition');
     const qui = b.qui === 'serveur' ? { respId: t.serveurId || null, respNom: t.serveur || 'serveur' } : { respId: u.id, respNom: u.nom };
     const m = { id: 'M' + now() + Math.random().toString(36).slice(2, 5), num: t.num, table: t.salle === 'comptoir' ? 'Comptoir' : t.table, jour: t.jour, date: t.date, montant, ...qui, role: b.qui === 'serveur' ? 'serveur' : 'caissier', note: String(b.note || '').slice(0, 200), par: u.nom, ts: now(), statut: 'ouvert' };
     db.manques.push(m);
@@ -2513,8 +2577,8 @@ const routes = {
     const r = await imprimer('ticket', ticketDoc(tk, true));
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
-  'POST /api/ticket/annuler': (b, u) => {
-    const chef = pinAdmin(b.pin);
+  'POST /api/ticket/annuler': (b, u, req) => {
+    const chef = codeAutorisation(req, b.pin, 'admin');
     if (!chef) E('Code du responsable obligatoire', 403);
     const tk = db.tickets.find(t => t.num === +b.num);
     if (!tk || tk.annule) E('Ticket introuvable');
@@ -2530,6 +2594,12 @@ const routes = {
     if (b.rouvrir && (!c || !c.lignes.some(l => l.paye === tk.num))) E('Les articles de ce ticket ne sont plus sur la table : décochez « Remettre les articles sur la table », annulez, puis retapez-les.');
     if (c && c.statut !== 'ouverte' && Object.values(db.commandes).some(x => x.statut === 'ouverte' && x.salle === c.salle && x.table === c.table && x.id !== c.id)) E('La table ' + c.table + ' est de nouveau occupée : impossible de la rouvrir. Annulez sans rouvrir.');
     tk.annule = { par: chef.nom, motif: String(b.motif).slice(0, 120), ts: now() };
+    // 3.19.1 : un manque encore à compléter sur un ticket annulé n'a plus de sens : sans cela il restait retiré des espèces
+    // attendues (écart faux à la rase) et passait en retenue sur la paie du serveur ou du caissier.
+    for (let i = db.manques.length - 1; i >= 0; i--) {
+      const m = db.manques[i];
+      if (m.num === tk.num && m.statut === 'ouvert') { db.manques.splice(i, 1); journal(u, 'manque supprimé', 'Ticket ' + tk.num + ' annulé : manque de ' + fmt(m.montant) + ' DA (' + m.respNom + ') retiré'); }
+    }
     if (c) {
       for (const l of c.lignes) if (l.paye === tk.num) l.paye = null;
       c.statut = 'ouverte'; delete c.ticket; delete c.ferme;
@@ -2757,7 +2827,8 @@ const routes = {
         const p = db.pointages[i], tin = b.in ? +b.in : p.in, tout = b.out ? +b.out : null;
         if (!ok(tin) || (tout !== null && !ok(tout))) E('Heure invalide');
         if (tout !== null && tout < tin) E('Le départ est avant l\'arrivée');
-        if (b.in && +b.in !== p.in) delete p.arriveeManquante;
+        // 3.21.2 : départ seul dont on corrige seulement l'heure de départ (arrivée = départ) : la marque reste
+        if (b.in && +b.in !== p.in && !(p.arriveeManquante && tout !== null && tin === tout)) delete p.arriveeManquante;
         p.in = tin; p.out = tout; p.corrige = u.nom;
       }
     }
@@ -3080,8 +3151,11 @@ const outilsSuivi = {
 const rapportsBureau = suivi.gestionnaire(outilsSuivi);
 suivi.demarrer(outilsSuivi);
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
-  const q = Object.fromEntries(url.searchParams);
+  // 3.21.3 : une adresse illisible (ex. « // ») faisait planter tout le serveur (erreur hors du try) : la caisse redémarrait,
+  // et deux fois de suite juste après un démarrage, la mise à jour en cours était abandonnée. Maintenant : simple réponse 400.
+  let url, q;
+  try { url = new URL(req.url, 'http://x'); q = Object.fromEntries(url.searchParams); }
+  catch (e) { res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' }); return res.end(JSON.stringify({ erreur: 'Adresse invalide' })); }
   try {
     if (url.pathname === '/suivi' && req.method === 'GET') {
       res.writeHead(302, { Location: '/suivi/' }); return res.end();
@@ -3106,7 +3180,7 @@ const server = http.createServer(async (req, res) => {
       } else if (url.pathname === '/export/pointages.csv') {
         nom = 'pointages'; rows = [['Nom', 'Date', 'Arrivée', 'Départ', 'Durée (h)', 'Corrigé par', 'Prévu', 'Retard (min)', 'Arrivé avant le caissier']];
         // 3.12.5 : horaire prévu et retard dans l'export (nouvelles colonnes à la fin, les anciennes ne bougent pas)
-        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, p.arriveeManquante ? 'non pointée' : heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
+        for (const p of db.pointages.slice().sort((a, b) => a.in - b.in)) { const d = p.arriveeManquante ? jourServiceTs(p.in) : dateLocale(p.in); if (d >= du && d <= au) { const q = avecPlanning(p); rows.push([p.nom, d, p.arriveeManquante ? 'non pointée' : heure(p.in), p.out ? heure(p.out) : '', p.out ? ((p.out - p.in) / 3600000).toFixed(2).replace('.', ',') : '', p.corrige || '', q.prevu || '', q.retard === undefined ? '' : q.retard, p.avantCaissier ? 'oui' : '']); } }
       } else if (url.pathname === '/export/plats.csv') {
         nom = 'plats'; const r = rapport(du, au); rows = [['Plat', 'Catégorie', 'Quantité', 'Montant']]; for (const p of r.plats) rows.push([p.nom, p.cat, p.qte, p.montant]);
       } else if (url.pathname === '/export/rases.csv') {
