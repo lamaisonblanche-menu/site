@@ -1,11 +1,11 @@
 {
- "version": "3.22.3",
- "date": "2026-12-13T02:58:30.227Z",
- "notes": "Plats offerts à l'unité visibles sur la rase ; la caisse ne redémarre plus sur une demande mal formée ; blocage des codes faux ; pointage",
+ "version": "3.22.4",
+ "date": "2026-12-14T03:04:08.481Z",
+ "notes": "Sécurité : les codes d'autorisation (offrir, annuler un plat ou un ticket) se bloquent après 10 essais faux",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "288a28e0596d9a646e0f633323771927cb64ada3bb6a8f4770dc129cea36ab28"
+   "sha256": "ffe5c94f26c281815d31a19a8c5f6081cfa2d5f67ccca8d3509ab6c9f2cff747"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "16fdbe1d2e22f869fe8a91465e811a2f0c498a5b26e040daf2480b59dc9c373c"
+   "sha256": "e0c81ab50f3f7794d9bec6cd70363990205abc67548a1d7c40c77fb35761df46"
   },
   {
    "chemin": "suivi.js",

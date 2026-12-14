@@ -770,6 +770,36 @@ function echecAcces(ip) {
   essaisAcces.set(ip, x);
 }
 function succesAcces(ip) { essaisAcces.delete(ip); }
+// 3.22.4 : limite d'essais sur les CODES D'AUTORISATION (offrir, annuler un plat, annuler un ticket, offrir la table / remise
+// de la totalité, ouvrir une table réservée). Avant, ces vérifications de `b.pin` n'étaient pas comptées : un employé connecté
+// pouvait essayer tous les codes à la suite pour deviner celui du caissier ou du responsable (plats offerts, tickets annulés).
+// Compteur SÉPARÉ de celui de la connexion, et JAMAIS remis à zéro par un code juste (sinon il suffirait d'intercaler son
+// propre code pour l'effacer). Seul un code FAUX compte ; un appel sans code (caissier déjà habilité) ne compte pas.
+const essaisCodes = new Map();
+function controleCodes(req) {
+  const ip = ipDe(req), t = now();
+  const x = essaisCodes.get(ip);
+  if (x && x.bloqueJusqua > t) E('Trop de codes faux sur cet écran. Réessayez dans ' + Math.max(1, Math.ceil((x.bloqueJusqua - t) / 60000)) + ' min.', 429);
+  if (essaisCodes.size > 2000) for (const [k, v] of essaisCodes) if (t - v.debut > 3600000) essaisCodes.delete(k);
+  return ip;
+}
+function echecCode(ip) {
+  const t = now(), ancien = essaisCodes.get(ip);
+  const x = ancien && t - ancien.debut < ESSAIS_FENETRE ? ancien : { debut: t, n: 0, bloqueJusqua: 0 };
+  x.n++;
+  if (x.n >= ESSAIS_MAX) { x.bloqueJusqua = t + ESSAIS_BLOCAGE; x.n = 0; x.debut = t; }
+  essaisCodes.set(ip, x);
+}
+// Résout un code d'autorisation en comptant un essai raté. `role` = niveau exigé (ex. 'admin', 'caissier').
+// Renvoie l'utilisateur habilité, ou null (sans lever d'erreur) : l'appelant décide du message. Un `pin` vide ne compte pas.
+function codeAutorisation(req, pin, role) {
+  controleCodes(req);
+  const code = String(pin || '').trim();
+  const u = code ? parCode(code) : null;
+  if (u && peut(u, role)) return u;
+  if (code) echecCode(ipDe(req));
+  return null;
+}
 function userDe(req) {
   const t = req.headers['x-token'];
   const s = t && sessions.get(t);
@@ -2120,7 +2150,7 @@ const routes = {
   'POST /api/reservations/site': async (b, u) => { if (!peut(u, 'maitre')) E('Non autorisé', 403); return await lireSite(); },
   'POST /api/logout': (b, u, req) => { sessions.delete(req.headers['x-token']); return {}; },
 
-  'POST /api/commande/ouvrir': (b, u) => {
+  'POST /api/commande/ouvrir': (b, u, req) => {
     if (u.role === 'cuisine') E('Non autorisé', 403);
     const salle = b.salle;
     let table = String(b.table || '');
@@ -2150,8 +2180,8 @@ const routes = {
       const h = new Date(), mn = h.getHours() * 60 + h.getMinutes(), auj = dateLocale(now());
       const rs = db.reservations.find(x => x.date === auj && x.salle === salle && x.table === table && x.statut === 'prevue' && mn >= minutes(x.heure) - 30 && mn <= minutes(x.heure) + 60);
       if (rs) {
-        const chef = parCode(b.pin);
-        if (!chef || !peut(chef, 'caissier')) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : seul un caissier peut l\'ouvrir', 403);
+        const chef = codeAutorisation(req, b.pin, 'caissier');
+        if (!chef) E('Table réservée à ' + rs.heure + ' pour ' + rs.nom + ' : seul un caissier peut l\'ouvrir', 403);
         journal(u, 'table réservée ouverte', salleNom(salle) + ' ' + table + ' (' + rs.nom + ') autorisé par ' + chef.nom);
       }
     }
@@ -2270,14 +2300,14 @@ const routes = {
     }
     return { erreurs };
   },
-  'POST /api/commande/annuler-ligne': async (b, u) => {
+  'POST /api/commande/annuler-ligne': async (b, u, req) => {
     const c = getCmd(b.id);
     const l = c.lignes.find(x => x.id === b.ligne);
     if (!l || l.annule) E('Ligne introuvable');
     if (l.paye) E('Cet article est déjà payé');
     // seuls les caissiers (et le responsable) peuvent annuler un plat déjà envoyé
-    const chef = peut(u, 'caissier') ? u : parCode(b.pin);
-    if (!chef || !peut(chef, 'caissier')) E('Seul un caissier peut annuler un plat : passez le badge ou tapez le code d\'un caissier', 403);
+    const chef = peut(u, 'caissier') ? u : codeAutorisation(req, b.pin, 'caissier');
+    if (!chef) E('Seul un caissier peut annuler un plat : passez le badge ou tapez le code d\'un caissier', 403);
     if (!b.motif) E('Motif obligatoire');
     const q = Math.max(1, Math.min(l.qte, parseInt(b.qte, 10) || l.qte));
     let cible = l;
@@ -2294,12 +2324,12 @@ const routes = {
     for (const k of postesDe(l.pid)) { const r = await imprimer(k, d); if (!r.ok) erreurs.push(r.erreur); }
     return { commande: c, erreurs };
   },
-  'POST /api/commande/offrir-ligne': (b, u) => {
+  'POST /api/commande/offrir-ligne': (b, u, req) => {
     const c = getCmd(b.id);
     const l = c.lignes.find(x => x.id === b.ligne);
     if (!l || l.annule) E('Ligne introuvable');
     if (l.paye) E('Cet article est déjà payé');
-    const chef = pinAdmin(b.pin);
+    const chef = codeAutorisation(req, b.pin, 'admin');
     if (!chef) E('Code du responsable obligatoire', 403);
     l.offert = !l.offert;
     if (l.offert) l.offertPar = chef.nom; else delete l.offertPar; // 3.22.3 : qui a offert (détail dans le mail de rase)
@@ -2393,8 +2423,11 @@ const routes = {
     journal(u, 'addition', 'Table ' + c.table + ' ' + fmt(totalCmd(c)) + ' DA');
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
-  'POST /api/commande/encaisser': async (b, u) => {
+  'POST /api/commande/encaisser': async (b, u, req) => {
     if (!peut(u, 'caissier')) E('Seule la caisse peut encaisser', 403);
+    // 3.22.4 : le code du responsable (offrir la table, remise de la totalité) est résolu une seule fois, avec limite d'essais.
+    let adminResolu;
+    const estAdmin = () => { if (adminResolu === undefined) adminResolu = codeAutorisation(req, b.pin, 'admin'); return !!adminResolu; };
     const operation = cleOperation(u, b.operation);
     const precedent = operation && db.tickets.find(t => t.cmdId === b.id && t.operation === operation);
     if (precedent) return { ticket: precedent, partiel: precedent.partiel, erreurs: ['Paiement déjà enregistré. Vérifiez le ticket avant de réimprimer.'] };
@@ -2421,7 +2454,7 @@ const routes = {
       // le caissier applique lui-même la remise (pas de code responsable)
       remise = b.remise.type === 'pct' ? Math.round(total * Math.min(100, +b.remise.valeur) / 100) : Math.min(total, Math.round(+b.remise.valeur));
       // 3.10.2 : une remise qui ramène l'addition à 0 est une table offerte : elle demande le code du responsable, comme « Offert »
-      if (total > 0 && remise >= total && !pinAdmin(b.pin)) E('Une remise de la totalité revient à offrir la table : choisissez « Offert » (code du responsable)', 403);
+      if (total > 0 && remise >= total && !estAdmin()) E('Une remise de la totalité revient à offrir la table : choisissez « Offert » (code du responsable)', 403);
     }
     const tablePatron = estTablePatron(c);
     if (tablePatron) { remise = 0; b.paiements = [{ mode: 'offert', montant: 0 }]; b.motif = 'Table ' + db.config.tablePatron + ' offerte'; }
@@ -2432,7 +2465,7 @@ const routes = {
     for (const p of pays) if (!MODES[p.mode]) E('Mode de paiement inconnu');
     const offert = pays.some(p => p.mode === 'offert');
     if (offert && pays.length > 1) E('Une table offerte ne peut pas être payée en plus');
-    if (offert && !tablePatron && !pinAdmin(b.pin)) E('Code du responsable obligatoire pour offrir la table', 403);
+    if (offert && !tablePatron && !estAdmin()) E('Code du responsable obligatoire pour offrir la table', 403);
     for (const p of pays) if (p.mode === 'societe' && !p.societe) E('Nom de la société obligatoire');
     const net = offert ? 0 : total - remise;
     if (pays.length === 1 && !offert && !(pays[0].montant > 0)) pays[0].montant = net;
@@ -2544,8 +2577,8 @@ const routes = {
     const r = await imprimer('ticket', ticketDoc(tk, true));
     return { erreurs: r.ok ? [] : [r.erreur] };
   },
-  'POST /api/ticket/annuler': (b, u) => {
-    const chef = pinAdmin(b.pin);
+  'POST /api/ticket/annuler': (b, u, req) => {
+    const chef = codeAutorisation(req, b.pin, 'admin');
     if (!chef) E('Code du responsable obligatoire', 403);
     const tk = db.tickets.find(t => t.num === +b.num);
     if (!tk || tk.annule) E('Ticket introuvable');

@@ -468,6 +468,24 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
 - Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.
 
+### 3.22.4 (14/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-14`, PR à valider par Manil ; contient la 3.22.3 de la PR #43 et la remplace)
+- SÉCURITÉ (enfin fait, « proposé, non fait » depuis le 27/11) : limite d'essais sur les CODES D'AUTORISATION. Les vérifications de `b.pin`
+  (offrir un plat, annuler un plat, annuler un ticket, offrir la table / remise de la totalité, ouvrir une table réservée) n'étaient pas
+  comptées : un employé DÉJÀ CONNECTÉ pouvait essayer tous les codes à 4 chiffres à la suite (des milliers en quelques secondes) pour deviner
+  celui d'un caissier ou du responsable, puis offrir des plats gratuitement ou annuler des tickets payés. Désormais `codeAutorisation(req, pin, role)`
+  compte chaque code FAUX : 10 en 5 min → blocage de 2 min (`essaisCodes`, mêmes seuils que la connexion mais compteur SÉPARÉ et JAMAIS remis à
+  zéro par un code juste — sinon il suffirait d'intercaler son propre code pour l'effacer). Un appel sans code (caissier déjà habilité qui annule
+  un plat) ne compte pas ; le vrai code reste accepté tant que l'écran n'est pas bloqué. Aucun calcul d'argent modifié. Test : `app/tests/codes-essais.test.js`.
+- Vérifié le 14/12 : `caisse` n'a pas changé depuis la 3.22.1 (la 3.22.2/3.22.3 attendent toujours Manil) ; prix caisse = prix du site (130 articles) ;
+  commande complète de bout en bout (table, cuisson obligatoire, envoi, annulation refusée au serveur, encaissement espèces, rase, rapport Z) ;
+  droits par rôle revus (aucun, cuisine, serveur) : rien d'ouvert à tort ; node --check sur server.js / qr.js / suivi.js / app.js ; 52 tests OK.
+- Vu, non changé : la CONNEXION (`/api/login`) efface son compteur d'essais dès qu'un code juste passe (voulu depuis l'incident 3.7.3 des écrans
+  partagés), donc un employé qui connaît son propre code peut intercaler une connexion pour relancer des essais de connexion. Le nouveau compteur des
+  codes d'autorisation, lui, n'est pas effaçable ainsi. Durcir aussi la connexion risquerait de bloquer un écran de salle partagé en plein service :
+  à décider avec Manil (quel seuil ?).
+- Proposé, non fait (rappels) : envoyer la valeur des plats offerts à l'unité à l'appli de gestion ; seuil de remise (en %) demandant le code du
+  responsable ; table 18 réservée à la caisse.
+
 ### 3.22.2 (12/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-12`, PR à valider par Manil ; remplace la PR #41 et les précédentes)
 - Reprise, par-dessus la 3.22.1, des corrections de `analyse/2026-12-10` (a2fe107) que la 3.22.1 n'avait pas reprises. Les deux premières ont été
   revérifiées sur la 3.22.1 publiée (elles y sont toujours) :
