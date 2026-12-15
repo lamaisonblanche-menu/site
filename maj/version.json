@@ -1,11 +1,11 @@
 {
- "version": "3.22.1",
- "date": "2026-12-12T01:33:10.880Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.22.5",
+ "date": "2026-12-15T03:01:48.113Z",
+ "notes": "Un plat mis en rupture par la cuisine ne revient plus en vente quand on annule une commande passée avant ; contient les corrections des analyses du 12 au 14/12 (codes protégés, plats offerts visibles sur la rase, pointage)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "08842eac2718502d9d72a2f89396da3c28fbc73356b2077551bf662c832101f8"
+   "sha256": "e1b87a30790abf452435eb10d90e0fb3d6ea2495d4ad04410b5a16a3b687224e"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "3cd769806d80aa0c07cb183516934bc4783be0683b91b3f588e1aadfd1914112"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "b8c3d47734ec60673cc395b34fe30217c96fa86ba00cc1afbbe6deaab41ae0aa"
+   "sha256": "e7392cd1b645cda4726b29ed7eba808a4c9f8fd549b384680f61a20d9c626ea3"
   },
   {
    "chemin": "suivi.js",

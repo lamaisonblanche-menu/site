@@ -10,7 +10,8 @@ const { setTimeout: sleep } = require('node:timers/promises');
 
 async function demarrer(dir) {
   const port = 20000 + Math.floor(Math.random() * 20000);
-  const server = spawn(process.execPath, [path.join(__dirname, '../core/server.js')], { env: { ...process.env, PORT: String(port), CAISSE_DATA: dir }, stdio: 'ignore' });
+  // 3.19.1 : heure fixée à midi (la journée des réservations est la journée de service : avant 5 h du matin, c'est encore la veille)
+  const server = spawn(process.execPath, ['-r', path.join(__dirname, 'fausse-heure.js'), path.join(__dirname, '../core/server.js')], { env: { ...process.env, PORT: String(port), CAISSE_DATA: dir, FAUSSE_HEURE: '12:00' }, stdio: 'ignore' });
   const url = 'http://127.0.0.1:' + port;
   for (let i = 0; i < 100; i++) { try { if ((await fetch(url + '/api/version')).ok) break; } catch {} await sleep(100); }
   const api = async (e, d, tok) => { const r = await fetch(url + e, { method: d === undefined ? 'GET' : 'POST', headers: { 'x-token': tok || '', 'content-type': 'application/json' }, ...(d === undefined ? {} : { body: JSON.stringify(d) }) }); return { status: r.status, data: await r.json().catch(() => null) }; };
