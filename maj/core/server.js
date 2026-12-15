@@ -1951,6 +1951,8 @@ function bonsKds(poste) {
   return db.bons.filter(b => (poste === 'tous' || b.poste === poste) && (b.etat === 'a_faire' || b.etat === 'attente' || (b.etat === 'pret' && b.pretTs > lim)))
     .map(b => { const c = db.commandes[b.cmdId] || {}; return { ...b, table: c.table || b.table, emporter: (c.salle || b.salle) === 'emporter', client: c.client || null, retrait: c.retrait || null, note: c.note || '', salle: salleNom(c.salle || b.salle), serveur: nomUser(b.serveurId), couverts: c.couverts || '' }; });
 }
+// 3.22.5 : heure du dernier réglage à la main de la quantité restante d'un article (db.stockTs, champ facultatif de la base)
+function stockRegle(pid) { if (!db.stockTs || typeof db.stockTs !== 'object') db.stockTs = {}; db.stockTs[pid] = now(); }
 function getCmd(id) { const c = db.commandes[id]; if (!c) E('Commande introuvable', 404); if (c.statut !== 'ouverte') E('Cette table a déjà été encaissée ou fermée.'); return c; }
 
 // Envoi d'articles sur une commande (3.6.0) : utilisé par « Envoyer » et par l'acceptation d'une commande QR.
@@ -2277,6 +2279,7 @@ const routes = {
     if (u.role === 'serveur' || u.role === 'maitre') E('Seuls la cuisine, la caisse et le responsable gèrent les ruptures', 403);
     const p = db.produits.find(x => x.id === b.pid); if (!p) E('Article introuvable');
     p.stock = b.stock === null || b.stock === '' || b.stock === undefined ? null : Math.max(0, parseInt(b.stock, 10) || 0);
+    stockRegle(p.id); // 3.22.5 : heure du réglage à la main (voir l'annulation d'un plat)
     journal(u, 'rupture / stock', p.nom + ' : ' + (p.stock === null ? 'disponible' : p.stock === 0 ? 'ÉPUISÉ' : 'reste ' + p.stock));
     save(); return { pid: p.id, stock: p.stock };
   },
@@ -2313,7 +2316,11 @@ const routes = {
     let cible = l;
     if (q < l.qte) { l.qte -= q; db.seq.ligne++; cible = { ...l, id: 'L' + db.seq.ligne, qte: q }; c.lignes.push(cible); }
     cible.annule = { par: chef.nom, demandePar: u.nom, motif: b.motif, ts: now() };
-    const pr = db.produits.find(p => p.id === l.pid); if (pr && pr.stock !== null && pr.stock !== undefined) pr.stock += q;
+    // 3.22.5 : les portions annulées ne reviennent en vente que si la quantité restante n'a pas été réglée à la main DEPUIS
+    // l'envoi du plat. Avant : plat commandé, la cuisine le met « épuisé », le caissier annule le plat (motif « Rupture ») →
+    // le stock passait de 0 à 1 et le plat réapparaissait « reste 1 » sur tous les écrans et sur la carte QR des clients.
+    const pr = db.produits.find(p => p.id === l.pid);
+    if (pr && pr.stock !== null && pr.stock !== undefined && !(((db.stockTs || {})[pr.id] || 0) > (l.envoye || 0))) pr.stock += q;
     for (const k of postesDe(l.pid)) { db.seq.bon++; db.bons.push({ id: 'B' + db.seq.bon, cmdId: c.id, salle: c.salle, table: c.table, serveurId: c.serveurId, poste: k, ts: now(), suite: 0, type: 'annulation', etat: 'a_faire', lignes: [{ qte: q, nom: l.nom, opts: [], note: b.motif }] }); }
     journal(u, 'annulation article', 'Table ' + c.table + ' : ' + q + ' ' + l.nom + ' (' + b.motif + ') autorisé par ' + chef.nom);
     save(); saveNow();
@@ -3066,6 +3073,8 @@ const routes = {
     const essais = db.produits.filter(p => QR.estEssai(p.id));
     db.produits = b.produits.filter(p => !QR.estEssai(p.id) && p.nom && db.categories.some(c => c.id === p.cat)).map((p, i) => ({ id: p.id || ('p' + now() + i), nom: String(p.nom).slice(0, 40), prix: Math.max(0, Math.round(+p.prix || 0)), cat: p.cat, actif: p.actif !== false, options: (p.options || []).filter(g => gids.has(g)), stock: p.stock === null || p.stock === '' || p.stock === undefined ? null : Math.max(0, parseInt(p.stock, 10) || 0), ...((p.partout !== undefined ? p.partout : partoutAvant.has(p.id)) ? { partout: true } : {}), ...((Array.isArray(p.postes) ? p.postes : postesAvant[p.id]) ? { postes: Array.isArray(p.postes) ? p.postes : postesAvant[p.id] } : {}) }));
     db.produits.push(...essais);
+    // 3.22.5 : quantité restante changée par le responsable dans Gestion → Carte = réglage à la main (comme sur l'écran des ruptures)
+    for (const p of db.produits) { const x = avant.get(p.id); if (x && (x.stock === undefined ? null : x.stock) !== p.stock) stockRegle(p.id); }
     // Un article système ne peut pas être supprimé, renommé ou changé de prix depuis Gestion.
     const supplement = db.produits.find(p => p.id === 'supplement-fixe');
     if (supplement) {

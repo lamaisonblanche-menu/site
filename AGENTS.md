@@ -515,3 +515,18 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   routes : aucune ne fait tomber le serveur (hors l'adresse illisible corrigée en 3.22.2).
 - Vu, non changé : une table dont tous les plats sont offerts à l'unité donne un ticket à 0 DA noté « Plusieurs modes » (sans effet sur les totaux).
 - Proposé, non fait : envoyer aussi la valeur des plats offerts à l'unité à l'appli de gestion (nouveau champ dans `DONNEES-CAISSE`, à prévoir côté appli).
+
+### 3.22.5 (15/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-15`, PR à valider par Manil ; contient la 3.22.4 de la PR #44 et la remplace)
+- BUG corrigé (`POST /api/commande/annuler-ligne`) : l'annulation d'un plat remettait toujours la quantité annulée dans le stock dès que l'article
+  avait un stock. Cas courant : plat commandé, la cuisine le met « épuisé » (stock 0), le caissier annule le plat (motif « Rupture ») → stock 1 :
+  le plat revenait en vente « reste 1 » sur tous les écrans et sur la carte QR des clients, alors qu'il n'y en avait plus.
+- Règle : les portions annulées ne reviennent en vente que si la quantité restante n'a PAS été réglée à la main depuis l'envoi du plat.
+  `stockRegle(pid)` note l'heure du dernier réglage à la main dans `db.stockTs = { pid: ts }` (champ facultatif de la base, sans migration) :
+  écran des ruptures (`POST /api/produit/stock`) et quantité changée dans Gestion → Carte. Inchangé : quantité limitée puis commande puis
+  annulation (le client change d'avis) → les portions reviennent, comme avant.
+- Test : `app/tests/rupture-annulation.test.js` (échoue sur la 3.22.1 publiée et sur la 3.22.4).
+- Vérifié le 15/12 : `caisse` n'a pas changé depuis la 3.22.1 ; prix caisse = prix du site (130 articles, site inchangé depuis le 12/12) ; commande
+  complète de bout en bout ; tous les onglets de Gestion ouverts dans un navigateur en 1024×768 sans erreur.
+- Relu par rotation, rien à corriger : commandes QR (`qr.js`), suivi du bureau (`suivi.js`), équipe et codes, carte, réglages, rapports, veille des écrans.
+- Proposé, non fait : annulation avec le motif « Rupture » → proposer tout de suite « Marquer ce plat épuisé » (un appui au lieu d'aller dans
+  l'écran des ruptures) ; rappels : changer les codes au restaurant (`docs/rotation-codes.md`), seuil de remise avec code du responsable.
