@@ -135,6 +135,13 @@ section.room { padding-block: 112px; }
 .space .btn { justify-self: start; margin-top: 10px; }
 @media (max-width: 860px) { .spaces { grid-template-columns: 1fr; } .space, .space:first-child, .space:last-child { padding: 36px 0 8px; } .space + .space { border-inline-start: 0; border-top: 1px solid #d6d5d0; margin-top: 28px; } }
 
+/* Espaces: photos de la nouvelle salle gastronomique */
+.room-photos { margin-top: 64px; }
+.room-photos .label { margin-bottom: 18px; }
+.room-photos ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.room-photos img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; }
+@media (max-width: 860px) { .room-photos { margin-top: 44px; } .room-photos ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+
 /* Signatures */
 .sig-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 28px; }
 .sig { display: grid; gap: 16px; }
@@ -455,7 +462,7 @@ footer.site p { margin-top: 24px; }
         <article class="space">
             <p class="label" data-i18n="allday">Toute la journée</p>
             <h3 data-i18n="sp2_h">Espace gastronomique</h3>
-            <p data-i18n="sp2_p">Nappes blanches, moulures et appliques dorées. Foie gras, cœur de filet de bœuf, poissons et pâtes, dans un cadre feutré.</p>
+            <p data-i18n="sp2_p">Rideaux de velours rouge, nappes blanches et grandes baies vitrées ouvertes sur la verdure. Foie gras, cœur de filet de bœuf, poissons et pâtes, dans un cadre feutré.</p>
             <dl><dt data-i18n="dt_resa">Réservation</dt><dd data-i18n="dd_g1">9 h – 22 h 30</dd><dt data-i18n="d_fri">Vendredi</dt><dd data-i18n="dd_g2">16 h – 22 h 30</dd></dl>
             <a class="btn btn-line" href="#reserver" data-i18n="sp2_btn">Réserver en salle</a>
         </article>
@@ -468,6 +475,15 @@ footer.site p { margin-top: 24px; }
             <a class="btn btn-line" href="#reserver" data-i18n="sp3_btn">Réserver en terrasse</a>
         </article>
       </div>
+      <figure class="room-photos">
+        <figcaption class="label" data-i18n="gal_h">La salle gastronomique rénovée</figcaption>
+        <ul>
+          <li><img src="photos/salle-gastro-table.jpg" alt="Table ronde dressée devant les baies vitrées et les rideaux rouges" loading="lazy" width="607" height="809"></li>
+          <li><img src="photos/salle-gastro-rideaux.jpg" alt="Tables dressées, fauteuils en cuir et rideaux de velours rouge" loading="lazy" width="607" height="809"></li>
+          <li><img src="photos/salle-gastro-banquette.jpg" alt="Banquette et coussins rouges le long d’une table nappée" loading="lazy" width="694" height="925"></li>
+          <li><img src="photos/entree-maison.jpg" alt="L’entrée de la maison, au 23" loading="lazy" width="607" height="809"></li>
+        </ul>
+      </figure>
     </div>
   </section>
 
@@ -483,7 +499,7 @@ footer.site p { margin-top: 24px; }
         <article class="sig"><img src="photos/gambas-tempura.jpg" alt="Gambas tempura" loading="lazy" style="object-position:50% 62%"><div class="meta"><div><p class="cat" data-tr>Entrée chaude</p><h3 data-tr>Gambas tempura</h3></div><span class="p" data-da="3200">3 200 DA</span></div></article>
         <article class="sig"><img src="photos/escargots.jpg" alt="Escargots de Bourgogne" loading="lazy" style="object-position:50% 48%"><div class="meta"><div><p class="cat" data-tr>Entrée chaude</p><h3 data-tr>Escargots de Bourgogne</h3></div><span class="p" data-da="2300">2 300 DA</span></div></article>
         <article class="sig"><img src="photos/club-saumon.jpg" alt="Club sandwich au saumon fumé et mojito" loading="lazy" style="object-position:50% 55%"><div class="meta"><div><p class="cat" data-tr>Brunch</p><h3 data-tr>Club sandwich saumon fumé</h3></div><span class="p" data-da="2700">2 700 DA</span></div></article>
-        <article class="sig"><img src="photos/salle-gastro.jpg" alt="Burrata sur un carpaccio de tomates" loading="lazy" style="object-position:50% 85%"><div class="meta"><div><p class="cat" data-tr>Entrée froide</p><h3 data-tr>Burrata, carpaccio de tomates</h3></div><span class="p" data-da="2000">2 000 DA</span></div></article>
+        <article class="sig"><img src="photos/burrata.jpg" alt="Burrata sur un carpaccio de tomates" loading="lazy" style="object-position:50% 60%"><div class="meta"><div><p class="cat" data-tr>Entrée froide</p><h3 data-tr>Burrata, carpaccio de tomates</h3></div><span class="p" data-da="2000">2 000 DA</span></div></article>
       </div>
     </div>
   </section>
@@ -681,10 +697,11 @@ footer.site p { margin-top: 24px; }
       sp1_h: "Brunch room", sp1_p: "Eggs, toasts, French toast brioche, pancakes and house cocktails. A bright room for brunch with friends or family.",
       dt_resa: "Booking", dd_b1: "9 am – 5:30 pm", dd_b2: "4 pm – 5:30 pm", sp1_btn: "Book for brunch",
       allday: "All day",
-      sp2_h: "Fine-dining room", sp2_p: "White tablecloths, mouldings and gilded wall lamps. Foie gras, beef tenderloin, fish and pasta, in a hushed setting.",
+      sp2_h: "Fine-dining room", sp2_p: "Red velvet curtains, white tablecloths and tall windows onto the greenery. Foie gras, beef tenderloin, fish and pasta, in a hushed setting.",
       dd_g1: "9 am – 10:30 pm", dd_g2: "4 pm – 10:30 pm", sp2_btn: "Book the dining room",
       sp3_h: "Terrace", sp3_p: "The largest space in the house, with its banquettes and greenery, from lunch to dinner.",
       sp3_note: "Open depending on the weather: if the terrace is closed on the day of your visit, we will offer you a table inside.",
+      gal_h: "The newly renovated dining room",
       sp3_btn: "Book on the terrace",
       s_label: "Our signatures", s_h2: "The house plates",
       mn_label: "The menu", mn_h2: "Our menu", mn_sub: "Prices in Algerian dinars", mn_note: "The menu may change with the seasons and what the market brings",
@@ -732,10 +749,11 @@ footer.site p { margin-top: 24px; }
       sp1_h: "قاعة البرانش", sp1_p: "بيض، توست، بريوش بردو، بان كيك وكوكتيلات من إعدادنا. قاعة مضيئة لبرانش مع الأصدقاء أو العائلة.",
       dt_resa: "الحجز", dd_b1: "9:00 – 17:30", dd_b2: "16:00 – 17:30", sp1_btn: "احجز للبرانش",
       allday: "طوال اليوم",
-      sp2_h: "فضاء المطبخ الراقي", sp2_p: "مفارش بيضاء، زخارف جصّية ومصابيح جدارية مذهّبة. فوا غرا، قلب فيليه البقر، أسماك وباستا، في أجواء هادئة.",
+      sp2_h: "فضاء المطبخ الراقي", sp2_p: "ستائر مخملية حمراء، مفارش بيضاء ونوافذ واسعة تطل على الخضرة. فوا غرا، قلب فيليه البقر، أسماك وباستا، في أجواء هادئة.",
       dd_g1: "9:00 – 22:30", dd_g2: "16:00 – 22:30", sp2_btn: "احجز في القاعة",
       sp3_h: "التراس", sp3_p: "أكبر فضاء في المطعم، بمقاعده المريحة وخضرته، من الغداء إلى العشاء.",
       sp3_note: "يفتح حسب الطقس: إذا كان التراس مغلقًا يوم زيارتك، نقترح عليك طاولة في الداخل.",
+      gal_h: "قاعة المطبخ الراقي بعد التجديد",
       sp3_btn: "احجز في التراس",
       s_label: "أطباقنا المميزة", s_h2: "أطباق الدار",
       mn_label: "القائمة", mn_h2: "قائمة أطباقنا", mn_sub: "الأسعار بالدينار الجزائري", mn_note: "قد تتغير القائمة حسب المواسم وتوفّر المنتجات",
