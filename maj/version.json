@@ -1,11 +1,11 @@
 {
- "version": "3.22.5",
- "date": "2026-12-15T03:01:48.113Z",
- "notes": "Un plat mis en rupture par la cuisine ne revient plus en vente quand on annule une commande passée avant ; contient les corrections des analyses du 12 au 14/12 (codes protégés, plats offerts visibles sur la rase, pointage)",
+ "version": "3.22.6",
+ "date": "2026-12-17T03:04:59.170Z",
+ "notes": "Un bon de cuisine en attente (imprimante éteinte ou sans papier) ne sort plus qu'une seule fois quand l'imprimante revient, même après plusieurs appuis sur Réimprimer",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "e1b87a30790abf452435eb10d90e0fb3d6ea2495d4ad04410b5a16a3b687224e"
+   "sha256": "005c119f2d0760c4c1e1755ca2703cbd01ee26e87a7bdd8e74ddcbe935880b94"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "e7392cd1b645cda4726b29ed7eba808a4c9f8fd549b384680f61a20d9c626ea3"
+   "sha256": "fe539d04125db04dfc9a233d7ba62794deadd4d0188cc17061f98a59a95b6e0e"
   },
   {
    "chemin": "suivi.js",

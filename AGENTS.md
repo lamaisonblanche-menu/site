@@ -530,3 +530,21 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Relu par rotation, rien à corriger : commandes QR (`qr.js`), suivi du bureau (`suivi.js`), équipe et codes, carte, réglages, rapports, veille des écrans.
 - Proposé, non fait : annulation avec le motif « Rupture » → proposer tout de suite « Marquer ce plat épuisé » (un appui au lieu d'aller dans
   l'écran des ruptures) ; rappels : changer les codes au restaurant (`docs/rotation-codes.md`), seuil de remise avec code du responsable.
+
+### 3.22.6 (17/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-17`, PR à valider par Manil ; contient la 3.22.5 de la PR #45 et la remplace)
+- BUG corrigé (impressions) : un bon en échec (imprimante éteinte, sans papier, câble) sortait PLUSIEURS fois quand l'imprimante revenait si quelqu'un
+  avait appuyé entre-temps sur « Réimprimer » (alertes de la caisse, `POST /api/impression/reimprimer`) ou « Réimprimer les bons » (table,
+  `POST /api/commande/reimprimer-bons`). Chaque essai raté ajoutait une copie « en échec » ; `reessayerBons()` les sortait toutes (cas rejoué :
+  2 appuis + 1 → 4 bons en attente, 3 à 4 bons identiques « BON EN RETARD » en cuisine, et autant de lignes dans les alertes).
+- Maintenant : un nouvel essai raté d'un bon déjà en attente est noté `auto` et retiré de l'historique (`oublierEssaisRates()`) : seul le bon d'origine
+  reste en attente et sort une fois. « Réimprimer les bons » d'une table sans bon en attente : l'essai raté reste signalé, une seule fois.
+  `reessayerBons()` revérifie `reimprime` / `ignore` juste avant chaque bon (la liste est lue une fois par passage). `reimprimer-bons` compare
+  l'imprimante réelle (`cible(poste)`, Cuisine 2 renvoyée sur Cuisine).
+- Aucun calcul d'argent ni aucune donnée de vente modifiés. Test : `app/tests/reimpression-double.test.js` (échoue sur la 3.22.5 : 4 bons en attente).
+- Vérifié le 17/12 : `caisse` n'a pas changé depuis la 3.22.1 ; les prix du site (`main`) n'ont pas changé depuis le 12/12 (seules des photos le 15/12) ;
+  commande complète de bout en bout ; 30 fichiers de tests.
+- Relu par rotation, rien à corriger : encaissement (partage, remise, plusieurs paiements), rase et rase automatique, mails (rase, pointages),
+  réservations et lecture du site, livraisons, transfert et regroupement de tables, pointage, sessions et veille des écrans (30 s).
+- Vu, non changé : l'écran n'a pas de délai maximum sur « Envoyer » ; si le réseau est coupé pendant l'envoi, la veille de 30 s attend la fin de l'essai.
+- Proposé, non fait : quand une imprimante de bons est en panne, bouton « Envoyer ses bons sur une autre imprimante » (ex. Cuisine → Comptoir) dans
+  l'alerte, en un appui ; rappels : « Marquer ce plat épuisé » à l'annulation pour rupture, rotation des codes (`docs/rotation-codes.md`), seuil de remise.

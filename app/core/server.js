@@ -973,6 +973,11 @@ function imprimer(poste, doc, opts) {
   }, e => { rec.etat = 'echec'; rec.erreur = e.message; rec.data = doc.buf().toString('base64'); return { ok: false, erreur: e.message }; })
     .finally(() => { impressionsEnCours--; save(); });
 }
+// 3.22.6 : un nouvel essai raté d'un bon DÉJÀ en échec ne doit pas devenir un 2e bon en attente. Avant : chaque appui sur
+// « Réimprimer » pendant que l'imprimante était encore éteinte (ou sans papier) ajoutait une copie en échec ; quand l'imprimante
+// revenait, le réessai automatique sortait le bon autant de fois (bon en double ou en triple en cuisine, plat préparé deux fois).
+// Ces essais sont notés `auto` (hors alertes, hors réessai automatique) et retirés de l'historique s'ils échouent.
+function oublierEssaisRates() { for (let i = db.impressions.length - 1; i >= 0; i--) if (db.impressions[i].auto && db.impressions[i].etat === 'echec') db.impressions.splice(i, 1); }
 function impressionsEnEchec() { return (db.impressions || []).filter(x => x.etat === 'echec' && !x.auto && !x.reimprime && !x.ignore && x.ts > now() - 864e5); }
 function imprimerBrut(poste, doc) {
   const p = db.config.imprimantes[poste];
@@ -995,7 +1000,8 @@ async function reessayerBons() {
     // 3.9.2 : si une imprimante vient d'échouer, ses autres bons attendent le prochain passage (inutile de la bloquer pour rien)
     const enPanne = new Set();
     for (const rec of impressionsEnEchec()) {
-      if (rec.poste === 'ticket' || !rec.data || rec.ts < now() - 10 * 60000 || enPanne.has(rec.poste)) continue;
+      // 3.22.6 : la liste est lue une fois ; un bon réimprimé à la main (ou marqué « déjà sorti ») pendant ce passage n'est pas refait
+      if (rec.reimprime || rec.ignore || rec.poste === 'ticket' || !rec.data || rec.ts < now() - 10 * 60000 || enPanne.has(rec.poste)) continue;
       const p = db.config.imprimantes[rec.poste]; if (!p || !p.ip) continue;
       rec.reimprime = { ts: now(), par: 'automatique' };
       const entete = Buffer.from('\x1b@\x1ba\x01\x1bE\x01\x1d!\x11BON EN RETARD\n\x1d!\x00Envoye a ' + heure(rec.ts) + '\n\x1bE\x00\x1ba\x00\n', 'latin1');
@@ -1006,7 +1012,7 @@ async function reessayerBons() {
       else {
         delete rec.reimprime; enPanne.add(rec.poste);
         // 3.9.2 : un essai automatique raté n'est pas gardé dans l'historique (il le remplissait et en chassait les vrais bons en échec)
-        for (let i = db.impressions.length - 1; i >= 0; i--) if (db.impressions[i].auto && db.impressions[i].etat === 'echec') db.impressions.splice(i, 1);
+        oublierEssaisRates();
       }
     }
   } catch (e) { console.error(e); } finally { reessaiBons = false; }
@@ -2296,10 +2302,14 @@ const routes = {
     for (const poste of postesBons()) {
       const ls = c.lignes.filter(l => !l.annule && postesDe(l.pid).includes(poste));
       if (!ls.length) continue;
-      const r = await imprimer(poste, bon(poste, c, ls, '** RÉIMPRESSION **'), { cmd: c.id });
-      if (!r.ok) erreurs.push(r.erreur);
+      // 3.22.6 : si un bon de cette table attend déjà sur cette imprimante (en échec), une réimpression ratée n'en ajoute pas un 2e :
+      // le bon en attente sortira une seule fois quand l'imprimante reviendra. `cible` : Cuisine 2 renvoyée sur Cuisine.
+      // (`data` encore là = pas encore sorti, même pendant un réessai automatique en cours)
+      const reel = cible(poste), deja = (db.impressions || []).some(x => x.cmd === c.id && x.poste === reel && x.etat === 'echec' && !x.auto && !x.ignore && x.data && x.ts > now() - 864e5);
+      const r = await imprimer(poste, bon(poste, c, ls, '** RÉIMPRESSION **'), { cmd: c.id, ...(deja ? { auto: true } : {}) });
+      if (!r.ok) { erreurs.push(r.erreur); if (deja) oublierEssaisRates(); }
       // 3.9.1 : les bons en échec de cette table sont réglés par cette réimpression (pas de double bon automatique)
-      else for (const x of impressionsEnEchec()) if (x.cmd === c.id && x.poste === poste) { x.reimprime = { ts: now(), par: u.nom }; delete x.data; }
+      else for (const x of impressionsEnEchec()) if (x.cmd === c.id && x.poste === reel) { x.reimprime = { ts: now(), par: u.nom }; delete x.data; }
     }
     return { erreurs };
   },
@@ -2887,8 +2897,9 @@ const routes = {
     const buf = Buffer.from(rec.data, 'base64');
     const doc = { txt: ['(réimpression) ' + rec.titre], buf: () => buf, texte: () => '(réimpression) ' + rec.titre + '\n' };
     journal(u, 'réimpression', rec.imprimante + ' : ' + rec.titre);
-    const r = await imprimer(rec.poste, doc);
-    if (!r.ok) delete rec.reimprime; else delete rec.data;
+    // 3.22.6 : l'essai est noté `auto` : s'il échoue, c'est le bon d'origine qui reste en attente (un seul), pas une copie de plus.
+    const r = await imprimer(rec.poste, doc, { auto: true, ...(rec.cmd ? { cmd: rec.cmd } : {}) });
+    if (!r.ok) { delete rec.reimprime; oublierEssaisRates(); } else delete rec.data;
     return { ok: r.ok, erreurs: r.ok ? [] : [r.erreur] };
   },
   'POST /api/impression/ignorer': (b, u) => {
