@@ -1,11 +1,11 @@
 {
- "version": "3.22.1",
- "date": "2026-12-12T01:33:10.880Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.22.6",
+ "date": "2026-12-17T03:04:59.170Z",
+ "notes": "Un bon de cuisine en attente (imprimante éteinte ou sans papier) ne sort plus qu'une seule fois quand l'imprimante revient, même après plusieurs appuis sur Réimprimer",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "08842eac2718502d9d72a2f89396da3c28fbc73356b2077551bf662c832101f8"
+   "sha256": "005c119f2d0760c4c1e1755ca2703cbd01ee26e87a7bdd8e74ddcbe935880b94"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "3cd769806d80aa0c07cb183516934bc4783be0683b91b3f588e1aadfd1914112"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "b8c3d47734ec60673cc395b34fe30217c96fa86ba00cc1afbbe6deaab41ae0aa"
+   "sha256": "fe539d04125db04dfc9a233d7ba62794deadd4d0188cc17061f98a59a95b6e0e"
   },
   {
    "chemin": "suivi.js",
