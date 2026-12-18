@@ -310,6 +310,8 @@ function topbar() {
   // 3.8.0 : alertes pour la caisse (sauvegarde en échec, bons/tickets non imprimés)
   const al = S.etat && S.etat.alertes;
   if (al && al.sauvegarde) h += `<div class="offline">⚠️ Sauvegarde impossible sur le disque depuis ${hm(al.sauvegarde.depuis)} : n'éteignez pas le PC et prévenez le responsable (${esc(al.sauvegarde.erreur)})</div>`;
+  // 3.22.7 : historique d'un mois illisible au démarrage (repris ou non dans la sauvegarde quotidienne)
+  if (al && al.archives) for (const x of al.archives) h += `<div class="offline">⚠️ L'historique des ventes de ${esc(x.mois.slice(5) + '/' + x.mois.slice(0, 4))} était illisible sur le disque : ${x.recupere ? x.recupere + ' ticket(s) repris de la sauvegarde du ' + esc(x.depuis.split('-').reverse().join('/')) : 'rien n\'a pu être repris'}. Prévenez le responsable.</div>`;
   if (al && al.resas && al.resas.length) h += `<div class="offline" style="cursor:pointer;background:#b3261e;font-size:17px;animation:clign 1s infinite alternate" onclick="A.go('resa')">🔔 ${al.resas.length === 1 ? 'Nouvelle réservation à confirmer' : al.resas.length + ' réservations à confirmer'} : ${al.resas.map(r => esc(r.nom) + ' (' + r.date.split('-').reverse().slice(0, 2).join('/') + ' ' + esc(r.heure) + ', ' + r.couverts + ' pers.)').join(' · ')} — appelez le client, touchez ici</div>`;
   if (al && al.livraisons) h += `<div class="offline" style="cursor:pointer;background:#1f3a2e" onclick="A.livraisons()">🛵 ${al.livraisons} commande(s) de livraison du site à valider — touchez ici</div>`;
   if (al && al.impressions) h += `<div class="offline" style="cursor:pointer" onclick="A.impressions()">🖨️ ${al.impressions} impression(s) n'ont pas pu sortir — touchez ici pour les réimprimer</div>`;

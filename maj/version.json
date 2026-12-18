@@ -1,11 +1,11 @@
 {
- "version": "3.22.6",
- "date": "2026-12-17T03:04:59.170Z",
- "notes": "Un bon de cuisine en attente (imprimante éteinte ou sans papier) ne sort plus qu'une seule fois quand l'imprimante revient, même après plusieurs appuis sur Réimprimer",
+ "version": "3.22.7",
+ "date": "2026-12-18T03:05:36.082Z",
+ "notes": "Si le fichier d'historique d'un mois est abîmé, la caisse le garde de côté, reprend les ventes dans la dernière sauvegarde et prévient à l'écran (avant : historique du mois perdu sans alerte)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "005c119f2d0760c4c1e1755ca2703cbd01ee26e87a7bdd8e74ddcbe935880b94"
+   "sha256": "b26c490abb986a9b5b284549b755ce6fc3628d9b8374f4a72c0db08f75db9cfa"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "3cd769806d80aa0c07cb183516934bc4783be0683b91b3f588e1aadfd1914112"
+   "sha256": "8151fab63633d894a53bc684242353b69f0ee55d1cc9f3bf16b73fd8376e5d7d"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "fe539d04125db04dfc9a233d7ba62794deadd4d0188cc17061f98a59a95b6e0e"
+   "sha256": "ef1b9de58f7abb478d359b3a8458ca8d83fd2c7dd96d6e19d9642dab52c46972"
   },
   {
    "chemin": "suivi.js",

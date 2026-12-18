@@ -548,3 +548,24 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Vu, non changé : l'écran n'a pas de délai maximum sur « Envoyer » ; si le réseau est coupé pendant l'envoi, la veille de 30 s attend la fin de l'essai.
 - Proposé, non fait : quand une imprimante de bons est en panne, bouton « Envoyer ses bons sur une autre imprimante » (ex. Cuisine → Comptoir) dans
   l'alerte, en un appui ; rappels : « Marquer ce plat épuisé » à l'annulation pour rupture, rotation des codes (`docs/rotation-codes.md`), seuil de remise.
+
+### 3.22.7 (18/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-18`, PR à valider par Manil ; contient la 3.22.6 de la PR #47 et la remplace)
+- DONNÉES (archives mensuelles, 3.17.0) : une archive `data/archives/archive-AAAA-MM.json` illisible (disque abîmé, fichier tronqué) était ignorée
+  au démarrage avec un simple message dans la console, puis ÉCRASÉE à la rase suivante avec les seuls tickets du jour : tout l'historique du mois
+  disparaissait de la caisse (rapports à 0, exports vides) sans aucune alerte. Rejoué en test avant correction.
+- Maintenant (`chargerArchives` → `recupererArchives`) : le fichier illisible est copié de côté (`archive-AAAA-MM.json.illisible-<ts>`, une seule copie) ;
+  les tickets, tables fermées et lignes de journal du mois sont repris dans la sauvegarde quotidienne lisible la plus récente (5 dernières de
+  `data/sauvegardes`, base complète) ; l'archive reprise est réécrite tout de suite (`archivesTouchees`) ; ligne « archive illisible » au journal ;
+  bandeau rouge pour caissiers et responsable (`etat.alertes.archives`) jusqu'au prochain redémarrage. Les tables encore ouvertes dans la sauvegarde
+  ne sont pas reprises (pas de table fantôme). Limite : ce qui a été clôturé après la dernière sauvegarde quotidienne n'est pas repris (le
+  bandeau demande de prévenir le responsable ; la copie de côté est gardée).
+- Aucun calcul d'argent modifié. Test : `app/tests/archive-illisible.test.js`.
+- Vérifié le 18/12 : `caisse` n'a pas changé depuis la 3.22.1 ; site (`main`) inchangé depuis le 15/12 (photos) ; commande complète de bout en bout ;
+  22 séries de scénarios au hasard (ouverture, envoi, annulation, plat offert, addition séparée, remises, plusieurs paiements, regroupement,
+  ticket annulé avec ou sans remise sur la table) : tickets, lignes payées et chiffre toujours cohérents.
+- Relu par rotation, rien à corriger : prise de commande et envoi, réclame, messages, écran cuisine, ruptures, manques, sorties de caisse,
+  annulation de ticket, chargement et sauvegarde de la base.
+- Vu, non changé (mineur) : après une addition séparée, si le DERNIER plat restant est annulé, la table reste « ouverte » à 0 DA jusqu'à
+  « Fermer la table (vide) » ou la rase, et ses couverts ne sont pas comptés (les tickets partiels ont 0 couvert). Proposé : la fermer toute seule.
+- Proposé, non fait : faire aussi une sauvegarde complète juste après chaque rase (aujourd'hui une par jour, au premier enregistrement) ;
+  rappels : « Marquer ce plat épuisé » à l'annulation pour rupture, renvoi des bons vers une autre imprimante, rotation des codes, seuil de remise.

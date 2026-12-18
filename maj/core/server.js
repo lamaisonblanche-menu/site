@@ -118,7 +118,38 @@ catch (e) {
   if (fs.existsSync(DB_FILE)) { console.error('Fichier de données illisible : ' + DB_FILE + '. Restaurez une sauvegarde du dossier data/sauvegardes.'); process.exit(1); }
   db = dbInitiale();
 }
+// 3.22.7 : une archive mensuelle illisible (disque abîmé, fichier tronqué) était ignorée sans rien dire au démarrage, puis
+// écrasée à la rase suivante : les tickets du mois disparaissaient de la caisse (rapports à 0) sans aucune alerte.
+// Maintenant : le fichier illisible est copié de côté (jamais perdu), l'historique du mois est repris dans la dernière
+// sauvegarde quotidienne lisible (data/sauvegardes, base complète), et un bandeau prévient la caisse et le responsable.
+const archivesIllisibles = [];
 chargerArchives();
+function recupererArchives(nums, cles) {
+  let copies = [];
+  try { copies = fs.readdirSync(BACKUPS).filter(f => /^caisse-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse().slice(0, 5); } catch (e) {}
+  const mois = ts => dateLocale(ts || 0).slice(0, 7);
+  for (const s of copies) {
+    if (!archivesIllisibles.some(x => !x.recupere)) break;
+    let b;
+    try { b = JSON.parse(fs.readFileSync(path.join(BACKUPS, s), 'utf8')); } catch (e) { continue; }
+    if (!b || typeof b !== 'object') continue;
+    for (const x of archivesIllisibles) {
+      if (x.recupere) continue;
+      let n = 0;
+      for (const t of Array.isArray(b.tickets) ? b.tickets : []) if (t && Number.isInteger(t.num) && !nums.has(t.num) && mois(t.ts) === x.mois) { nums.add(t.num); db.tickets.push(t); n++; }
+      if (!n) continue;
+      // les tables encore ouvertes dans la sauvegarde ne sont pas reprises (elles ont été encaissées depuis : pas de table fantôme)
+      for (const [id, c] of Object.entries(b.commandes && typeof b.commandes === 'object' ? b.commandes : {})) if (c && !db.commandes[id] && c.statut !== 'ouverte' && mois(c.ferme || c.ouverte) === x.mois) db.commandes[id] = c;
+      for (const e of Array.isArray(b.journal) ? b.journal : []) { if (!e || mois(e.ts) !== x.mois) continue; const k = e.ts + '|' + e.action + '|' + e.detail; if (!cles.has(k)) { cles.add(k); db.journal.push(e); } }
+      x.recupere = n; x.depuis = s.slice(7, 17);
+    }
+  }
+  for (const x of archivesIllisibles) {
+    const txt = 'Historique ' + x.mois + ' illisible (' + x.fichier + ')' + (x.copie ? ', copie gardée : ' + x.copie : '') + (x.recupere ? ' — ' + x.recupere + ' ticket(s) repris de la sauvegarde du ' + x.depuis : ' — rien à reprendre dans les sauvegardes');
+    console.error(txt);
+    db.journal.push({ ts: Date.now(), user: '-', action: 'archive illisible', detail: txt });
+  }
+}
 function chargerArchives() {
   let fichiers = [];
   try { fichiers = fs.readdirSync(ARCHIVES).filter(f => /^archive-\d{4}-\d{2}\.json$/.test(f)).sort(); } catch (e) {}
@@ -130,13 +161,25 @@ function chargerArchives() {
   for (const f of fichiers) {
     let a;
     try { a = JSON.parse(fs.readFileSync(path.join(ARCHIVES, f), 'utf8')); }
-    catch (e) { console.error('Archive illisible : ' + f + ' (' + e.message + ')'); continue; }
+    catch (e) {
+      console.error('Archive illisible : ' + f + ' (' + e.message + ')');
+      let copie = '';
+      try {
+        copie = fs.readdirSync(ARCHIVES).find(x => x.startsWith(f + '.illisible-')) || '';
+        if (!copie) { copie = f + '.illisible-' + Date.now(); fs.copyFileSync(path.join(ARCHIVES, f), path.join(ARCHIVES, copie)); }
+      } catch (e2) { copie = ''; }
+      archivesIllisibles.push({ mois: f.slice(8, 15), fichier: f, copie, recupere: 0, depuis: '' });
+      continue;
+    }
     for (const t of a.tickets || []) if (!nums.has(t.num)) { nums.add(t.num); tk.push(t); }
     for (const [id, c] of Object.entries(a.commandes || {})) if (!db.commandes[id]) db.commandes[id] = c;
     for (const e of a.journal || []) { const k = e.ts + '|' + e.action + '|' + e.detail; if (!cles.has(k)) { cles.add(k); jr.push(e); } }
   }
-  db.tickets = tk.concat(db.tickets).sort((a, b) => a.num - b.num);
-  db.journal = jr.concat(db.journal).sort((a, b) => a.ts - b.ts);
+  db.tickets = tk.concat(db.tickets);
+  db.journal = jr.concat(db.journal);
+  if (archivesIllisibles.length) recupererArchives(nums, cles);
+  db.tickets.sort((a, b) => a.num - b.num);
+  db.journal.sort((a, b) => a.ts - b.ts);
   if (db.journal.length > 20000) db.journal.splice(0, db.journal.length - 20000);
 }
 // Mise à jour d'une caisse déjà installée avec la première version
@@ -673,6 +716,7 @@ function ecrireFichier(fichier, data) {
 // tickets d'une journée clôturée (annulation impossible), tables encaissées dont le ticket est clôturé, journal d'avant-hier.
 const signaturesArchives = {};
 const archivesTouchees = new Set();
+for (const x of archivesIllisibles) if (x.recupere) archivesTouchees.add(x.mois); // 3.22.7 : l'archive reprise est réécrite tout de suite
 function partagerBase() {
   const clos = new Set(db.jours.filter(j => j.clos).map(j => j.id));
   const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 2);
@@ -1940,7 +1984,7 @@ function etatPublic(u) {
     jour: jourCourant(false) || null,
     options: db.options, top: topVentes(), version: VERSION, qr: QR.etat(u),
     reservations: db.reservations.filter(r => r.date === dateLocale(now()) && ['a_confirmer', 'prevue'].includes(r.statut)).map(resaPublic),
-    alertes: peut(u, 'caissier') ? { resas: db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now())).map(resaPublic), livraisons: db.livraisons.filter(x => x.statut === 'a_valider' && x.recu > now() - 2 * 864e5).length, sauvegarde: etatSauvegarde.erreur ? { erreur: etatSauvegarde.erreur, depuis: etatSauvegarde.erreurTs } : null, impressions: impressionsEnEchec().length } : null,
+    alertes: peut(u, 'caissier') ? { resas: db.reservations.filter(r => r.statut === 'a_confirmer' && r.date >= dateLocale(now())).map(resaPublic), livraisons: db.livraisons.filter(x => x.statut === 'a_valider' && x.recu > now() - 2 * 864e5).length, sauvegarde: etatSauvegarde.erreur ? { erreur: etatSauvegarde.erreur, depuis: etatSauvegarde.erreurTs } : null, impressions: impressionsEnEchec().length, archives: archivesIllisibles.length ? archivesIllisibles.map(x => ({ mois: x.mois, recupere: x.recupere, depuis: x.depuis })) : null } : null,
     prets: db.bons.filter(b => b.etat === 'pret' && db.commandes[b.cmdId] && db.commandes[b.cmdId].statut === 'ouverte').map(b => ({ id: b.id, cmdId: b.cmdId, poste: (db.config.imprimantes[b.poste] || {}).nom || b.poste, pretTs: b.pretTs, lignes: b.lignes.map(l => l.qte + ' ' + l.nom) })),
   };
 }
