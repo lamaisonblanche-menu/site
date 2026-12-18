@@ -968,6 +968,18 @@ footer.site p { margin-top: 24px; }
     "Fraisier": ["Fraisier (strawberry cake)", "فريزيه (كعكة الفراولة)"],
     "Mousse au chocolat": ["Chocolate mousse", "موس الشوكولاتة"],
 
+    /* The Christmas Menu */
+    "The Christmas Menu": ["The Christmas Menu", "قائمة عيد الميلاد"],
+    "Édition limitée · du 20 décembre à fin janvier": ["Limited edition · from December 20 to the end of January", "إصدار محدود · من 20 ديسمبر إلى نهاية جانفي"],
+    "Soupe à l’oignon parisienne": ["Parisian onion soup", "حساء البصل الباريسي"],
+    "L’entrecôte sauce verte et frites": ["Entrecôte with green sauce and fries", "أنتركوت بالصلصة الخضراء مع البطاطا المقلية"],
+    "Accompagnement : salade et frites à volonté": ["Served with unlimited salad and fries", "يُقدَّم مع سلطة وبطاطا مقلية بلا حدود"],
+    "Assiette maxi de frites à la sauce truffe": ["Maxi plate of fries with truffle sauce", "طبق كبير من البطاطا المقلية بصلصة الكمأة"],
+    "La célèbre Home Alone glace": ["The famous Home Alone ice cream", "مثلجات Home Alone الشهيرة"],
+    "Le chocolat chaud de Noël": ["Christmas hot chocolate", "شوكولاتة ساخنة لعيد الميلاد"],
+    "Chocolat chaud accompagné de sa mousse au chocolat": ["Hot chocolate with chocolate mousse", "شوكولاتة ساخنة مع موس الشوكولاتة"],
+    "Strawberry matcha latte with cookie dough": ["Strawberry matcha latte with cookie dough", "ماتشا لاتيه بالفراولة مع عجينة الكوكيز"],
+
     /* Asiatique */
     "À partager": ["To share", "للمشاركة"],
     "Nems au poulet × 3": ["Chicken spring rolls × 3", "نيم بالدجاج × 3"],
@@ -1179,6 +1191,9 @@ footer.site p { margin-top: 24px; }
 
   /* ---------- Menu ---------- */
   var MENU = [
+    { id: "noel", nom: "The Christmas Menu", sections: [
+      { t: "Édition limitée · du 20 décembre à fin janvier", items: [["Soupe à l’oignon parisienne", 1500], ["L’entrecôte sauce verte et frites", 3500, "Accompagnement : salade et frites à volonté"], ["Assiette maxi de frites à la sauce truffe", 800], ["La célèbre Home Alone glace", 2200, "Pour 2 personnes"], ["Le chocolat chaud de Noël", 900], ["Chocolat chaud accompagné de sa mousse au chocolat", 800], ["Strawberry matcha latte with cookie dough", 1000]] }
+    ]},
     { id: "brunch", nom: "Brunch", sections: [
       { t: "Pour bien commencer la journée", items: [["Œuf à la turque", 1500], ["Œuf Benedict", 2000, "Frites allumettes en accompagnement"]] },
       { t: "Classiques du brunch", items: [["Toast avocat saumon", 2600], ["Club sandwich saumon fumé", 2700, "Frites allumettes en accompagnement"], ["Club sandwich poulet fumé", 2200, "Frites allumettes en accompagnement"], ["Croissant croque-monsieur", 2000, "Poulet fumé artisanal, cheese"], ["Long toast tunacado", 2500, "Crémeux de thon et avocat, carottes frites en accompagnement"]] },
