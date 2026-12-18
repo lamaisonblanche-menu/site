@@ -1,11 +1,11 @@
 {
- "version": "3.22.1",
- "date": "2026-12-12T01:33:10.880Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.22.7",
+ "date": "2026-12-18T03:05:36.082Z",
+ "notes": "Si le fichier d'historique d'un mois est abîmé, la caisse le garde de côté, reprend les ventes dans la dernière sauvegarde et prévient à l'écran (avant : historique du mois perdu sans alerte)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "08842eac2718502d9d72a2f89396da3c28fbc73356b2077551bf662c832101f8"
+   "sha256": "b26c490abb986a9b5b284549b755ce6fc3628d9b8374f4a72c0db08f75db9cfa"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "8151fab63633d894a53bc684242353b69f0ee55d1cc9f3bf16b73fd8376e5d7d"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "b8c3d47734ec60673cc395b34fe30217c96fa86ba00cc1afbbe6deaab41ae0aa"
+   "sha256": "ef1b9de58f7abb478d359b3a8458ca8d83fd2c7dd96d6e19d9642dab52c46972"
   },
   {
    "chemin": "suivi.js",
