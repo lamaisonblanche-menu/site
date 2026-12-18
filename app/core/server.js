@@ -567,6 +567,37 @@ if (!db.mousse3221) {
   db.mousse3221 = true;
   setTimeout(() => saveNow(), 0);
 }
+// 3.23.0 (demande de Manil, 18/12/2026) : « The Christmas Menu », édition limitée du 20 décembre à fin janvier.
+// Famille « Menu de Noël » (univers La carte) ; plats en cuisine, glace et boissons au comptoir. Retrait manuel par le gérant.
+if (!db.noel3230) {
+  const n = x => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  let cat = db.categories.find(c => c.id === 'menu-noel');
+  if (!cat) {
+    cat = { id: 'menu-noel', nom: 'Menu de Noël', poste: db.config.imprimantes.cuisine ? 'cuisine' : (db.categories[0] || {}).poste, couleur: '#f2c9c9', suite: 2, univers: 'La carte', ordre: -0.5 };
+    db.categories.push(cat);
+    db.categories.sort((a, b) => a.ordre - b.ordre).forEach((c, i) => (c.ordre = i));
+  }
+  const comptoir = db.config.imprimantes.comptoir ? ['comptoir'] : null;
+  const A = [
+    ['noel-soupe-oignon', 'Soupe à l\'oignon parisienne', 1500, null, null],
+    ['noel-entrecote-verte', 'Entrecôte sauce verte & frites (salade & frites à volonté)', 3500, null, ['cuisson']],
+    ['noel-frites-truffe', 'Assiette maxi de frites sauce truffe', 800, null, null],
+    ['noel-home-alone', 'Home Alone glace (2 pers.)', 2200, comptoir, null],
+    ['noel-choco-noel', 'Chocolat chaud de Noël', 900, comptoir, null],
+    ['noel-choco-mousse', 'Chocolat chaud & mousse au chocolat', 800, comptoir, null],
+    ['noel-matcha-fraise', 'Strawberry matcha latte cookie dough', 1000, comptoir, null]
+  ];
+  const faits = [];
+  for (const [id, nom, prix, postes, opts] of A) {
+    if (db.produits.some(p => p.id === id || (!String(p.id).startsWith('essai-') && n(p.nom) === n(nom)))) continue;
+    const pr = { id, nom, prix, cat: cat.id, actif: true, options: (opts || []).filter(o => db.options.some(g => g.id === o)), stock: null };
+    if (postes) pr.postes = postes;
+    db.produits.push(pr); faits.push(nom + ' ' + prix + ' DA');
+  }
+  if (faits.length) db.journal.push({ ts: Date.now(), user: '-', action: 'Menu de Noël ajouté (3.23.0)', detail: faits.join(' ; ') });
+  db.noel3230 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // 3.21.0 (demande de Manil : « corrige tout ») : réparation des pointages décalés par le bug corrigé en 3.20.0.
 // Signature du bug : un pointage dont l'arrivée et le départ sont sur deux journées de service différentes
 // (ex. « arrivée 06/12 17:05 → départ 07/12 09:12 ») : l'« arrivée » était en fait le DÉPART du soir et le « départ »

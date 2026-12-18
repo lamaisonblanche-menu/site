@@ -467,3 +467,9 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   Page client : position demandée seulement à l'envoi (`positionPourCommande`, `maximumAge: 0`), messages si refusée / introuvable / trop loin.
   Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
 - Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.
+
+### 3.23.0 (18/12/2026) : Menu de Noël
+- Famille « Menu de Noël » (id `menu-noel`, univers La carte, en tête), migration `db.noel3230` dans server.js.
+- 7 articles (ids `noel-…`) : soupe à l'oignon 1500, entrecôte sauce verte 3500 (cuisson), frites truffe 800 (cuisine) ;
+  Home Alone glace 2200, chocolat chaud de Noël 900, chocolat chaud & mousse 800, strawberry matcha latte 1000 (comptoir).
+- Édition limitée jusqu'à fin janvier : le gérant demandera lui-même le retrait (désactiver les articles `noel-…`).

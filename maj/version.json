@@ -1,11 +1,11 @@
 {
- "version": "3.22.1",
- "date": "2026-12-12T01:33:10.880Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.23.0",
+ "date": "2026-12-18T22:56:23.990Z",
+ "notes": "Menu de Noël : 7 articles (édition limitée)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "08842eac2718502d9d72a2f89396da3c28fbc73356b2077551bf662c832101f8"
+   "sha256": "efd9c4ad2a32228ae2480625dc063e102827dedd15e275943e72e6e5589613fb"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "b8c3d47734ec60673cc395b34fe30217c96fa86ba00cc1afbbe6deaab41ae0aa"
+   "sha256": "0a9b7fb4b82cabf73f0e8059ac5c897654698866b26364835a4cc8853b007849"
   },
   {
    "chemin": "suivi.js",
