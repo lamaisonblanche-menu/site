@@ -1,11 +1,11 @@
 {
- "version": "3.23.0",
- "date": "2026-12-18T22:56:40.373Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.23.1",
+ "date": "2026-12-19T02:58:29.640Z",
+ "notes": "Menu de Noël : boissons envoyées tout de suite, soupe en entrée, glace en dessert ; corrections des analyses du 12 au 18/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "efd9c4ad2a32228ae2480625dc063e102827dedd15e275943e72e6e5589613fb"
+   "sha256": "947ca8bdf5cec21d543a67385489ef90438a02cd83dc068bc1d7f56345db6ca7"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "70f9e69d2c4a2d2ff08ef23df042b5447c66eb98f7073205f31e442f329fd7a1"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0a9b7fb4b82cabf73f0e8059ac5c897654698866b26364835a4cc8853b007849"
+   "sha256": "08459ad628d0d77ac82b1baa3d7a5d2333d09d14ba5f03933f5c664e644e965d"
   },
   {
    "chemin": "suivi.js",
