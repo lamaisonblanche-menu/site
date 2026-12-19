@@ -107,6 +107,35 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .band li + li::before { content: ""; display: inline-block; width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); margin: 0 26px; }
 @media (max-width: 640px) { .band ul { font-size: 13px; } .band li + li::before { margin: 0 14px; } }
 
+
+/* Réveillon 2026 : Soirée Perles Blanches (masqué automatiquement après le 1er janvier 2027) */
+.rv { background: var(--stone); text-align: center; }
+.rv-frame { max-width: 900px; margin: 0 auto; border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 7px; padding: 64px 48px; background: var(--paper); }
+.rv-title { font-family: var(--f-display); font-size: clamp(40px, 6.4vw, 76px); line-height: 1.02; margin: 14px 0 12px; }
+.rv-title small { display: block; font-size: .32em; letter-spacing: .28em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.rv-date { font-family: var(--f-display); font-size: clamp(18px, 2.2vw, 24px); }
+.rv-pearls { display: flex; justify-content: center; gap: 9px; margin: 36px 0; }
+.rv-pearls i { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #cfcdc8); box-shadow: 0 0 0 1px #bdbbb5; }
+.rv-pearls i:nth-child(3) { width: 10px; height: 10px; margin-top: -1.5px; }
+.rv h3 { font-size: clamp(22px, 2.6vw, 28px); margin-bottom: 10px; }
+.rv-start p { color: var(--muted); }
+.rv-start .amuse { font-size: 15px; margin-top: 6px; }
+.rv-choice { margin: 34px 0 6px; }
+.rv-menus { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ink); margin-top: 18px; text-align: center; }
+.rv-menus article { padding: 34px 28px 6px; display: grid; gap: 4px; align-content: start; }
+.rv-menus article + article { border-inline-start: 1px solid #d6d5d0; }
+.rv-menus h4 { font-family: var(--f-display); font-weight: 400; font-size: 26px; margin: 0 0 10px; }
+.rv-menus .label { margin-top: 14px; }
+.rv-menus p { color: var(--ink); }
+.rv-menus .coffee { color: var(--muted); font-size: 15px; margin-top: 18px; }
+.rv-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 44px; padding-top: 34px; border-top: 1px solid #d6d5d0; text-align: center; }
+.rv-info p { color: var(--muted); font-size: 15px; }
+.rv-info .label { color: var(--ink); margin-bottom: 10px; }
+.rv .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 40px; }
+.rv-info a { color: var(--ink); text-underline-offset: 3px; }
+.rv .hurry { margin-top: 16px; color: var(--muted); font-size: 15px; font-style: italic; }
+@media (max-width: 720px) { .rv-frame { padding: 44px 22px; outline-offset: 5px; } .rv-menus { grid-template-columns: 1fr; } .rv-menus article + article { border-inline-start: 0; border-top: 1px solid #d6d5d0; margin-top: 26px; } .rv-info { grid-template-columns: 1fr; } }
+
 /* Sections */
 section.room { padding-block: 112px; }
 @media (max-width: 640px) { section.room { padding-block: 72px; } }
@@ -393,6 +422,7 @@ footer.site p { margin-top: 24px; }
   <div class="wrap">
     <a class="brand" href="#accueil" aria-label="La Maison Blanche"><img src="logo.png" alt="" width="486" height="348"></a>
     <nav class="site-nav" id="nav" aria-label="Navigation">
+      <a href="#reveillon" class="nav-rv" data-i18n="nav_rv">Réveillon</a>
       <a href="#maison" data-i18n="nav_maison">La maison</a>
       <a href="#espaces" data-i18n="nav_espaces">Espaces</a>
       <a href="#signatures" data-i18n="nav_sig">Signatures</a>
@@ -421,6 +451,7 @@ footer.site p { margin-top: 24px; }
       <div class="actions">
         <a class="btn btn-solid" href="#reserver" data-i18n="hero_b1">Réserver une table</a>
         <a class="btn btn-line" href="#menu" data-i18n="hero_b2">Découvrir le menu</a>
+        <a class="btn btn-line nav-rv" href="#reveillon" data-i18n="hero_rv">Réveillon 31/12</a>
       </div>
       <div class="hours">
         <span><span class="muted" data-i18n="d_satthu">Samedi au jeudi</span><b data-i18n="hr_day">9 h – 23 h</b></span>
@@ -433,6 +464,49 @@ footer.site p { margin-top: 24px; }
   <div class="band dark" aria-label="La Maison Blanche">
     <ul class="wrap"><li data-i18n="b_brunch">Brunch</li><li data-i18n="b_gastro">Gastronomie</li><li data-i18n="b_asie">Cuisine asiatique</li><li data-i18n="b_saison">Produits de saison</li><li data-i18n="b_bar">Bar sans alcool</li></ul>
   </div>
+
+  <section class="room rv" id="reveillon" data-until="2027-01-01T06:00:00+01:00">
+    <div class="wrap">
+      <div class="rv-frame">
+        <p class="label" data-i18n="rv_label">Réveillon 2026</p>
+        <h2 class="rv-title"><small data-i18n="rv_soiree">Soirée</small><span data-i18n="rv_name">Perles Blanches</span></h2>
+        <p class="rv-date" data-i18n="rv_date">Le jeudi 31 décembre 2026</p>
+        <div class="rv-pearls" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="rv-start">
+          <h3 data-i18n="rv_cocktail">Cocktail de bienvenue</h3>
+          <h3 style="margin-top:22px" data-i18n="rv_amuse">Trio d’amuse-bouches</h3>
+          <p class="amuse" data-i18n="rv_amuse_d">Velouté de potimarron à l’huile de truffe · Mini-tartelette à la truffe · Nid de fruits de mer croustillant au kataïfi</p>
+        </div>
+        <p class="label rv-choice" data-i18n="rv_choice">Au choix</p>
+        <div class="rv-menus">
+          <article>
+            <h4 data-i18n="rv_m1">Menu viande</h4>
+            <p class="label" data-i18n="rv_entree">Entrée</p><p data-i18n="rv_m1e">Foie gras poêlé sur brioche</p>
+            <p class="label" data-i18n="rv_plat">Plat</p><p data-i18n="rv_m1p">La selle d’agneau en habit de pistache</p>
+            <p class="label" data-i18n="rv_dess">Desserts</p><p data-i18n="rv_dess_d">Profiteroles au chocolat mou &amp; la grande bûche blanche à partir de minuit</p>
+            <p class="coffee" data-i18n="rv_cafe">Café &amp; thé maison à volonté</p>
+          </article>
+          <article>
+            <h4 data-i18n="rv_m2">Menu poisson</h4>
+            <p class="label" data-i18n="rv_entree">Entrée</p><p data-i18n="rv_m2e">Carpaccio de noix de Saint-Jacques</p>
+            <p class="label" data-i18n="rv_plat">Plat</p><p data-i18n="rv_m2p">Filet de bar nacré au velours de foie d’agneau</p>
+            <p class="label" data-i18n="rv_dess">Desserts</p><p data-i18n="rv_dess_d">Profiteroles au chocolat mou &amp; la grande bûche blanche à partir de minuit</p>
+            <p class="coffee" data-i18n="rv_cafe">Café &amp; thé maison à volonté</p>
+          </article>
+        </div>
+        <div class="rv-info">
+          <div><p class="label" data-i18n="rv_dress">Dress code</p><p data-i18n="rv_dress_d">Tenue blanche &amp; perles</p></div>
+          <div><p class="label" data-i18n="rv_prog">Au programme</p><p data-i18n="rv_prog_d">Dîner d’exception avec une belle ambiance musicale, célébration à minuit &amp; découpe de la grande bûche blanche avec feu d’artifice. Puis place à la vraie fête avec notre DJ ! Le tout accompagné de quelques surprises…</p></div>
+          <div><p class="label" data-i18n="rv_resa">Réservations</p><p data-i18n="rv_resa_d">Contactez-nous au <a href="tel:+213541559672">05 41 55 96 72</a></p></div>
+        </div>
+        <div class="actions">
+          <a class="btn btn-solid" href="tel:+213541559672" data-i18n="rv_call">Appeler pour réserver</a>
+          <a class="btn btn-line" href="https://wa.me/213541559672?text=Bonjour%2C%20je%20souhaite%20r%C3%A9server%20pour%20la%20soir%C3%A9e%20du%20r%C3%A9veillon%20du%2031%20d%C3%A9cembre." target="_blank" rel="noopener" data-i18n="rv_wa">Réserver sur WhatsApp</a>
+        </div>
+        <p class="hurry" data-i18n="rv_hurry">Soyez à l’affût, ça part vite !</p>
+      </div>
+    </div>
+  </section>
 
   <section class="room" id="maison">
     <div class="wrap">
@@ -683,6 +757,14 @@ footer.site p { margin-top: 24px; }
   /* Textes fixes de la page (le français est celui écrit dans le HTML) */
   var PAGE = {
     en: {
+      nav_rv: "New Year’s Eve", hero_rv: "New Year’s Eve 31/12",
+      rv_label: "New Year’s Eve 2026", rv_soiree: "The", rv_name: "White Pearls Night", rv_date: "Thursday 31 December 2026",
+      rv_cocktail: "Welcome cocktail", rv_amuse: "Trio of amuse-bouches", rv_amuse_d: "Pumpkin velouté with truffle oil · Mini truffle tartlet · Crispy kataifi seafood nest",
+      rv_choice: "Your choice", rv_m1: "Meat menu", rv_m2: "Fish menu", rv_entree: "Starter", rv_plat: "Main", rv_dess: "Desserts",
+      rv_m1e: "Pan-seared foie gras on brioche", rv_m1p: "Saddle of lamb in a pistachio crust", rv_m2e: "Scallop carpaccio", rv_m2p: "Pearly sea bass fillet with a velvety lamb liver sauce",
+      rv_dess_d: "Chocolate profiteroles &amp; the grand white Yule log from midnight", rv_cafe: "Unlimited house coffee &amp; tea",
+      rv_dress: "Dress code", rv_dress_d: "White outfit &amp; pearls", rv_prog: "The evening", rv_prog_d: "An exceptional dinner with great music, a midnight celebration &amp; the cutting of the grand white Yule log with fireworks. Then the real party starts with our DJ! All with a few surprises…",
+      rv_resa: "Bookings", rv_resa_d: "Call us on <a href=\"tel:+213541559672\">05 41 55 96 72</a>", rv_call: "Call to book", rv_wa: "Book on WhatsApp", rv_hurry: "Don’t wait, places go fast!",
       nav_maison: "About", nav_espaces: "Spaces", nav_sig: "Signatures", nav_menu: "Menu", nav_infos: "Info", nav_liv: "Delivery", nav_resa: "Book",
       hero_label: "Restaurant · Hydra, Algiers",
       hero_tag: "Brunch, fine dining and Asian cuisine, made with seasonal produce",
@@ -735,6 +817,14 @@ footer.site p { margin-top: 24px; }
       foot: "23, rue des Frères Ben Ali · Hydra · Algiers"
     },
     ar: {
+      nav_rv: "رأس السنة", hero_rv: "سهرة رأس السنة 31/12",
+      rv_label: "رأس السنة 2026", rv_soiree: "سهرة", rv_name: "اللآلئ البيضاء", rv_date: "الخميس 31 ديسمبر 2026",
+      rv_cocktail: "كوكتيل الترحيب", rv_amuse: "ثلاثي المقبلات الصغيرة", rv_amuse_d: "حساء اليقطين بزيت الكمأة · تارت صغيرة بالكمأة · عش مأكولات بحرية مقرمش بالقطايف",
+      rv_choice: "حسب اختياركم", rv_m1: "قائمة اللحم", rv_m2: "قائمة السمك", rv_entree: "المقبلات", rv_plat: "الطبق الرئيسي", rv_dess: "الحلويات",
+      rv_m1e: "فوا غرا محمّر على البريوش", rv_m1p: "ظهر الخروف بغلاف الفستق", rv_m2e: "كارباتشيو محار سان جاك", rv_m2p: "فيليه القاروص بصلصة كبد الخروف المخملية",
+      rv_dess_d: "بروفيترول بالشوكولاتة و كعكة الميلاد البيضاء الكبرى ابتداءً من منتصف الليل", rv_cafe: "قهوة وشاي المنزل بلا حدود",
+      rv_dress: "اللباس", rv_dress_d: "لباس أبيض ولآلئ", rv_prog: "البرنامج", rv_prog_d: "عشاء استثنائي مع أجواء موسيقية جميلة، احتفال عند منتصف الليل وقطع كعكة الميلاد البيضاء الكبرى مع ألعاب نارية. ثم تبدأ الحفلة الحقيقية مع الدي جي! مع بعض المفاجآت…",
+      rv_resa: "الحجز", rv_resa_d: "اتصلوا بنا على <a href=\"tel:+213541559672\" dir=\"ltr\">05 41 55 96 72</a>", rv_call: "اتصل للحجز", rv_wa: "احجز عبر واتساب", rv_hurry: "سارعوا، الأماكن محدودة!",
       nav_maison: "عن المطعم", nav_espaces: "الفضاءات", nav_sig: "أطباقنا المميزة", nav_menu: "القائمة", nav_infos: "معلومات", nav_liv: "التوصيل", nav_resa: "احجز",
       hero_label: "مطعم · حيدرة، الجزائر العاصمة",
       hero_tag: "برانش، مطبخ راقٍ وأطباق آسيوية، بمنتجات موسمية",
@@ -1618,6 +1708,10 @@ footer.site p { margin-top: 24px; }
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
   els.forEach(function (el) { io.observe(el); });
 })();
+</script>
+<script>
+(function () { var r = document.getElementById("reveillon"); if (!r) return;
+  if (Date.now() > Date.parse(r.getAttribute("data-until"))) { r.remove(); Array.prototype.forEach.call(document.querySelectorAll(".nav-rv"), function (a) { a.remove(); }); } })();
 </script>
 </body>
 </html>
