@@ -1,11 +1,11 @@
 {
- "version": "3.23.1",
- "date": "2026-12-19T02:58:29.640Z",
- "notes": "Menu de Noël : boissons envoyées tout de suite, soupe en entrée, glace en dessert ; corrections des analyses du 12 au 18/12",
+ "version": "3.23.2",
+ "date": "2026-12-20T02:58:29.480Z",
+ "notes": "Réservations du réveillon envoyées par le site visibles dans la caisse (menus, enfants, total) ; Menu de Noël : chaque article part dans sa suite ; corrections des analyses du 12 au 19/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "947ca8bdf5cec21d543a67385489ef90438a02cd83dc068bc1d7f56345db6ca7"
+   "sha256": "6edb469729fc9d6c726e124e76ec6eb816493f0416605ce2c4d13fb38ae7417e"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "08459ad628d0d77ac82b1baa3d7a5d2333d09d14ba5f03933f5c664e644e965d"
+   "sha256": "e0fb650c42802c2f417ad605fe252ed13e27c799248bc90bec5900ee388fd31b"
   },
   {
    "chemin": "suivi.js",

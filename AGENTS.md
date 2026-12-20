@@ -595,3 +595,20 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Question pour Manil, non changé : « Strawberry matcha latte cookie dough » n'a pas le choix obligatoire Iced / Hot des autres lattes.
 - Proposé, non fait : choisir la suite d'un article dans Gestion → Carte ; rappels des analyses précédentes (table à 0 DA fermée seule,
   sauvegarde après chaque rase, « Marquer épuisé » à l'annulation, seuil de remise avec code du responsable, rotation des codes).
+
+### 3.23.2 (20/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-20`, PR à valider par Manil ; contient la 3.23.1 de la PR #49 et la remplace)
+- BUG corrigé (réservations du site) : depuis le 19/12 au soir, le site (branche `main`) propose la réservation du réveillon (31/12, 19 h 30 – 21 h 30,
+  menus viande / poisson, enfants, total) et met « RÉVEILLON 31/12 – » DEVANT « Réservation » dans l'objet du mail. `resaDepuisMail` exigeait un objet
+  qui COMMENCE par « Réservation » : ces demandes n'arrivaient pas dans l'onglet Résa (ni dans les réservations obligatoires du matin). Le mail
+  arrivait toujours dans Gmail. Un court préfixe terminé par un tiret est maintenant accepté (pas les mails « [Caisse MB] … »).
+- Note de la réservation du réveillon : « RÉVEILLON · 3 viande, 2 poisson · 1 enfant(s) -10 ans · total annoncé 90 000 DA · remarque » (champs
+  « Menus réveillon », « Enfants (-10 ans) », « Total réveillon » du formulaire). Réservation ordinaire : inchangée (ces champs valent « - »).
+- Rattrapage unique (`db.reveillon3232`, champ facultatif) : à la première lecture réussie de Gmail après la mise à jour, la caisse relit les mails
+  du site depuis le 19/12/2026 (300 au plus) au lieu des 4 derniers jours ; les mails déjà pris sont ignorés (`db.siteVus`). `imapLire(m, depuis, max)`.
+- Règle : si l'objet du mail de réservation change sur le site, vérifier `resaDepuisMail` (comme « Livraison » pour `livraisonDepuisMail`).
+- Aucun calcul d'argent modifié. Test : `app/tests/resa-reveillon.test.js` (échoue sur la 3.23.0 publiée et sur la 3.23.1).
+- Vérifié le 20/12 : `caisse` n'a pas changé depuis la 3.23.0 (la 3.23.1 attend toujours, le Menu de Noël est en vente aujourd'hui) ; site : seuls le
+  réveillon et les horaires (fermeture à minuit) ont changé, aucun prix de la carte ; commande complète de bout en bout (Menu de Noël, cuisson
+  obligatoire, envoi, bons cuisine et comptoir, annulation et encaissement refusés au serveur, espèces, rase sans écart).
+- Proposé, non fait : deux articles « Menu réveillon adulte » 20 000 DA et « enfant » 10 000 DA (prix du site) pour encaisser la soirée du 31/12 ;
+  rappels des analyses précédentes (table à 0 DA fermée seule, sauvegarde après chaque rase, « Marquer épuisé » à l'annulation, seuil de remise, rotation des codes).

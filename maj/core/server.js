@@ -1803,7 +1803,7 @@ function conflitTable(r, id) {
   return db.reservations.find(x => x.id !== id && x.date === r.date && x.salle === r.salle && x.table === r.table && ['a_confirmer', 'prevue'].includes(x.statut) && Math.abs(minutes(x.heure) - minutes(r.heure)) < 120);
 }
 // ---- lecture des réservations du site (mails Web3Forms) dans Gmail, par IMAP
-function imapLire(m, depuis) {
+function imapLire(m, depuis, max) {
   return new Promise((resolve, reject) => {
     const hote = process.env.CAISSE_IMAP_HOST || 'imap.gmail.com';
     const sock = tls.connect(+process.env.CAISSE_IMAP_PORT || 993, hote, { servername: hote });
@@ -1833,7 +1833,7 @@ function imapLire(m, depuis) {
         const l = r.toString('latin1'); if (!/ OK/.test(l.trim().split('\r\n').pop())) throw new Error(/AUTHENTICATIONFAILED|Invalid credentials/i.test(l) ? 'Gmail refuse le mot de passe d\'application' : 'connexion Gmail refusée');
         ok(await cmd('SELECT INBOX'), 'boîte de réception');
         r = await cmd('UID SEARCH SINCE ' + dImap(depuis) + ' FROM "web3forms"'); ok(r, 'recherche');
-        const uids = ((r.toString('latin1').match(/\* SEARCH([^\r\n]*)/) || [])[1] || '').trim().split(/\s+/).filter(Boolean).slice(-60);
+        const uids = ((r.toString('latin1').match(/\* SEARCH([^\r\n]*)/) || [])[1] || '').trim().split(/\s+/).filter(Boolean).slice(-(max || 60));
         const mails = [];
         for (const uid of uids) {
           const f = await cmd('UID FETCH ' + uid + ' (BODY.PEEK[])');
@@ -1878,7 +1878,9 @@ function texteDeHtml(html) {
 function resaDepuisMail(raw) {
   const { h, parties } = mimeParties(raw);
   const sujet = decodeMots(h.subject || '');
-  if (!/^\s*R[ée]servation/i.test(sujet)) return null;
+  // 3.23.2 : le site met « RÉVEILLON 31/12 – » devant « Réservation » pour la soirée du 31/12 (depuis le 19/12/2026). Le mail n'était plus
+  // reconnu : ces réservations n'arrivaient pas dans la caisse. Un court préfixe terminé par un tiret est accepté devant « Réservation ».
+  if (!/^\s*(?:[^:\[\]]{1,40}[–—-]\s*)?R[ée]servation/i.test(sujet)) return null;
   const plain = parties.find(p => p.type === 'text/plain'), html = parties.find(p => p.type === 'text/html');
   const texte = plain && /Personnes|Nom/.test(plain.texte) ? plain.texte : html ? texteDeHtml(html.texte) : (plain ? plain.texte : '');
   const lignes = texte.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
@@ -1904,7 +1906,11 @@ function resaDepuisMail(raw) {
   const salle = (db.config.salles.find(x => esp && (esp.includes(x.nom.toLowerCase()) || x.nom.toLowerCase().includes(esp.replace(/^salle\s+|^espace\s+/, '')))) || {}).id || '';
   const pers = parseInt(champ('Personnes') || (sujet.match(/(\d+)\s*pers/) || [])[1], 10) || 1;
   const nom = propre(champ('Nom')) || (sujet.split(',').pop() || '').trim() || 'Client du site';
-  const notes = [propre(champ('Occasion')) && 'Occasion : ' + propre(champ('Occasion')), propre(champ('Remarque')), propre(champ('E-mail')) && 'Mail : ' + propre(champ('E-mail'))].filter(Boolean).join(' · ');
+  // réveillon : menus choisis, enfants et total annoncé au client, en tête de la note (le caissier les voit sur la réservation)
+  const rvMenus = propre(champ('Menus r[ée]veillon')), rvEnf = propre(champ('Enfants[^:]*')), rvTotal = propre(champ('Total r[ée]veillon'));
+  const rv = /r[ée]veillon/i.test(sujet) || /r[ée]veillon/i.test(esp) || !!rvMenus;
+  const rvNote = rv ? ['RÉVEILLON', rvMenus, rvEnf && +rvEnf > 0 && rvEnf + ' enfant(s) -10 ans', rvTotal && 'total annoncé ' + rvTotal].filter(Boolean).join(' · ') : '';
+  const notes = [rvNote, propre(champ('Occasion')) && 'Occasion : ' + propre(champ('Occasion')), propre(champ('Remarque')), propre(champ('E-mail')) && 'Mail : ' + propre(champ('E-mail'))].filter(Boolean).join(' · ');
   return { id: (h['message-id'] || sujet + date + heure).replace(/[<>]/g, ''), date, heure, nom: nom.slice(0, 50), tel: propre(champ('T[ée]l[ée]phone') || champ('WhatsApp')).slice(0, 30), couverts: pers, salle, table: '', note: notes.slice(0, 200) };
 }
 // 3.8.0 : commandes de livraison du site (mail Web3Forms « Livraison … ») → liste « à valider » dans la caisse.
@@ -1959,8 +1965,13 @@ async function lireSite() {
   if (!m.actif || !m.user || !m.pass || lectureSite) return siteEtat;
   lectureSite = true;
   try {
-    const mails = await imapLire(m, new Date(now() - 4 * 864e5));
+    // 3.23.2 : rattrapage, une seule fois — les demandes du réveillon envoyées depuis le 19/12/2026 n'étaient pas reconnues.
+    // Première lecture réussie après la mise à jour : on relit la boîte depuis le 19/12 (les mails déjà pris sont ignorés, `db.siteVus`).
+    const rattrapage = !db.reveillon3232 && now() < new Date('2027-01-01T06:00:00').getTime();
+    const depuis = now() - 4 * 864e5;
+    const mails = await imapLire(m, new Date(rattrapage ? Math.min(depuis, new Date('2026-12-19T00:00:00').getTime()) : depuis), rattrapage ? 300 : 60);
     let ajout = 0;
+    let drapeau = false; if (!db.reveillon3232) { db.reveillon3232 = true; drapeau = true; }
     for (const raw of mails) {
       let liv = null; try { liv = livraisonDepuisMail(raw); } catch (e) { liv = null; }
       if (liv) {
@@ -1989,7 +2000,7 @@ async function lireSite() {
       ajout++;
     }
     siteEtat = { dernier: now(), erreur: null, ajoutees: siteEtat.ajoutees + ajout };
-    if (ajout) save();
+    if (ajout || drapeau) save();
   } catch (e) { siteEtat = { ...siteEtat, dernier: now(), erreur: e.message }; }
   lectureSite = false;
   return siteEtat;
