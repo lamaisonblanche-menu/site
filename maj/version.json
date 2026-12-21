@@ -1,11 +1,11 @@
 {
- "version": "3.23.0",
- "date": "2026-12-18T22:56:40.373Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.23.1",
+ "date": "2026-12-21T15:55:17.661Z",
+ "notes": "Commandes QR : la caisse se reconnecte seule après une coupure et passe par un relais de secours",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "efd9c4ad2a32228ae2480625dc063e102827dedd15e275943e72e6e5589613fb"
+   "sha256": "947ca8bdf5cec21d543a67385489ef90438a02cd83dc068bc1d7f56345db6ca7"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -49,7 +49,7 @@
   },
   {
    "chemin": "qr.js",
-   "sha256": "7f9029f520091de9aa6dc5038fef70ed43e6ffecb459a2fbbb90096e97d2b497"
+   "sha256": "a0f4e28a1cb2e90be1a60d596254bbc3147e02cf76fc72001e13a441d56d0184"
   },
   {
    "chemin": "seed-menu.json",

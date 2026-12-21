@@ -18,6 +18,8 @@ const ALPHA = '23456789abcdefghjkmnpqrstuvwxyz';
 const jetonAleatoire = () => [...crypto.randomBytes(8)].map(x => ALPHA[x % ALPHA.length]).join('');
 const URL_COMMANDE = 'https://lamaisonblanchehydra.com/commande/?t=';
 const ENTETE_BON = '*** COMMANDE CLIENT (QR) ***';
+const RELAIS_SECOURS = 'https://lamaisonblanche-menugithubio.vercel.app';
+const DELAI_APPEL = 10000, RETOUR_PRINCIPAL = 300000, BLOCAGE_MAX = 60000;
 
 // Une portion en avant-première par recette pendant ce premier essai.
 const PLATS_ESSAI = Object.freeze([
@@ -28,7 +30,7 @@ module.exports = function qrCommandes(K) {
   const D = () => K.db();
   const { E, now, save, saveNow, journal, peut, broadcast, salleNom } = K;
   const mn = h => +String(h).slice(0, 2) * 60 + +String(h).slice(3, 5);
-  const etatSync = { ok: 0, erreur: '', essai: 0, carteHash: '', carteTs: 0, busy: false };
+  const etatSync = { ok: 0, erreur: '', essai: 0, carteHash: '', carteTs: 0, busy: false, via: 0, essaiPrincipal: 0, relais: '' };
 
   function cfg() { return D().config.qr; }
   function estEssai(id) { return PLATS_ESSAI.some(p => p.id === id); }
@@ -169,34 +171,69 @@ module.exports = function qrCommandes(K) {
   }
 
   // ------------------------------------------------------------ synchronisation avec le relais
+  // 3.23.1 : une réponse coupée en plein milieu (coupure internet, 4G) ne laisse plus la promesse en suspens :
+  // avant, `busy` restait à true et la caisse ne se resynchronisait plus jusqu'au redémarrage.
   function appeler(url, corps, secret) {
     return new Promise((resolve, reject) => {
-      let u; try { u = new URL(url); } catch (e) { return reject(new Error('Adresse du relais invalide')); }
+      let fini = false, minuteur = null;
+      const fin = (f, v) => { if (fini) return; fini = true; clearTimeout(minuteur); f(v); };
+      const ko = e => fin(reject, e), ok = v => fin(resolve, v);
+      let u; try { u = new URL(url); } catch (e) { return ko(new Error('Adresse du relais invalide')); }
       const data = Buffer.from(JSON.stringify(corps));
       const lib = u.protocol === 'http:' ? http : https;
-      if (u.protocol === 'http:' && !/^(localhost|127\.)/.test(u.hostname)) return reject(new Error('Le relais doit être en https'));
+      if (u.protocol === 'http:' && !/^(localhost|127\.)/.test(u.hostname)) return ko(new Error('Le relais doit être en https'));
       const req = lib.request(u, { method: 'POST', timeout: 8000, headers: { 'Content-Type': 'application/json', 'Content-Length': data.length, Authorization: 'Bearer ' + secret } }, res => {
-        let b = ''; res.setEncoding('utf8'); res.on('data', x => { b += x; if (b.length > 2e6) req.destroy(); });
-        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} if (res.statusCode !== 200) return reject(new Error((j && j.erreur) || 'Relais : erreur ' + res.statusCode)); resolve(j || {}); });
+        let b = ''; res.setEncoding('utf8'); res.on('data', x => { b += x; if (b.length > 2e6) req.destroy(new Error('Réponse du relais trop grande')); });
+        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} if (res.statusCode !== 200) return ko(new Error((j && j.erreur) || 'Relais : erreur ' + res.statusCode)); ok(j || {}); });
+        res.on('error', e => ko(new Error('Relais injoignable : ' + (e.code || e.message))));
+        res.on('aborted', () => ko(new Error('Relais : réponse interrompue')));
+        res.on('close', () => ko(new Error('Relais : réponse interrompue')));
       });
+      // délai total (pas seulement d'inactivité) : 10 s maximum par appel, quoi qu'il arrive
+      minuteur = setTimeout(() => { req.destroy(); ko(new Error('Relais injoignable (délai dépassé)')); }, DELAI_APPEL);
       req.on('timeout', () => req.destroy(new Error('Relais injoignable (délai dépassé)')));
-      req.on('error', e => reject(new Error('Relais injoignable : ' + (e.code || e.message))));
+      req.on('error', e => ko(new Error('Relais injoignable : ' + (e.code || e.message))));
+      req.on('close', () => ko(new Error('Relais injoignable : connexion fermée')));
       req.end(data);
     });
+  }
+  // 3.23.1 : relais de secours (Vercel, hors Cloudflare) quand l'adresse principale (workers.dev) ne répond pas,
+  // ce qui arrive chez certains fournisseurs internet algériens. Même relais derrière, même clé, mêmes commandes.
+  function relaisListe(c) {
+    const p = String(c.relais || '').replace(/\/+$/, '');
+    const s = String(c.relaisSecours === undefined ? RELAIS_SECOURS : (c.relaisSecours || '')).replace(/\/+$/, '');
+    return s && s !== p ? [p, s] : [p];
   }
   function statutsAEnvoyer() {
     return D().qrInbox.filter(x => x.statut !== 'attente' && x.statut !== 'traitement' && !x.statutOk).slice(-100).map(x => ({ id: x.id, statut: x.statut, motif: x.motif || '', retirees: x.retirees || [], total: x.montantAccepte || 0 }));
   }
   async function sync() {
     const db = D(), c = cfg();
-    if (!c.actif || !c.relais || !c.secret || etatSync.busy) return;
+    if (!c.actif || !c.relais || !c.secret) return;
+    if (etatSync.busy && now() - etatSync.essai < BLOCAGE_MAX) return; // filet de sécurité : jamais bloquée plus d'une minute
     etatSync.busy = true; etatSync.essai = now();
     try {
       const ct = carte(), h = crypto.createHash('sha256').update(JSON.stringify(ct)).digest('hex').slice(0, 16);
       const envoyerCarte = h !== etatSync.carteHash || now() - etatSync.carteTs > 600000;
       const acks = db.qrInbox.filter(x => !x.ack).map(x => x.id).slice(-200);
       const corps = { version: K.VERSION, heure: now(), service: service(), tables: tablesPourRelais(), acks, statuts: statutsAEnvoyer(), carteHash: h, carte: envoyerCarte ? ct : undefined };
-      const r = await appeler(c.relais.replace(/\/+$/, '') + '/caisse/sync', corps, c.secret);
+      const liste = relaisListe(c), tenter = i => appeler(liste[i] + '/caisse/sync', corps, c.secret);
+      let r = null, i = etatSync.via < liste.length ? etatSync.via : 0;
+      if (i !== 0 && now() - etatSync.essaiPrincipal > RETOUR_PRINCIPAL) { // sur le secours : retenter l'adresse principale toutes les 5 min
+        etatSync.essaiPrincipal = now();
+        try { r = await tenter(0); i = 0; } catch (e) {}
+      }
+      if (!r) {
+        try { r = await tenter(i); }
+        catch (e) {
+          if (liste.length < 2) throw e;
+          const j = (i + 1) % liste.length;
+          try { r = await tenter(j); } catch (e2) { throw new Error(e.message + ' (secours : ' + e2.message + ')'); }
+          if (j !== 0) etatSync.essaiPrincipal = now();
+          i = j;
+        }
+      }
+      etatSync.via = i; etatSync.relais = liste[i];
       if (envoyerCarte) { etatSync.carteHash = h; etatSync.carteTs = now(); }
       let change = false;
       for (const id of r.acksOk || []) { const x = db.qrInbox.find(y => y.id === id); if (x && !x.ack) { x.ack = true; change = true; } }
@@ -334,7 +371,7 @@ module.exports = function qrCommandes(K) {
     tablesQr();
     const c = cfg();
     return {
-      config: { ...c, secret: c.secret ? '••••••••' : '' }, sync: { ok: etatSync.ok, erreur: etatSync.erreur, essai: etatSync.essai }, service: service(),
+      config: { ...c, secret: c.secret ? '••••••••' : '' }, sync: { ok: etatSync.ok, erreur: etatSync.erreur, essai: etatSync.essai, relais: etatSync.relais, secours: etatSync.via > 0 }, service: service(),
       tables: Object.entries(D().qrTables).map(([j, t]) => ({ jeton: j, salle: t.salle, salleNom: salleNom(t.salle), table: t.table, retire: !!t.retire, pause: !!(c.pauses || {})[j], url: URL_COMMANDE + j })),
       retoursEssais: D().retoursEssaisQr || [], suiviSuggestions: D().suiviSuggestionsQr || [],
       historique: D().qrInbox.slice(-60).reverse().map(x => ({ id: x.id, type: x.type, salle: x.salle ? salleNom(x.salle) : '?', table: x.table, recu: x.recu, statut: x.statut, montant: x.montantAccepte || x.montant || 0, par: x.decision ? x.decision.par : '', motif: x.motif || '', alertes: x.alertes || [] })),
@@ -345,6 +382,7 @@ module.exports = function qrCommandes(K) {
     const c = cfg();
     const h = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
     if (b.relais !== undefined) { const r = String(b.relais || '').trim(); if (r && !/^https:\/\//.test(r) && !/^http:\/\/(localhost|127\.)/.test(r)) E('L’adresse du relais doit commencer par https://'); c.relais = r; }
+    if (b.relaisSecours !== undefined) { const r = String(b.relaisSecours || '').trim(); if (r && !/^https:\/\//.test(r) && !/^http:\/\/(localhost|127\.)/.test(r)) E('L’adresse du relais de secours doit commencer par https://'); c.relaisSecours = r; etatSync.via = 0; }
     if (b.secret !== undefined && !/^•+$/.test(b.secret)) c.secret = String(b.secret || '').trim();
     if (b.actif !== undefined) c.actif = !!b.actif;
     if (b.son !== undefined) c.son = !!b.son;
@@ -382,6 +420,6 @@ module.exports = function qrCommandes(K) {
   setInterval(() => { sync().catch(() => {}); }, 3000);
   setInterval(() => { try { tablesQr(); } catch (e) {} }, 60000);
   // 3.8.0 : état réel du relais pour Gestion → Diagnostic
-  function diag() { return { derniereSynchro: etatSync.ok || null, dernierEssai: etatSync.essai || null, erreur: etatSync.erreur || '', enLigne: now() - etatSync.ok < 20000, attente: D().qrInbox.filter(x => x.statut === 'attente').length }; }
+  function diag() { return { derniereSynchro: etatSync.ok || null, dernierEssai: etatSync.essai || null, erreur: etatSync.erreur || '', relais: etatSync.relais || '', secours: etatSync.via > 0, enLigne: now() - etatSync.ok < 20000, attente: D().qrInbox.filter(x => x.statut === 'attente').length }; }
   return { etat, sync, service, carte, tablesQr, recevoir, estEssai, diag, _etatSync: etatSync };
 };
