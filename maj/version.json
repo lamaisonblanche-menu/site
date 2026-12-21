@@ -1,11 +1,11 @@
 {
- "version": "3.23.2",
- "date": "2026-12-20T02:58:29.480Z",
- "notes": "Réservations du réveillon envoyées par le site visibles dans la caisse (menus, enfants, total) ; Menu de Noël : chaque article part dans sa suite ; corrections des analyses du 12 au 19/12",
+ "version": "3.23.3",
+ "date": "2026-12-21T02:58:02.947Z",
+ "notes": "Réservations du site : année devinée d'après le jour d'envoi du mail (plus de fausse demande pour l'an prochain après le nouvel an) ; réservations du réveillon visibles dans la caisse ; Menu de Noël : chaque article part dans sa suite ; corrections des analyses du 12 au 20/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "6edb469729fc9d6c726e124e76ec6eb816493f0416605ce2c4d13fb38ae7417e"
+   "sha256": "149374016c0b2959f1fc2aad3dad48c1d9907f960f23f31f500667f6d089c714"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "e0fb650c42802c2f417ad605fe252ed13e27c799248bc90bec5900ee388fd31b"
+   "sha256": "49b0f1bf75bfcdd9ea6cae2d1421273f994e073d1ad2c4c0021f55f8d1c4bbc6"
   },
   {
    "chemin": "suivi.js",

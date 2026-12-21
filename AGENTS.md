@@ -612,3 +612,13 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   obligatoire, envoi, bons cuisine et comptoir, annulation et encaissement refusés au serveur, espèces, rase sans écart).
 - Proposé, non fait : deux articles « Menu réveillon adulte » 20 000 DA et « enfant » 10 000 DA (prix du site) pour encaisser la soirée du 31/12 ;
   rappels des analyses précédentes (table à 0 DA fermée seule, sauvegarde après chaque rase, « Marquer épuisé » à l'annulation, seuil de remise, rotation des codes).
+
+### 3.23.3 (21/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-21`, PR à valider par Manil ; contient aussi tout ce qui attend depuis le 12/12, dont la 3.23.2)
+- BUG mineur corrigé (`resaDepuisMail`) : le site n'écrit pas l'année dans ses mails (« jeudi 31 décembre »). La caisse la devinait d'après le jour où
+  elle LISAIT le mail. Un mail envoyé fin décembre et lu seulement en janvier (caisse sans internet ou Gmail en erreur au nouvel an) devenait une
+  demande « à confirmer » pour décembre de l'année suivante, qui bloquait le caissier à l'ouverture (écran Réservations obligatoires). L'année est
+  maintenant devinée d'après le jour d'ENVOI du mail (en-tête `Date`, ignoré s'il est absent, dans le futur ou vieux de plus de 400 jours).
+- À savoir : les mails de test de `resa-reveillon.test.js` contiennent l'année, pas ceux du vrai site. Test : `app/tests/resa-annee.test.js` (échoue sur la 3.23.2).
+- Vérifié le 21/12 : ni `caisse` ni le site (`main`) n'ont changé depuis l'analyse du 20/12 ; aucun calcul d'argent modifié ; 35 fichiers de tests OK.
+- Vu, non changé : un écran de salle reste connecté pendant qu'un « Envoyer » attend la réponse de la caisse (réseau coupé en plein envoi) ; la veille
+  reprend dès que la demande se termine.

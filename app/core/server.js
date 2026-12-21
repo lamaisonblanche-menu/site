@@ -1898,9 +1898,14 @@ function resaDepuisMail(raw) {
   const hr = (champ('Heure') || sujet).match(/(\d{1,2})\s*h\s*(\d{2})?/i);
   if (!dt || !hr) return null;
   const mi = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(dt[2].normalize('NFD').replace(/[̀-ͯ]/g, ''));
-  let an = dt[3] ? +dt[3] : new Date().getFullYear();
+  // 3.23.3 : le site n'écrit pas l'année. Elle est devinée à partir du jour où le mail a été ENVOYÉ (en-tête Date), plus à partir du
+  // jour où la caisse le lit : un mail du 30/12 pour le « 31 décembre », lu seulement en janvier (caisse sans internet au nouvel an),
+  // devenait une demande pour le 31/12 de l'année suivante, « à confirmer », qui bloquait le caissier à l'ouverture.
+  const envoi = Date.parse(h.date || '');
+  const ref = Number.isFinite(envoi) && envoi <= now() + 864e5 && envoi > now() - 400 * 864e5 ? envoi : now();
+  let an = dt[3] ? +dt[3] : new Date(ref).getFullYear();
   let date = an + '-' + String(mi + 1).padStart(2, '0') + '-' + String(+dt[1]).padStart(2, '0');
-  if (!dt[3] && date < dateLocale(now() - 60 * 864e5)) date = (an + 1) + date.slice(4);
+  if (!dt[3] && date < dateLocale(ref - 60 * 864e5)) date = (an + 1) + date.slice(4);
   const heure = String(+hr[1]).padStart(2, '0') + ':' + (hr[2] || '00');
   const esp = champ('Espace').toLowerCase();
   const salle = (db.config.salles.find(x => esp && (esp.includes(x.nom.toLowerCase()) || x.nom.toLowerCase().includes(esp.replace(/^salle\s+|^espace\s+/, '')))) || {}).id || '';
