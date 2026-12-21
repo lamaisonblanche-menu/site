@@ -1,7 +1,7 @@
 {
  "version": "3.23.1",
- "date": "2026-12-21T15:55:17.661Z",
- "notes": "Commandes QR : la caisse se reconnecte seule après une coupure et passe par un relais de secours",
+ "date": "2026-12-21T15:56:16.850Z",
+ "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
  "fichiers": [
   {
    "chemin": "VERSION",
