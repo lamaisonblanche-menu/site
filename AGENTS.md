@@ -468,8 +468,157 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   Validation des commandes QR INCHANGÉE (confirmée le 12/12) : serveurs, maître d'hôtel et caissiers. Page publiée sur `main` le 12/12 ; relais : voir ci-dessous.
 - Migration `db.mousse3221` : « Mousse au chocolat » 800 DA, catégorie `desserts-carte` (bon en cuisine), demande de Manil. Ajoutée aussi au site (branche main). Test : `app/tests/mousse.test.js`.
 
+### 3.22.4 (14/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-14`, PR à valider par Manil ; contient la 3.22.3 de la PR #43 et la remplace)
+- SÉCURITÉ (enfin fait, « proposé, non fait » depuis le 27/11) : limite d'essais sur les CODES D'AUTORISATION. Les vérifications de `b.pin`
+  (offrir un plat, annuler un plat, annuler un ticket, offrir la table / remise de la totalité, ouvrir une table réservée) n'étaient pas
+  comptées : un employé DÉJÀ CONNECTÉ pouvait essayer tous les codes à 4 chiffres à la suite (des milliers en quelques secondes) pour deviner
+  celui d'un caissier ou du responsable, puis offrir des plats gratuitement ou annuler des tickets payés. Désormais `codeAutorisation(req, pin, role)`
+  compte chaque code FAUX : 10 en 5 min → blocage de 2 min (`essaisCodes`, mêmes seuils que la connexion mais compteur SÉPARÉ et JAMAIS remis à
+  zéro par un code juste — sinon il suffirait d'intercaler son propre code pour l'effacer). Un appel sans code (caissier déjà habilité qui annule
+  un plat) ne compte pas ; le vrai code reste accepté tant que l'écran n'est pas bloqué. Aucun calcul d'argent modifié. Test : `app/tests/codes-essais.test.js`.
+- Vérifié le 14/12 : `caisse` n'a pas changé depuis la 3.22.1 (la 3.22.2/3.22.3 attendent toujours Manil) ; prix caisse = prix du site (130 articles) ;
+  commande complète de bout en bout (table, cuisson obligatoire, envoi, annulation refusée au serveur, encaissement espèces, rase, rapport Z) ;
+  droits par rôle revus (aucun, cuisine, serveur) : rien d'ouvert à tort ; node --check sur server.js / qr.js / suivi.js / app.js ; 52 tests OK.
+- Vu, non changé : la CONNEXION (`/api/login`) efface son compteur d'essais dès qu'un code juste passe (voulu depuis l'incident 3.7.3 des écrans
+  partagés), donc un employé qui connaît son propre code peut intercaler une connexion pour relancer des essais de connexion. Le nouveau compteur des
+  codes d'autorisation, lui, n'est pas effaçable ainsi. Durcir aussi la connexion risquerait de bloquer un écran de salle partagé en plein service :
+  à décider avec Manil (quel seuil ?).
+- Proposé, non fait (rappels) : envoyer la valeur des plats offerts à l'unité à l'appli de gestion ; seuil de remise (en %) demandant le code du
+  responsable ; table 18 réservée à la caisse.
+
+### 3.22.2 (12/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-12`, PR à valider par Manil ; remplace la PR #41 et les précédentes)
+- Reprise, par-dessus la 3.22.1, des corrections de `analyse/2026-12-10` (a2fe107) que la 3.22.1 n'avait pas reprises. Les deux premières ont été
+  revérifiées sur la 3.22.1 publiée (elles y sont toujours) :
+  - 3.21.3 : une adresse illisible (ex. `GET //`) envoyée par n'importe quel appareil du réseau faisait planter le serveur (`new URL` hors du `try`) → réponse 400.
+  - 3.21.3 : pendant le blocage après 10 codes faux, un code envoyé dans le champ `badge` de `POST /api/login` passait → seul un vrai badge enregistré passe (`vraiBadge`).
+  - 3.21.2 : « départ seul » après minuit corrigeable dans Gestion → Pointage, retard du lendemain de nouveau compté, export et mail des pointages (« NON POINTÉE »).
+  - 3.20.1 : l'écran de pointage revient à « Caisse » après 30 s sans appui (`verifierPointageOublie`, 60 s après l'autorisation du caissier).
+  - 3.19.2 : « 0 » accepté au pavé de la rase ; ligne « Manques non complétés » dans la fenêtre de rase.
+  - 3.19.1 : réservations obligatoires sur la journée de service (`jourResas()`, plus de blocage du caissier à minuit) ; manques : total limité à l'addition,
+    manque ouvert retiré quand le ticket est annulé ; écran des réservations obligatoires : veille de 2 min à la caisse principale.
+  - 3.13.4 : `essaiReseau` n'envoie le bon qu'une fois (`parti`). Réglages : texte « Rase automatique de nuit » (la caisse n'éteint jamais le PC, case d'extinction retirée).
+- NON repris de a2fe107 : sa rase automatique en mémoire (`raseAutoReport`, `raseAutoJour`) — la version 3.22.1 (`db.raseAutoPlan`) reste ; `codes-equipe.test.js`
+  (il lisait les codes renvoyés par l'API ; remplacé par `codes-masques.test.js`).
+- Nouveau (3.22.0) : le choix Arrivée / Départ est remis à zéro à chaque nouvelle autorisation du caissier et au retour automatique à « Caisse »
+  (avant, le choix de la personne précédente pouvait rester sélectionné pour la suivante après une erreur).
+- Vérifié : prix de la caisse = prix du site (130 articles, dont Mousse au chocolat 800) ; commande complète de bout en bout ; 26 fichiers de tests.
+- Vu, non changé : « Enregistrer » dans Gestion → Équipe remplace toute la liste — un employé créé entre-temps depuis l'écran « Codes » serait perdu (rare).
+
+### 3.22.3 (13/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-13`, PR à valider par Manil ; contient la 3.22.2 de la PR #42 et la remplace)
+- Plats offerts à l'unité (« Offrir cet article », code du responsable) : ils n'étaient ni dans le CA ni dans « Offerts » (qui ne compte que les
+  tables offertes en entier) → aucune trace sur la rase. `offertsUnite(tickets)` ; `resumeJour()` renvoie `offertsArticles` (valeur) et `offertsDetail` ;
+  rapport Z / X : ligne « Plats offerts à l'unité » (seulement s'il y en a) ; mail de rase : bloc « Plats offerts à l'unité — détail » (heure, table,
+  ticket, plat, valeur, offert par, serveur) avant `DONNEES-CAISSE`, qui ne change pas (`offert` garde son sens) ; Gestion → Rapports : mention sous
+  « Remises · offerts » (`rapport().offertsArticles`). Champ ligne facultatif `offertPar` (nom du responsable qui a offert, posé par `offrir-ligne`).
+- Aucun calcul d'argent modifié : CA, espèces attendues, écart, « Offerts » identiques. Test : `app/tests/offerts-unite.test.js`.
+- Vérifié le 13/12 : `caisse` n'a pas changé depuis la 3.22.1 ; prix caisse = prix du site (130 articles) ; 1 100 demandes mal formées sur toutes les
+  routes : aucune ne fait tomber le serveur (hors l'adresse illisible corrigée en 3.22.2).
+- Vu, non changé : une table dont tous les plats sont offerts à l'unité donne un ticket à 0 DA noté « Plusieurs modes » (sans effet sur les totaux).
+- Proposé, non fait : envoyer aussi la valeur des plats offerts à l'unité à l'appli de gestion (nouveau champ dans `DONNEES-CAISSE`, à prévoir côté appli).
+
+### 3.22.5 (15/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-15`, PR à valider par Manil ; contient la 3.22.4 de la PR #44 et la remplace)
+- BUG corrigé (`POST /api/commande/annuler-ligne`) : l'annulation d'un plat remettait toujours la quantité annulée dans le stock dès que l'article
+  avait un stock. Cas courant : plat commandé, la cuisine le met « épuisé » (stock 0), le caissier annule le plat (motif « Rupture ») → stock 1 :
+  le plat revenait en vente « reste 1 » sur tous les écrans et sur la carte QR des clients, alors qu'il n'y en avait plus.
+- Règle : les portions annulées ne reviennent en vente que si la quantité restante n'a PAS été réglée à la main depuis l'envoi du plat.
+  `stockRegle(pid)` note l'heure du dernier réglage à la main dans `db.stockTs = { pid: ts }` (champ facultatif de la base, sans migration) :
+  écran des ruptures (`POST /api/produit/stock`) et quantité changée dans Gestion → Carte. Inchangé : quantité limitée puis commande puis
+  annulation (le client change d'avis) → les portions reviennent, comme avant.
+- Test : `app/tests/rupture-annulation.test.js` (échoue sur la 3.22.1 publiée et sur la 3.22.4).
+- Vérifié le 15/12 : `caisse` n'a pas changé depuis la 3.22.1 ; prix caisse = prix du site (130 articles, site inchangé depuis le 12/12) ; commande
+  complète de bout en bout ; tous les onglets de Gestion ouverts dans un navigateur en 1024×768 sans erreur.
+- Relu par rotation, rien à corriger : commandes QR (`qr.js`), suivi du bureau (`suivi.js`), équipe et codes, carte, réglages, rapports, veille des écrans.
+- Proposé, non fait : annulation avec le motif « Rupture » → proposer tout de suite « Marquer ce plat épuisé » (un appui au lieu d'aller dans
+  l'écran des ruptures) ; rappels : changer les codes au restaurant (`docs/rotation-codes.md`), seuil de remise avec code du responsable.
+
+### 3.22.6 (17/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-17`, PR à valider par Manil ; contient la 3.22.5 de la PR #45 et la remplace)
+- BUG corrigé (impressions) : un bon en échec (imprimante éteinte, sans papier, câble) sortait PLUSIEURS fois quand l'imprimante revenait si quelqu'un
+  avait appuyé entre-temps sur « Réimprimer » (alertes de la caisse, `POST /api/impression/reimprimer`) ou « Réimprimer les bons » (table,
+  `POST /api/commande/reimprimer-bons`). Chaque essai raté ajoutait une copie « en échec » ; `reessayerBons()` les sortait toutes (cas rejoué :
+  2 appuis + 1 → 4 bons en attente, 3 à 4 bons identiques « BON EN RETARD » en cuisine, et autant de lignes dans les alertes).
+- Maintenant : un nouvel essai raté d'un bon déjà en attente est noté `auto` et retiré de l'historique (`oublierEssaisRates()`) : seul le bon d'origine
+  reste en attente et sort une fois. « Réimprimer les bons » d'une table sans bon en attente : l'essai raté reste signalé, une seule fois.
+  `reessayerBons()` revérifie `reimprime` / `ignore` juste avant chaque bon (la liste est lue une fois par passage). `reimprimer-bons` compare
+  l'imprimante réelle (`cible(poste)`, Cuisine 2 renvoyée sur Cuisine).
+- Aucun calcul d'argent ni aucune donnée de vente modifiés. Test : `app/tests/reimpression-double.test.js` (échoue sur la 3.22.5 : 4 bons en attente).
+- Vérifié le 17/12 : `caisse` n'a pas changé depuis la 3.22.1 ; les prix du site (`main`) n'ont pas changé depuis le 12/12 (seules des photos le 15/12) ;
+  commande complète de bout en bout ; 30 fichiers de tests.
+- Relu par rotation, rien à corriger : encaissement (partage, remise, plusieurs paiements), rase et rase automatique, mails (rase, pointages),
+  réservations et lecture du site, livraisons, transfert et regroupement de tables, pointage, sessions et veille des écrans (30 s).
+- Vu, non changé : l'écran n'a pas de délai maximum sur « Envoyer » ; si le réseau est coupé pendant l'envoi, la veille de 30 s attend la fin de l'essai.
+- Proposé, non fait : quand une imprimante de bons est en panne, bouton « Envoyer ses bons sur une autre imprimante » (ex. Cuisine → Comptoir) dans
+  l'alerte, en un appui ; rappels : « Marquer ce plat épuisé » à l'annulation pour rupture, rotation des codes (`docs/rotation-codes.md`), seuil de remise.
+
+### 3.22.7 (18/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-18`, PR à valider par Manil ; contient la 3.22.6 de la PR #47 et la remplace)
+- DONNÉES (archives mensuelles, 3.17.0) : une archive `data/archives/archive-AAAA-MM.json` illisible (disque abîmé, fichier tronqué) était ignorée
+  au démarrage avec un simple message dans la console, puis ÉCRASÉE à la rase suivante avec les seuls tickets du jour : tout l'historique du mois
+  disparaissait de la caisse (rapports à 0, exports vides) sans aucune alerte. Rejoué en test avant correction.
+- Maintenant (`chargerArchives` → `recupererArchives`) : le fichier illisible est copié de côté (`archive-AAAA-MM.json.illisible-<ts>`, une seule copie) ;
+  les tickets, tables fermées et lignes de journal du mois sont repris dans la sauvegarde quotidienne lisible la plus récente (5 dernières de
+  `data/sauvegardes`, base complète) ; l'archive reprise est réécrite tout de suite (`archivesTouchees`) ; ligne « archive illisible » au journal ;
+  bandeau rouge pour caissiers et responsable (`etat.alertes.archives`) jusqu'au prochain redémarrage. Les tables encore ouvertes dans la sauvegarde
+  ne sont pas reprises (pas de table fantôme). Limite : ce qui a été clôturé après la dernière sauvegarde quotidienne n'est pas repris (le
+  bandeau demande de prévenir le responsable ; la copie de côté est gardée).
+- Aucun calcul d'argent modifié. Test : `app/tests/archive-illisible.test.js`.
+- Vérifié le 18/12 : `caisse` n'a pas changé depuis la 3.22.1 ; site (`main`) inchangé depuis le 15/12 (photos) ; commande complète de bout en bout ;
+  22 séries de scénarios au hasard (ouverture, envoi, annulation, plat offert, addition séparée, remises, plusieurs paiements, regroupement,
+  ticket annulé avec ou sans remise sur la table) : tickets, lignes payées et chiffre toujours cohérents.
+- Relu par rotation, rien à corriger : prise de commande et envoi, réclame, messages, écran cuisine, ruptures, manques, sorties de caisse,
+  annulation de ticket, chargement et sauvegarde de la base.
+- Vu, non changé (mineur) : après une addition séparée, si le DERNIER plat restant est annulé, la table reste « ouverte » à 0 DA jusqu'à
+  « Fermer la table (vide) » ou la rase, et ses couverts ne sont pas comptés (les tickets partiels ont 0 couvert). Proposé : la fermer toute seule.
+- Proposé, non fait : faire aussi une sauvegarde complète juste après chaque rase (aujourd'hui une par jour, au premier enregistrement) ;
+  rappels : « Marquer ce plat épuisé » à l'annulation pour rupture, renvoi des bons vers une autre imprimante, rotation des codes, seuil de remise.
+
 ### 3.23.0 (18/12/2026) : Menu de Noël
 - Famille « Menu de Noël » (id `menu-noel`, univers La carte, en tête), migration `db.noel3230` dans server.js.
 - 7 articles (ids `noel-…`) : soupe à l'oignon 1500, entrecôte sauce verte 3500 (cuisson), frites truffe 800 (cuisine) ;
   Home Alone glace 2200, chocolat chaud de Noël 900, chocolat chaud & mousse 800, strawberry matcha latte 1000 (comptoir).
 - Édition limitée jusqu'à fin janvier : le gérant demandera lui-même le retrait (désactiver les articles `noel-…`).
+
+### 3.23.1 (19/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-19`, PR à valider par Manil ; contient les 3.22.2 à 3.22.7 de la PR #48 et la remplace)
+- La 3.23.0 (Menu de Noël) a été publiée APRÈS les analyses 3.22.2 à 3.22.7, jamais fusionnées : leur numéro est maintenant plus petit que
+  la version publiée, la PR #48 ne peut plus être fusionnée telle quelle. Cette branche repart de la 3.23.0 et reprend toutes ces corrections.
+- BUG corrigé (Menu de Noël) : les 7 articles partaient dans la suite « Plats » du groupe. Un chocolat chaud commandé avec une entrée sortait
+  au comptoir sous « PLATS : ATTENDRE LA RÉCLAME », la soupe à l'oignon partait avec les plats, la glace aussi.
+  Nouveau champ facultatif `suite` sur un article (0 à 5) : `suiteArticle(p, cat)` dans server.js (`verifierLignes`), `suiteProd(p)` dans app.js
+  (ticket, fiche du plat, « Recommander le même »). Sans ce champ : suite du groupe, comme avant. Gardé par « Enregistrer la carte » (`suitesAvant`).
+  La suite choisie par le serveur dans la fiche passe toujours avant. Pas de réglage à l'écran pour l'instant (migration seulement).
+- Migration `db.noel3231` : chocolat chaud de Noël, chocolat chaud & mousse, strawberry matcha latte = Direct ; soupe à l'oignon = Entrées ;
+  Home Alone glace = Desserts ; entrecôte et frites truffe restent en Plats. Entrecôte renommée « Entrecôte sauce verte & frites » : l'ancien nom
+  (58 lettres) était coupé sur le ticket et aurait été coupé à 40 lettres par « Enregistrer la carte ». Prix inchangés, identiques au site.
+- Test : `app/tests/noel-suites.test.js`.
+- À savoir pour les tests : sur une installation neuve, « Caisse 1 » (1111) et « Serveur 1 » (2222) sont désactivés ; seul le responsable 1234
+  entre. Les tests créent leurs propres comptes par `POST /api/admin/users`.
+- À savoir : `.github/workflows/publier-caisse.yml` republie `maj/` à chaque fusion dans `caisse` avec une note fixe (« Rase automatique,
+  supplément 500 DA… ») : la note de version affichée dans Gestion → Réglages ne décrit donc pas la version.
+- Question pour Manil, non changé : « Strawberry matcha latte cookie dough » n'a pas le choix obligatoire Iced / Hot des autres lattes.
+- Proposé, non fait : choisir la suite d'un article dans Gestion → Carte ; rappels des analyses précédentes (table à 0 DA fermée seule,
+  sauvegarde après chaque rase, « Marquer épuisé » à l'annulation, seuil de remise avec code du responsable, rotation des codes).
+
+### 3.23.2 (20/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-20`, PR à valider par Manil ; contient la 3.23.1 de la PR #49 et la remplace)
+- BUG corrigé (réservations du site) : depuis le 19/12 au soir, le site (branche `main`) propose la réservation du réveillon (31/12, 19 h 30 – 21 h 30,
+  menus viande / poisson, enfants, total) et met « RÉVEILLON 31/12 – » DEVANT « Réservation » dans l'objet du mail. `resaDepuisMail` exigeait un objet
+  qui COMMENCE par « Réservation » : ces demandes n'arrivaient pas dans l'onglet Résa (ni dans les réservations obligatoires du matin). Le mail
+  arrivait toujours dans Gmail. Un court préfixe terminé par un tiret est maintenant accepté (pas les mails « [Caisse MB] … »).
+- Note de la réservation du réveillon : « RÉVEILLON · 3 viande, 2 poisson · 1 enfant(s) -10 ans · total annoncé 90 000 DA · remarque » (champs
+  « Menus réveillon », « Enfants (-10 ans) », « Total réveillon » du formulaire). Réservation ordinaire : inchangée (ces champs valent « - »).
+- Rattrapage unique (`db.reveillon3232`, champ facultatif) : à la première lecture réussie de Gmail après la mise à jour, la caisse relit les mails
+  du site depuis le 19/12/2026 (300 au plus) au lieu des 4 derniers jours ; les mails déjà pris sont ignorés (`db.siteVus`). `imapLire(m, depuis, max)`.
+- Règle : si l'objet du mail de réservation change sur le site, vérifier `resaDepuisMail` (comme « Livraison » pour `livraisonDepuisMail`).
+- Aucun calcul d'argent modifié. Test : `app/tests/resa-reveillon.test.js` (échoue sur la 3.23.0 publiée et sur la 3.23.1).
+- Vérifié le 20/12 : `caisse` n'a pas changé depuis la 3.23.0 (la 3.23.1 attend toujours, le Menu de Noël est en vente aujourd'hui) ; site : seuls le
+  réveillon et les horaires (fermeture à minuit) ont changé, aucun prix de la carte ; commande complète de bout en bout (Menu de Noël, cuisson
+  obligatoire, envoi, bons cuisine et comptoir, annulation et encaissement refusés au serveur, espèces, rase sans écart).
+- Proposé, non fait : deux articles « Menu réveillon adulte » 20 000 DA et « enfant » 10 000 DA (prix du site) pour encaisser la soirée du 31/12 ;
+  rappels des analyses précédentes (table à 0 DA fermée seule, sauvegarde après chaque rase, « Marquer épuisé » à l'annulation, seuil de remise, rotation des codes).
+
+### 3.23.3 (21/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-21`, PR à valider par Manil ; contient aussi tout ce qui attend depuis le 12/12, dont la 3.23.2)
+- BUG mineur corrigé (`resaDepuisMail`) : le site n'écrit pas l'année dans ses mails (« jeudi 31 décembre »). La caisse la devinait d'après le jour où
+  elle LISAIT le mail. Un mail envoyé fin décembre et lu seulement en janvier (caisse sans internet ou Gmail en erreur au nouvel an) devenait une
+  demande « à confirmer » pour décembre de l'année suivante, qui bloquait le caissier à l'ouverture (écran Réservations obligatoires). L'année est
+  maintenant devinée d'après le jour d'ENVOI du mail (en-tête `Date`, ignoré s'il est absent, dans le futur ou vieux de plus de 400 jours).
+- À savoir : les mails de test de `resa-reveillon.test.js` contiennent l'année, pas ceux du vrai site. Test : `app/tests/resa-annee.test.js` (échoue sur la 3.23.2).
+- Vérifié le 21/12 : ni `caisse` ni le site (`main`) n'ont changé depuis l'analyse du 20/12 ; aucun calcul d'argent modifié ; 35 fichiers de tests OK.
+- Vu, non changé : un écran de salle reste connecté pendant qu'un « Envoyer » attend la réponse de la caisse (réseau coupé en plein envoi) ; la veille
+  reprend dès que la demande se termine.
