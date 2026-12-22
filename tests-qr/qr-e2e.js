@@ -36,7 +36,7 @@ const ok = (c, m) => { console.log((c ? '  OK  ' : '  ÉCHEC ') + m); if (!c) pr
   ok(r.commande.lignes.length === 2, 'classique : 2 lignes envoyées');
   ok(e.qr && e.qr.actif === false, 'module QR désactivé par défaut');
   // 2. réglages QR + sync
-  await api('/api/qr/reglages', { actif: true, relais: 'http://127.0.0.1:' + RP, secret: SECRET, ouverture: '00:00', ouvertureVendredi: '00:00', derniereCommande: '23:59', horaires: { Brunch: ['00:00', '23:59'], Asiatique: ['00:00', '23:59'] } }, adm);
+  await api('/api/qr/reglages', { actif: true, relais: 'http://127.0.0.1:' + RP, relaisSecours: '', secret: SECRET, ouverture: '00:00', ouvertureVendredi: '00:00', derniereCommande: '23:59', horaires: { Brunch: ['00:00', '23:59'], Asiatique: ['00:00', '23:59'] } }, adm);
   await wait(4000);
   ok(relais.syncs > 0 && relais.carte && relais.carte.produits.length > 50, 'relais : carte reçue (' + (relais.carte ? relais.carte.produits.length : 0) + ' produits)');
   ok(relais.tables.length === 66, 'relais : 66 tables avec jeton');
