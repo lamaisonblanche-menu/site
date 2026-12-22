@@ -1,11 +1,11 @@
 {
- "version": "3.23.1",
- "date": "2026-12-21T15:56:16.850Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.23.4",
+ "date": "2026-12-22T02:56:39.706Z",
+ "notes": "Commandes QR : une page web reçue à la place du relais est comptée comme une panne (bascule sur le secours) ; reprend les corrections en attente depuis le 12/12 (réservations du réveillon et du nouvel an, Menu de Noël, bons en double, codes d'autorisation, plats offerts sur la rase)",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "947ca8bdf5cec21d543a67385489ef90438a02cd83dc068bc1d7f56345db6ca7"
+   "sha256": "add833ba90264ddae36becd3cec19c372fea929b71a569473d5088b2b9c7b2d8"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "aa9db7b0d31f74e7a3a33fe3a34a28e8b0929ad9cd7defe6c3c3bbc4178facc3"
   },
   {
    "chemin": "public/index.html",
@@ -49,7 +49,7 @@
   },
   {
    "chemin": "qr.js",
-   "sha256": "a0f4e28a1cb2e90be1a60d596254bbc3147e02cf76fc72001e13a441d56d0184"
+   "sha256": "2726b61016f1d4d1f9ed48165be80ef6d92d99f88a8721a10c67a3c693ccd64f"
   },
   {
    "chemin": "seed-menu.json",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0a9b7fb4b82cabf73f0e8059ac5c897654698866b26364835a4cc8853b007849"
+   "sha256": "49b0f1bf75bfcdd9ea6cae2d1421273f994e073d1ad2c4c0021f55f8d1c4bbc6"
   },
   {
    "chemin": "suivi.js",
