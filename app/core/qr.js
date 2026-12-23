@@ -184,7 +184,10 @@ module.exports = function qrCommandes(K) {
       if (u.protocol === 'http:' && !/^(localhost|127\.)/.test(u.hostname)) return ko(new Error('Le relais doit être en https'));
       const req = lib.request(u, { method: 'POST', timeout: 8000, headers: { 'Content-Type': 'application/json', 'Content-Length': data.length, Authorization: 'Bearer ' + secret } }, res => {
         let b = ''; res.setEncoding('utf8'); res.on('data', x => { b += x; if (b.length > 2e6) req.destroy(new Error('Réponse du relais trop grande')); });
-        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} if (res.statusCode !== 200) return ko(new Error((j && j.erreur) || 'Relais : erreur ' + res.statusCode)); ok(j || {}); });
+        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch (e) {} if (res.statusCode !== 200) return ko(new Error((j && j.erreur) || 'Relais : erreur ' + res.statusCode));
+          // 3.23.4 : une réponse 200 qui n'est pas celle du relais (page web d'un fournisseur internet, secours mal réglé) est une panne, pas une synchro réussie
+          if (!j || typeof j !== 'object' || Array.isArray(j)) return ko(new Error('Relais : réponse illisible'));
+          ok(j); });
         res.on('error', e => ko(new Error('Relais injoignable : ' + (e.code || e.message))));
         res.on('aborted', () => ko(new Error('Relais : réponse interrompue')));
         res.on('close', () => ko(new Error('Relais : réponse interrompue')));
@@ -339,7 +342,7 @@ module.exports = function qrCommandes(K) {
     impressionsEnCours.add(it.id);
     try {
       for (const bon of it.bonsRestants) {
-        const r = await K.imprimer(bon.poste, { buf: () => Buffer.from(bon.base64, 'base64'), texte: () => bon.texte });
+        const r = await K.imprimer(bon.poste, { buf: () => Buffer.from(bon.base64, 'base64'), texte: () => bon.texte, txt: String(bon.texte || '').split('\n') });
         if (r.ok) marquerBonImprime(it, bon.poste);
         else erreurs.push(r.erreur);
       }
