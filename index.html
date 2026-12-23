@@ -17,6 +17,18 @@
 <meta property="og:site_name" content="La Maison Blanche">
 <meta property="og:locale" content="fr_FR">
 <meta name="twitter:card" content="summary_large_image">
+<script>
+/* Saison de l'accueil : choisit l'ambiance du fond selon la date (heure d'Alger).
+   Aperçu forcé possible avec ?saison=fetes|hiver|printemps|ete|automne */
+(function () {
+  var q = /[?&]saison=(fetes|hiver|printemps|ete|automne)\b/.exec(location.search), s;
+  if (q) s = q[1]; else {
+    var d = new Date(Date.now() + 3600000), m = d.getUTCMonth() + 1, j = d.getUTCDate(), k = m * 100 + j;
+    s = (k >= 1201 || k <= 110) ? "fetes" : k < 320 ? "hiver" : k < 621 ? "printemps" : k < 922 ? "ete" : "automne";
+  }
+  document.documentElement.setAttribute("data-saison", s);
+})();
+</script>
 <link rel="preload" as="image" href="photos/hero-terrasse.jpg" media="(min-width: 761px)" fetchpriority="high">
 <link rel="preload" as="image" href="photos/hero-terrasse-mobile.jpg" media="(max-width: 760px)" fetchpriority="high">
 <meta property="og:title" content="La Maison Blanche, restaurant à Hydra">
@@ -97,6 +109,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .hero-photo .tag { color: rgba(255,255,255,.9); }
 .hero-photo .hero-logo { filter: drop-shadow(0 2px 18px rgba(0,0,0,.35)); }
 @media (max-width: 760px) { .hero-photo::after { background-image: url("photos/hero-terrasse-mobile.jpg"); background-position: center 45%; } }
+/* Saisons : la photo de la terrasse change d'ambiance (teinte) et un calque animé s'ajoute */
+.hero-saison { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; display: block; }
+.hero-photo::after { transition: filter .6s; }
+[data-saison="fetes"] .hero-photo::after { filter: brightness(.58) saturate(.75) contrast(1.08) hue-rotate(-6deg); }
+[data-saison="fetes"] .hero-saison { background: radial-gradient(ellipse 120% 60% at 50% 100%, rgba(214,160,72,.22), transparent 60%), linear-gradient(180deg, rgba(8,14,34,.55) 0%, rgba(8,14,34,.12) 55%, rgba(0,0,0,0) 100%); }
+[data-saison="hiver"] .hero-photo::after { filter: saturate(.5) brightness(.9) contrast(1.04); }
+[data-saison="hiver"] .hero-saison { background: linear-gradient(180deg, rgba(40,62,92,.35), rgba(40,62,92,.08)); }
+[data-saison="printemps"] .hero-photo::after { filter: saturate(1.08) brightness(1.04); }
+[data-saison="printemps"] .hero-saison { background: radial-gradient(ellipse 90% 70% at 80% 0%, rgba(255,196,214,.20), transparent 65%); }
+[data-saison="ete"] .hero-saison { background: radial-gradient(ellipse 80% 70% at 85% 5%, rgba(255,214,150,.18), transparent 60%); }
+[data-saison="automne"] .hero-photo::after { filter: sepia(.32) saturate(1.15) hue-rotate(-8deg) brightness(.95); }
+[data-saison="automne"] .hero-saison { background: linear-gradient(180deg, rgba(120,60,10,.22), rgba(80,30,0,.10)); }
 @media (max-width: 640px) { .hero { padding-block: 56px 64px; } .hero .hours { gap: 18px 36px; } }
 
 /* Black band */
@@ -452,6 +476,7 @@ footer.site p { margin-top: 24px; }
 
 <main id="accueil">
   <section class="hero hero-photo dark">
+    <canvas class="hero-saison" aria-hidden="true"></canvas>
     <div class="wrap">
       <p class="label" data-i18n="hero_label">Restaurant · Hydra, Alger</p>
       <h1><img class="hero-logo" src="logo-blanc.png" alt="La Maison Blanche" width="973" height="696" fetchpriority="high"></h1>
@@ -1762,6 +1787,93 @@ footer.site p { margin-top: 24px; }
 <script>
 (function () { var r = document.getElementById("reveillon"); if (!r) return;
   if (Date.now() > Date.parse(r.getAttribute("data-until"))) { r.remove(); Array.prototype.forEach.call(document.querySelectorAll(".nav-rv"), function (a) { a.remove(); }); } })();
+</script>
+<script>
+/* Calque animé de la saison : perles blanches et guirlande (fêtes), flocons (hiver),
+   pétales (printemps), poussière dorée (été), feuilles (automne). */
+(function () {
+  var cv = document.querySelector(".hero-saison"); if (!cv || !cv.getContext) return;
+  var saison = document.documentElement.getAttribute("data-saison") || "ete";
+  var ctx = cv.getContext("2d"), host = cv.parentNode;
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var W = 0, H = 0, dpr = 1, items = [], bulbs = [], t0 = performance.now(), raf = 0, visible = true;
+  var cfg = {
+    fetes:     { n: 70, kind: "perle" },
+    hiver:     { n: 45, kind: "flocon" },
+    printemps: { n: 26, kind: "petale" },
+    ete:       { n: 30, kind: "poussiere" },
+    automne:   { n: 22, kind: "feuille" }
+  }[saison] || { n: 0 };
+  var leafCols = ["#b5651d", "#c9822b", "#8c3b12", "#d9a441", "#a4471a"];
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function make(initial) {
+    var k = cfg.kind, o = { x: rnd(0, W), y: initial ? rnd(-H * .1, H) : rnd(-60, -10), ph: rnd(0, 6.28), sw: rnd(.4, 1.4) };
+    if (k === "perle") { o.r = rnd(1.2, 3.6); o.v = rnd(14, 38); o.a = rnd(.55, .95); }
+    else if (k === "flocon") { o.r = rnd(1, 2.6); o.v = rnd(18, 42); o.a = rnd(.45, .85); }
+    else if (k === "petale") { o.r = rnd(4, 7); o.v = rnd(22, 46); o.a = rnd(.65, .95); o.rot = rnd(0, 6.28); o.vr = rnd(-1.2, 1.2); o.c = Math.random() < .6 ? "255,214,226" : "255,244,248"; }
+    else if (k === "poussiere") { o.r = rnd(.8, 2.2); o.v = -rnd(4, 12); o.a = rnd(.25, .6); if (!initial) o.y = H + rnd(5, 40); }
+    else if (k === "feuille") { o.r = rnd(6, 10); o.v = rnd(26, 52); o.a = rnd(.75, .95); o.rot = rnd(0, 6.28); o.vr = rnd(-1.6, 1.6); o.c = leafCols[(Math.random() * leafCols.length) | 0]; }
+    return o;
+  }
+  function resize() {
+    var r = host.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var n = Math.round(cfg.n * Math.min(1, Math.max(.45, W / 1200)));
+    items = []; for (var i = 0; i < n; i++) items.push(make(true));
+    bulbs = [];
+    if (saison === "fetes") { /* deux guirlandes en arc en haut de l'écran */
+      (W < 700 ? [[-.05, 1.05, .03, .12]] : [[.0, .52, .06, .16], [.48, 1.0, .04, .13]]).forEach(function (g) {
+        var x0 = g[0] * W, x1 = g[1] * W, y0 = g[2] * H, sag = g[3] * H, m = Math.max(10, Math.round((x1 - x0) / 40));
+        for (var i = 0; i <= m; i++) { var u = i / m; bulbs.push({ x: x0 + (x1 - x0) * u, y: y0 + sag * 4 * u * (1 - u), ph: rnd(0, 6.28), sp: rnd(.6, 1.6), start: i === 0 }); }
+      });
+    }
+  }
+  function drawBulbs(t) {
+    if (!bulbs.length) return;
+    ctx.strokeStyle = "rgba(255,240,210,.22)"; ctx.lineWidth = 1; ctx.beginPath();
+    bulbs.forEach(function (b) { if (b.start) ctx.moveTo(b.x, b.y); else ctx.lineTo(b.x, b.y); }); ctx.stroke();
+    bulbs.forEach(function (b) {
+      var k = reduce ? .85 : .6 + .4 * Math.sin(t * b.sp + b.ph), rr = 16;
+      var g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, rr);
+      g.addColorStop(0, "rgba(255,226,160," + (.9 * k) + ")"); g.addColorStop(.25, "rgba(255,196,110," + (.45 * k) + ")"); g.addColorStop(1, "rgba(255,180,90,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, rr, 0, 6.283); ctx.fill();
+      ctx.fillStyle = "rgba(255,250,235," + (.95 * k) + ")"; ctx.beginPath(); ctx.arc(b.x, b.y, 1.8, 0, 6.283); ctx.fill();
+    });
+  }
+  function drawItem(o, t) {
+    var k = cfg.kind, x = o.x + Math.sin(t * o.sw + o.ph) * (k === "poussiere" ? 6 : 14);
+    if (k === "perle" || k === "flocon" || k === "poussiere") {
+      if (k === "perle") { var g = ctx.createRadialGradient(x - o.r * .3, o.y - o.r * .3, 0, x, o.y, o.r * 2.2);
+        g.addColorStop(0, "rgba(255,255,255," + o.a + ")"); g.addColorStop(.45, "rgba(245,240,232," + (o.a * .7) + ")"); g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, o.y, o.r * 2.2, 0, 6.283); ctx.fill(); return; }
+      ctx.fillStyle = k === "poussiere" ? "rgba(255,222,160," + (o.a * (.6 + .4 * Math.sin(t * 2 + o.ph))) + ")" : "rgba(255,255,255," + o.a + ")";
+      ctx.beginPath(); ctx.arc(x, o.y, o.r, 0, 6.283); ctx.fill(); return;
+    }
+    ctx.save(); ctx.translate(x, o.y); ctx.rotate(o.rot + (reduce ? 0 : t * o.vr)); ctx.globalAlpha = o.a;
+    if (k === "petale") { ctx.fillStyle = "rgb(" + o.c + ")"; ctx.beginPath(); ctx.ellipse(0, 0, o.r, o.r * .55, 0, 0, 6.283); ctx.fill(); }
+    else { ctx.fillStyle = o.c; ctx.beginPath(); ctx.moveTo(0, -o.r); ctx.quadraticCurveTo(o.r * .75, 0, 0, o.r); ctx.quadraticCurveTo(-o.r * .75, 0, 0, -o.r); ctx.fill();
+      ctx.strokeStyle = "rgba(60,25,5,.45)"; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(0, -o.r); ctx.lineTo(0, o.r); ctx.stroke(); }
+    ctx.restore();
+  }
+  var last = performance.now();
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    ctx.clearRect(0, 0, W, H); drawBulbs(t);
+    for (var i = 0; i < items.length; i++) { var o = items[i];
+      if (!reduce) o.y += o.v * dt;
+      if (o.y > H + 20 || o.y < -70) items[i] = o = make(false);
+      drawItem(o, t);
+    }
+    raf = (!reduce && visible && !document.hidden) ? requestAnimationFrame(frame) : 0;
+  }
+  function kick() { if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  resize(); frame(performance.now());
+  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { resize(); if (reduce) frame(performance.now()); }, 150); });
+  if (reduce) return;
+  document.addEventListener("visibilitychange", kick);
+  if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; kick(); }).observe(host);
+})();
 </script>
 </body>
 </html>
