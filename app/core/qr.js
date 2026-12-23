@@ -342,7 +342,7 @@ module.exports = function qrCommandes(K) {
     impressionsEnCours.add(it.id);
     try {
       for (const bon of it.bonsRestants) {
-        const r = await K.imprimer(bon.poste, { buf: () => Buffer.from(bon.base64, 'base64'), texte: () => bon.texte });
+        const r = await K.imprimer(bon.poste, { buf: () => Buffer.from(bon.base64, 'base64'), texte: () => bon.texte, txt: String(bon.texte || '').split('\n') });
         if (r.ok) marquerBonImprime(it, bon.poste);
         else erreurs.push(r.erreur);
       }

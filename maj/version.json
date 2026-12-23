@@ -1,11 +1,11 @@
 {
- "version": "3.23.4",
- "date": "2026-12-22T02:56:39.706Z",
- "notes": "Commandes QR : une page web reçue à la place du relais est comptée comme une panne (bascule sur le secours) ; reprend les corrections en attente depuis le 12/12 (réservations du réveillon et du nouvel an, Menu de Noël, bons en double, codes d'autorisation, plats offerts sur la rase)",
+ "version": "3.23.5",
+ "date": "2026-12-23T03:31:05.590Z",
+ "notes": "Commandes QR : le bouton Réimprimer remarche et ne bloque plus les mises à jour ; sauvegardes quotidiennes gardées 90 jours ; corrections en attente depuis le 12/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "add833ba90264ddae36becd3cec19c372fea929b71a569473d5088b2b9c7b2d8"
+   "sha256": "1578c32f17ab4cbaf89e0e858764cabaeea9833921801e8ff7deea1eeeb0085c"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -49,7 +49,7 @@
   },
   {
    "chemin": "qr.js",
-   "sha256": "2726b61016f1d4d1f9ed48165be80ef6d92d99f88a8721a10c67a3c693ccd64f"
+   "sha256": "a8310f394cd0fd0ee397133d0eea178189eabc9f9e6d2ee0b72d1978b2ebb428"
   },
   {
    "chemin": "seed-menu.json",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "49b0f1bf75bfcdd9ea6cae2d1421273f994e073d1ad2c4c0021f55f8d1c4bbc6"
+   "sha256": "94b114a9522a6fdb6459001f4bf87539de35b65e77234e42da21b150183da274"
   },
   {
    "chemin": "suivi.js",

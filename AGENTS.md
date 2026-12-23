@@ -644,3 +644,26 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   espèces refusé au serveur, rase avec écart, rapport Z) ; 34 fichiers de `app/tests` + QR + suivi OK (`relais-e2e.js` demande wrangler, non lancé).
 - Vu, non changé : la clé du relais passe par Vercel quand le secours sert (même compte que le site, voulu en 3.23.1) ; les notes de `maj/version.json`
   de la 3.23.1 publiée parlaient d'autre chose (« Rase automatique, supplément… ») : sans effet au restaurant.
+
+### 3.23.5 (23/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-23`, PR à valider par Manil ; contient la 3.23.4 de la PR #52 et la remplace)
+- BUG corrigé (commandes QR, depuis la 3.8.0) : « Réimprimer » dans le panneau QR (`POST /api/qr/reimprimer`) répondait toujours « Erreur interne » :
+  `qr.js` passait à `imprimer()` un document sans `txt`, et `imprimer()` plantait APRÈS avoir augmenté `impressionsEnCours`. Le bon manquant ne
+  sortait jamais par ce bouton, et après un seul appui `/api/calme` répondait non jusqu'au redémarrage : plus de mise à jour automatique.
+  `qr.js` fournit `txt` ; `imprimer()` accepte un document sans `txt` et ne compte l'impression qu'après la lecture du document.
+- DONNÉES corrigé (sauvegardes) : la rase automatique écrit chaque nuit `sauvegardes/rase-auto-J<n>.json` (base complète), jamais effacé. La limite
+  de 90 fichiers comptait aussi ces copies et, par ordre alphabétique, effaçait toujours les sauvegardes quotidiennes `caisse-AAAA-MM-JJ.json` :
+  une sauvegarde quotidienne de moins par nuit (plus aucune vers fin février, et la reprise d'une archive illisible de la 3.22.7 n'aurait plus rien
+  à lire). Maintenant : 90 sauvegardes quotidiennes gardées (elles seules comptent), 10 dernières copies rase-auto (`purgerCopiesRaseAuto`, par date du fichier).
+  Diagnostic : « copies » ne compte plus que les sauvegardes quotidiennes.
+- Sécurité (mineur) : `POST /api/admin/config` répond `{}` au lieu de toute la configuration (mot de passe Gmail et clé du relais QR en clair à
+  chaque « Enregistrer » / « Tester » de Gestion). L'écran n'utilisait pas cette réponse.
+- Durcissement : `mixte` refusé comme mode de paiement (`encaisser`). Aucun bouton ne l'envoie ; par l'API, la vente n'entrait pas dans la rase.
+  Un ticket payé en plusieurs modes garde le libellé « mixte », inchangé. Aucun autre calcul d'argent modifié.
+- Test : `app/tests/analyse-3.23.5.test.js` (3 des 4 scénarios échouent sur la 3.23.4).
+- Vérifié le 23/12 : ni `caisse` ni le site (`main`) n'ont changé depuis l'analyse du 22/12 ; commande complète de bout en bout sur la 3.23.1 publiée
+  (cuisson obligatoire, envoi rejoué sans doublon, annulation et encaissement refusés au serveur, remise 10 %, sortie, rase avec écart) ;
+  passage 31/12 → 01/01 rejoué en fausse heure (ticket après minuit, rase auto, archives des deux mois, pointages) : rien à corriger.
+- Vu, NON changé, à décider avec Manil :
+  - Droit « codes » donné à un serveur (Wael, 3.13.3) : par l'écran « Codes », il peut changer le code d'un caissier ou créer un compte « Caisse »,
+    donc annuler un plat ou encaisser sous ce nom (rejoué). Proposé : un serveur chargé des codes ne touche qu'aux serveurs et à la cuisine.
+  - Rase quand les sorties dépassent les espèces du jour (« à remettre » négatif) : compter 0 donne un écart positif qui n'existe pas (rare).

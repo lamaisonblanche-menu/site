@@ -785,6 +785,14 @@ function partagerBase() {
   db.bons = db.bons.filter(b => b.ts > lim || (ouvertes[b.cmdId] && ouvertes[b.cmdId].statut === 'ouverte'));
   return { arch, courant };
 }
+// 3.23.5 : on garde les 10 dernières copies faites par la rase automatique (les plus anciennes sont dans les sauvegardes quotidiennes).
+function purgerCopiesRaseAuto() {
+  try {
+    // les plus anciennes d'abord : par date du fichier (à la seconde), puis par numéro de journée
+    const copies = fs.readdirSync(BACKUPS).filter(f => /^rase-auto-J\d+\.json$/.test(f)).map(f => { let t = 0; try { t = Math.floor(fs.statSync(path.join(BACKUPS, f)).mtimeMs / 1000); } catch (e) {} return { f, t, n: parseInt(f.slice(11), 10) }; }).sort((a, b) => a.t - b.t || a.n - b.n);
+    while (copies.length > 10) fs.unlinkSync(path.join(BACKUPS, copies.shift().f));
+  } catch (e) {}
+}
 function ecrireBase() {
   const { arch, courant } = partagerBase();
   // les archives d'abord : en cas de coupure entre les deux écritures, le chargement retire les doublons
@@ -809,8 +817,11 @@ function ecrireBase() {
   if (!fs.existsSync(b)) {
     // sauvegarde du jour : base complète (historique compris), une fois par jour
     fs.writeFileSync(b, JSON.stringify(db));
-    const all = fs.readdirSync(BACKUPS).filter(f => f.endsWith('.json')).sort();
+    // 3.23.5 : seules les sauvegardes quotidiennes comptent dans les 90 gardées. Avant, les copies « rase-auto-J… » (une par nuit,
+    // jamais effacées) comptaient aussi et, triées après « caisse-… », faisaient effacer les sauvegardes quotidiennes à leur place.
+    const all = fs.readdirSync(BACKUPS).filter(f => /^caisse-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
     while (all.length > 90) fs.unlinkSync(path.join(BACKUPS, all.shift()));
+    purgerCopiesRaseAuto();
   }
 }
 saveNow();
@@ -1044,11 +1055,14 @@ let impressionsEnCours = 0;
 function imprimer(poste, doc, opts) {
   // 3.10.2 : « Tester » dans Gestion → Imprimantes imprime vraiment sur l'imprimante choisie (opts.direct), même Cuisine 2 en panne
   if (!(opts && opts.direct)) poste = cible(poste);
+  // 3.23.5 : un document sans lignes de texte (réimpression d'un bon QR) faisait planter ici, APRÈS le compteur : la réimpression
+  // échouait toujours et « /api/calme » répondait non jusqu'au redémarrage (plus de mise à jour automatique).
+  const txtDoc = Array.isArray(doc.txt) ? doc.txt : String(typeof doc.texte === 'function' ? doc.texte() : '').split('\n');
   impressionsEnCours++;
   const p = db.config.imprimantes[poste];
   if (!Array.isArray(db.impressions)) db.impressions = [];
   db.seq.impression = (db.seq.impression || 0) + 1;
-  const lignesDoc = doc.txt.filter(x => x && x.trim() && x !== '[LOGO]'), cle = lignesDoc.find(x => /TABLE|EMPORTER|COMPTOIR|Ticket|TICKET|RASE|RAPPORT|ANNULATION|RÉCLAME|ADDITION/.test(x));
+  const lignesDoc = txtDoc.filter(x => x && x.trim() && x !== '[LOGO]'), cle = lignesDoc.find(x => /TABLE|EMPORTER|COMPTOIR|Ticket|TICKET|RASE|RAPPORT|ANNULATION|RÉCLAME|ADDITION/.test(x));
   const titre = [lignesDoc[0], cle && cle !== lignesDoc[0] ? cle : ''].filter(Boolean).map(x => x.trim()).join(' · ').slice(0, 80);
   const rec = { id: 'I' + db.seq.impression, ts: now(), poste, imprimante: p ? p.nom : poste, titre, etat: 'en_cours' };
   if (opts && opts.auto) rec.auto = true;
@@ -1742,6 +1756,7 @@ async function verifierRaseAuto() {
     saveNow();
     const copie = path.join(BACKUPS, 'rase-auto-' + j.id + '.json');
     ecrireFichier(copie, JSON.stringify(db)); // base complète, historique compris
+    purgerCopiesRaseAuto();
     const impression = await imprimer('ticket', raseDoc(r, z));
     if (!impression || !impression.ok) journal(null, 'impression rase auto', String(impression && impression.erreur || 'non confirmée'));
     // Retenter le SMTP pendant dix minutes maximum ; le message reste durablement en file.
@@ -2587,7 +2602,9 @@ const routes = {
     let pays = Array.isArray(b.paiements) && b.paiements.length ? b.paiements : [{ mode: b.mode, montant: b.mode === 'especes' ? (+b.recu || 0) : null, societe: b.societe, reference: b.reference }];
     pays = pays.map(p => ({ mode: p.mode, montant: Math.round(+p.montant || 0), societe: String(p.societe || '').trim(), reference: String(p.reference || '').trim().slice(0, 40) }));
     if (pays.some(p => !Number.isSafeInteger(p.montant) || p.montant < 0)) E('Montant de paiement invalide');
-    for (const p of pays) if (!MODES[p.mode]) E('Mode de paiement inconnu');
+    // 3.23.5 : « mixte » n'est pas un mode à encaisser (c'est le libellé d'un ticket payé en plusieurs fois) : accepté par erreur,
+    // il donnait une vente absente de la rase.
+    for (const p of pays) if (!MODES[p.mode] || p.mode === 'mixte') E('Mode de paiement inconnu');
     const offert = pays.some(p => p.mode === 'offert');
     if (offert && pays.length > 1) E('Une table offerte ne peut pas être payée en plus');
     if (offert && !tablePatron && !estAdmin()) E('Code du responsable obligatoire pour offrir la table', 403);
@@ -3021,7 +3038,7 @@ const routes = {
     if (!peut(u, 'admin')) E('Réservé au responsable', 403);
     let taille = null, sauvegardes = [];
     try { taille = fs.statSync(DB_FILE).size; } catch (e) {}
-    try { sauvegardes = fs.readdirSync(BACKUPS).filter(f => f.endsWith('.json')).sort(); } catch (e) {}
+    try { sauvegardes = fs.readdirSync(BACKUPS).filter(f => /^caisse-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch (e) {}
     const derniereCopie = sauvegardes.length ? sauvegardes[sauvegardes.length - 1] : null;
     let copieTs = null; try { if (derniereCopie) copieTs = fs.statSync(path.join(BACKUPS, derniereCopie)).mtimeMs; } catch (e) {}
     const imps = db.impressions || [];
@@ -3229,7 +3246,8 @@ const routes = {
     for (const s of db.config.salles) { const vus = new Set(); s.tables = (s.tables || []).filter(t => t && t.n && !vus.has(String(t.n)) && vus.add(String(t.n))).map(t => ({ n: String(t.n).slice(0, 8), x: Math.max(0, Math.min(100, +t.x || 0)), y: Math.max(0, Math.min(100, +t.y || 0)) })); }
     db.config.fondCaisse = Math.round(+db.config.fondCaisse || 0);
     journal(u, 'réglages modifiés', Object.keys(b).join(', '));
-    save(); return db.config;
+    // 3.23.5 : la réponse ne contient plus le mot de passe du mail ni la clé du relais QR (l'écran ne s'en sert pas).
+    save(); return {};
   },
   'GET /api/admin/imprimantes-windows': async (b, u) => { if (!peut(u, 'admin')) E('Réservé au responsable', 403); return { liste: await imprimantesWindows(), windows: process.platform === 'win32' }; },
   'POST /api/admin/test-impression': async (b, u) => {
