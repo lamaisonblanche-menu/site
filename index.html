@@ -485,7 +485,7 @@ footer.site p { margin-top: 24px; }
           <h3 style="margin-top:22px" data-i18n="rv_amuse">Trio d’amuse-bouches</h3>
           <p class="amuse" data-i18n="rv_amuse_d">Velouté de potimarron à l’huile de truffe · Mini-tartelette à la truffe · Nid de fruits de mer croustillant au kataïfi</p>
         </div>
-        <div class="rv-price"><div><b>20 000</b><span data-i18n="rv_adulte">par adulte</span></div><div><b>10 000</b><span data-i18n="rv_enfant">par enfant de moins de 10 ans</span></div></div>
+        <div class="rv-price"><div><b>17 000</b><span data-i18n="rv_adulte">par adulte</span></div><div><b>8 000</b><span data-i18n="rv_enfant">par enfant de moins de 10 ans</span></div></div>
         <p class="label rv-choice" data-i18n="rv_choice">Au choix</p>
         <div class="rv-menus">
           <article>
@@ -1535,7 +1535,7 @@ footer.site p { margin-top: 24px; }
   var persIn = document.getElementById("personnes"), groupe = document.getElementById("groupe"), err = document.getElementById("err");
   var send = document.getElementById("send"), ok = document.getElementById("ok");
   var rvPick = document.getElementById("rv-pick"), rvV = document.getElementById("rv-viande"), rvP = document.getElementById("rv-poisson"), rvE = document.getElementById("rv-enfants"), rvTot = document.getElementById("rv-total");
-  var RV_ADULTE = 20000, RV_ENFANT = 10000;
+  var RV_ADULTE = 17000, RV_ENFANT = 8000;
   function rvPrix() { var n = +persIn.value || 0, k = Math.min(+rvE.value || 0, n); return (n - k) * RV_ADULTE + k * RV_ENFANT; }
   function rvShow() { if (persIn.value === "plus") { rvTot.textContent = ""; return; } rvTot.textContent = MB.T("rv_total") + MB.T("colon") + MB.da(rvPrix()); }
   form.addEventListener("change", rvShow);
