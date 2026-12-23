@@ -29,8 +29,6 @@
   document.documentElement.setAttribute("data-saison", s);
 })();
 </script>
-<link rel="preload" as="image" href="photos/hero-terrasse.jpg" media="(min-width: 761px)" fetchpriority="high">
-<link rel="preload" as="image" href="photos/hero-terrasse-mobile.jpg" media="(max-width: 760px)" fetchpriority="high">
 <meta property="og:title" content="La Maison Blanche, restaurant à Hydra">
 <meta property="og:description" content="Brunch, cuisine gastronomique et asiatique. Menu en ligne et réservation.">
 <meta property="og:image" content="https://lamaisonblanchehydra.com/photos/saumon-orange.jpg">
@@ -104,23 +102,17 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .hero .hours { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 64px; margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--line); font-size: 15px; min-width: min(640px, 100%); }
 .hero .hours b { display: block; font-family: var(--f-display); font-weight: 400; font-size: 21px; }
 .hero-photo { position: relative; isolation: isolate; min-height: min(92vh, 980px); display: grid; align-items: center; --muted: rgba(255,255,255,.78); --line: rgba(255,255,255,.28); background: #111; overflow: hidden; }
-.hero-photo::after { content: ""; position: absolute; inset: 0; z-index: -2; background: url("photos/hero-terrasse.jpg") center 40% / cover no-repeat; transform-origin: 50% 45%; }
-.hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at center, rgba(0,0,0,.42) 0%, rgba(0,0,0,.62) 70%), linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.45)); }
+.hero-photo::after { content: ""; position: absolute; inset: 0; z-index: -2; background: var(--saison-fond, #111); }
+.hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 0%, rgba(0,0,0,.35) 100%); }
 .hero-photo .tag { color: rgba(255,255,255,.9); }
 .hero-photo .hero-logo { filter: drop-shadow(0 2px 18px rgba(0,0,0,.35)); }
-@media (max-width: 760px) { .hero-photo::after { background-image: url("photos/hero-terrasse-mobile.jpg"); background-position: center 45%; } }
-/* Saisons : la photo de la terrasse change d'ambiance (teinte) et un calque animé s'ajoute */
+/* Saisons : plus de photo, un fond dessiné qui change selon la saison + un calque animé */
 .hero-saison { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; display: block; }
-.hero-photo::after { transition: filter .6s; }
-[data-saison="fetes"] .hero-photo::after { filter: brightness(.58) saturate(.75) contrast(1.08) hue-rotate(-6deg); }
-[data-saison="fetes"] .hero-saison { background: radial-gradient(ellipse 120% 60% at 50% 100%, rgba(214,160,72,.22), transparent 60%), linear-gradient(180deg, rgba(8,14,34,.55) 0%, rgba(8,14,34,.12) 55%, rgba(0,0,0,0) 100%); }
-[data-saison="hiver"] .hero-photo::after { filter: saturate(.5) brightness(.9) contrast(1.04); }
-[data-saison="hiver"] .hero-saison { background: linear-gradient(180deg, rgba(40,62,92,.35), rgba(40,62,92,.08)); }
-[data-saison="printemps"] .hero-photo::after { filter: saturate(1.08) brightness(1.04); }
-[data-saison="printemps"] .hero-saison { background: radial-gradient(ellipse 90% 70% at 80% 0%, rgba(255,196,214,.20), transparent 65%); }
-[data-saison="ete"] .hero-saison { background: radial-gradient(ellipse 80% 70% at 85% 5%, rgba(255,214,150,.18), transparent 60%); }
-[data-saison="automne"] .hero-photo::after { filter: sepia(.32) saturate(1.15) hue-rotate(-8deg) brightness(.95); }
-[data-saison="automne"] .hero-saison { background: linear-gradient(180deg, rgba(120,60,10,.22), rgba(80,30,0,.10)); }
+[data-saison="fetes"]     { --saison-fond: radial-gradient(ellipse 90% 55% at 50% 108%, #3a2a12 0%, rgba(58,42,18,0) 70%), linear-gradient(180deg, #050a1a 0%, #0b1530 55%, #101a33 100%); }
+[data-saison="hiver"]     { --saison-fond: radial-gradient(ellipse 80% 60% at 50% 0%, #2a3c56 0%, rgba(42,60,86,0) 70%), linear-gradient(180deg, #121b2a 0%, #1b2636 100%); }
+[data-saison="printemps"] { --saison-fond: radial-gradient(ellipse 80% 60% at 80% 0%, #4a3340 0%, rgba(74,51,64,0) 65%), linear-gradient(180deg, #17241d 0%, #1f2e25 100%); }
+[data-saison="ete"]       { --saison-fond: radial-gradient(ellipse 80% 70% at 85% 0%, #5a4320 0%, rgba(90,67,32,0) 60%), linear-gradient(180deg, #0f1f2a 0%, #13283a 100%); }
+[data-saison="automne"]   { --saison-fond: radial-gradient(ellipse 90% 60% at 50% 110%, #5a2a10 0%, rgba(90,42,16,0) 70%), linear-gradient(180deg, #1c1009 0%, #2a160c 100%); }
 @media (max-width: 640px) { .hero { padding-block: 56px 64px; } .hero .hours { gap: 18px 36px; } }
 
 /* Black band */
