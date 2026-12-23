@@ -1587,6 +1587,7 @@ function raseDoc(r, rase) {
   d.lr('Fond de caisse', fmt(r.fondCaisse));
   if (rase) {
     d.lr('Espèces attendues (rase)', fmt(rase.attendu));
+    if (rase.fondEntame) d.lr('Fond de caisse entamé de', fmt(rase.fondEntame));
     d.lr('Espèces comptées', rase.compte === null ? 'Non comptées (auto)' : fmt(rase.compte));
     if (rase.ecart === null || rase.ecart === undefined) d.bold(1).lr('ÉCART', 'à vérifier').bold(0);
     else d.bold(1).lr('ÉCART', (rase.ecart > 0 ? '+' : '') + fmt(rase.ecart) + ' DA').bold(0);
@@ -1741,7 +1742,7 @@ async function verifierRaseAuto() {
   raseAutoBusy = true;
   try {
     const z = { ts: now(), par: 'Rase automatique', automatique: true, compte: null,
-      attendu: r.aRemettre, ecart: null, completePar: '', commentaire: 'Comptage physique à effectuer' + (forcer ? ' — ' + r.tablesOuvertes + ' table(s) encore ouverte(s) (' + fmt(r.montantOuvert) + ' DA), à encaisser sur la journée suivante' : ''),
+      attendu: Math.max(0, r.aRemettre), ...(r.aRemettre < 0 ? { fondEntame: -r.aRemettre } : {}), ecart: null, completePar: '', commentaire: 'Comptage physique à effectuer' + (r.aRemettre < 0 ? ' — Fond de caisse entamé de ' + fmt(-r.aRemettre) + ' DA (espèces du jour insuffisantes)' : '') + (forcer ? ' — ' + r.tablesOuvertes + ' table(s) encore ouverte(s) (' + fmt(r.montantOuvert) + ' DA), à encaisser sur la journée suivante' : ''),
       ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe,
       societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
     j.rase = z; j.clos = now(); manquesEnPaie(j);
@@ -2789,8 +2790,10 @@ const routes = {
     if (j.clos || j.rase) E('Journée déjà clôturée');
     const compte = Math.round(+b.compte);
     if (!(compte >= 0)) E('Indiquez le montant compté');
-    const attendu = r.aRemettre;
-    const rase = { ts: now(), par: u.nom, compte, attendu, ecart: compte - attendu, completePar: String(b.completePar || ''), commentaire: String(b.commentaire || ''), ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe, societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
+    // 3.23.6 : si les sorties dépassent les espèces du jour, il n'y a rien à retirer (0) et le fond de caisse est entamé de la
+    // différence. Avant, « à remettre » était négatif : compter 0 donnait un excédent qui n'existait pas.
+    const fondEntame = Math.max(0, -r.aRemettre), attendu = Math.max(0, r.aRemettre);
+    const rase = { ts: now(), par: u.nom, compte, attendu, ecart: compte - attendu, completePar: String(b.completePar || ''), commentaire: [String(b.commentaire || '').trim(), fondEntame ? 'Fond de caisse entamé de ' + fmt(fondEntame) + ' DA (espèces du jour insuffisantes)' : ''].filter(Boolean).join(' — '), ...(fondEntame ? { fondEntame } : {}), ca: r.ca, especes: r.especes, cheque: r.cheque, tpe: r.tpe, societe: r.societe, sorties: r.totalSorties, nbTickets: r.nbTickets };
     j.rase = rase; j.clos = now(); manquesEnPaie(j);
     fermerTablesVides(u);
     journal(u, 'rase', 'Journée ' + j.n + ' CA ' + fmt(r.ca) + ' compté ' + fmt(compte) + ' écart ' + fmt(rase.ecart));
@@ -3144,7 +3147,9 @@ const routes = {
   // 3.13.0 : écran « Codes de l'équipe » (Wafi et le responsable). Le poste ne se change pas ici, les responsables n'apparaissent pas.
   'GET /api/equipe/codes': (b, u) => {
     if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
-    return db.users.filter(x => x.role !== 'admin').map(x => ({ id: x.id, nom: x.nom, role: x.role, aCode: !!x.pin, actif: x.actif !== false }));
+    // 3.23.6 : un serveur chargé des codes ne voit ni ne change les codes de la caisse (sinon il pouvait prendre les droits d'un caissier).
+    const caisse = peut(u, 'caissier');
+    return db.users.filter(x => x.role !== 'admin' && (caisse || x.role !== 'caissier')).map(x => ({ id: x.id, nom: x.nom, role: x.role, aCode: !!x.pin, actif: x.actif !== false }));
   },
   'POST /api/equipe/code': (b, u) => {
     if (!gereCodes(u)) E('Réservé au responsable et à la personne chargée des codes', 403);
@@ -3155,7 +3160,11 @@ const routes = {
       cible = db.users.find(x => x.id === b.id);
       if (!cible) E('Employé introuvable', 404);
       if (cible.role === 'admin') E('Le code d\'un responsable ne se change pas ici', 403);
+      if (cible.role === 'caissier' && !peut(u, 'caissier')) E('Le code d\'un caissier ne se change que par un caissier chargé des codes ou le responsable', 403);
     }
+    // 3.23.6 : un serveur (ou maître d'hôtel) chargé des codes ne crée pas de compte « Caisse » : avec ce compte, ou en changeant
+    // le code d'un caissier, il pouvait annuler des plats et encaisser. Vérifié avant tout essai de code.
+    if (!b.id && b.role === 'caissier' && !peut(u, 'caissier')) E('Seul un caissier chargé des codes ou le responsable peut créer un compte « Caisse »', 403);
     // 3.22.1 (repris de a2fe107, 3.13.4) : « déjà utilisé » permet de deviner un code ; pour une personne chargée des codes
     // (pas le responsable) : 5 refus par heure au plus, chacun noté au journal (sans le code essayé).
     const limite = u.role !== 'admin';

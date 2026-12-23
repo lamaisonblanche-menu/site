@@ -663,7 +663,19 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Vérifié le 23/12 : ni `caisse` ni le site (`main`) n'ont changé depuis l'analyse du 22/12 ; commande complète de bout en bout sur la 3.23.1 publiée
   (cuisson obligatoire, envoi rejoué sans doublon, annulation et encaissement refusés au serveur, remise 10 %, sortie, rase avec écart) ;
   passage 31/12 → 01/01 rejoué en fausse heure (ticket après minuit, rase auto, archives des deux mois, pointages) : rien à corriger.
-- Vu, NON changé, à décider avec Manil :
+- Vu, non changé le matin, puis CORRIGÉ en 3.23.6 à la demande de Manil (voir ci-dessous) :
   - Droit « codes » donné à un serveur (Wael, 3.13.3) : par l'écran « Codes », il peut changer le code d'un caissier ou créer un compte « Caisse »,
     donc annuler un plat ou encaisser sous ce nom (rejoué). Proposé : un serveur chargé des codes ne touche qu'aux serveurs et à la cuisine.
   - Rase quand les sorties dépassent les espèces du jour (« à remettre » négatif) : compter 0 donne un écart positif qui n'existe pas (rare).
+
+### 3.23.6 (23/12/2026, Claude) — demande de Manil (« corrige-les »), même branche `analyse/2026-12-23` et même PR #53
+- Droit « Codes » d'un serveur ou maître d'hôtel (Wael) : il ne voit plus les caissiers dans l'écran « Codes » (`GET /api/equipe/codes`), ne peut
+  plus changer le code d'un caissier ni créer un compte « Caisse » (`POST /api/equipe/code` → 403, vérifié avant tout essai de code ; le poste
+  « Caisse » n'est plus proposé dans « + Nouvel employé »). Avant, il pouvait ainsi annuler des plats et encaisser sous le nom d'un caissier.
+  Inchangé : il gère les codes des serveurs, maîtres d'hôtel et comptes cuisine ; Wafi, Rayan (caissiers chargés des codes) et le responsable
+  gèrent aussi les caissiers.
+- Rase quand les sorties dépassent les espèces du jour (`aRemettre` négatif) : « Espèces à retirer » = 0, écart = compté − 0, et le manque est noté
+  à part : champ facultatif `rase.fondEntame`, phrase ajoutée au commentaire (« Fond de caisse entamé de X DA »), ligne sur le rapport Z et dans
+  la fenêtre de rase. Même règle pour la rase automatique. Avant : compter 0 affichait un excédent qui n'existait pas (rapport Z, mail, appli de
+  gestion : `theorique` vaut maintenant 0 dans ce cas, plus un nombre négatif). Rase ordinaire : calcul strictement inchangé.
+- Test : `app/tests/analyse-3.23.6.test.js`. La 3.23.5 n'a jamais été publiée (même PR).

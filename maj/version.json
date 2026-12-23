@@ -1,11 +1,11 @@
 {
- "version": "3.23.5",
- "date": "2026-12-23T03:31:05.590Z",
- "notes": "Commandes QR : le bouton Réimprimer remarche et ne bloque plus les mises à jour ; sauvegardes quotidiennes gardées 90 jours ; corrections en attente depuis le 12/12",
+ "version": "3.23.6",
+ "date": "2026-12-23T12:06:58.631Z",
+ "notes": "Commandes QR : Réimprimer remarche ; sauvegardes quotidiennes gardées 90 jours ; écran Codes : un serveur ne gère plus les comptes de la caisse ; rase sans faux excédent ; corrections en attente depuis le 12/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "1578c32f17ab4cbaf89e0e858764cabaeea9833921801e8ff7deea1eeeb0085c"
+   "sha256": "a8d09c29172c5a73386ce42b785c56ce4729e16724ccf667d536d01a6e4ebe33"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "aa9db7b0d31f74e7a3a33fe3a34a28e8b0929ad9cd7defe6c3c3bbc4178facc3"
+   "sha256": "3fd220af1218edbaf2a9752ab3767bad0c16d84806533d6468eb8c83a92a03b0"
   },
   {
    "chemin": "public/index.html",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "94b114a9522a6fdb6459001f4bf87539de35b65e77234e42da21b150183da274"
+   "sha256": "81fcea737487639be96ce844bd86479398c9cd6a49b5ee73c296d64ecc91f092"
   },
   {
    "chemin": "suivi.js",

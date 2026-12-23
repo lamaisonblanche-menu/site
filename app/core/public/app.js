@@ -1138,7 +1138,7 @@ const A = window.A = {
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="A.close()">Annuler</button><button class="btn dark" onclick="A.codeEnregistrer('${jsq(id)}')">Enregistrer</button></div>`);
   },
   codeNouveau() {
-    const postes = ['serveur', 'maitre', 'caissier', 'cuisine'];
+    const postes = ['serveur', 'maitre', 'caissier', 'cuisine'].filter(r => r !== 'caissier' || ['caissier', 'admin'].includes(S.etat.user.role));
     modal(mh('Nouvel employé') + `<div class="field"><label>Prénom</label><input id="cd-nom" type="text" autocomplete="off"></div>
       <div class="field"><label>Poste</label><select id="cd-role">${postes.map(r => `<option value="${r}">${ROLE[r]}</option>`).join('')}</select></div>
       <div class="field"><label>Code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
@@ -1508,12 +1508,14 @@ const A = window.A = {
     const r = S.caisse.resume; if (!r) return;
     const st = { compte: '', completePar: '', commentaire: '', forcer: false };
     const draw = () => {
-      const ec = st.compte === '' ? null : +st.compte - r.aRemettre;
+      const aRetirer = Math.max(0, r.aRemettre), entame = Math.max(0, -r.aRemettre);
+      const ec = st.compte === '' ? null : +st.compte - aRetirer;
       modal(mh('Rase de fin de journée') + `
       ${r.tablesOuvertes ? `<p class="pill bad" style="display:block;padding:10px;border-radius:10px">⚠ Il reste ${r.tablesOuvertes} table(s) ouverte(s) pour ${da(r.montantOuvert)}. Encaissez-les d’abord.</p>` : ''}
       <table class="l"><tr><td>Espèces encaissées</td><td class="r num">${da(r.especes)}</td></tr><tr><td>− Sorties de caisse</td><td class="r num">${da(r.totalSorties)}</td></tr>
       ${r.manquesOuverts ? `<tr><td>− Manques sur additions non complétés (retenue sur la paie)</td><td class="r num">${da(r.manquesOuverts)}</td></tr>` : ''}
-      <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(r.aRemettre)}</b></td></tr>
+      <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(aRetirer)}</b></td></tr>
+      ${entame ? `<tr><td>Espèces du jour insuffisantes : fond de caisse entamé de</td><td class="r num">${da(entame)}</td></tr>` : ''}
       ${r.cheque ? `<tr><td class="muted">Chèques à remettre avec la rase (non comptés dans les espèces)</td><td class="r num muted">${da(r.cheque)}</td></tr>` : ''}
       ${r.tpe ? `<tr><td class="muted">Carte TPE (à vérifier avec le ticket du terminal)</td><td class="r num muted">${da(r.tpe)}</td></tr>` : ''}</table>
       <p class="muted" style="margin-top:12px">Comptez l’argent retiré (sans le fond de caisse) et tapez le montant :</p>
