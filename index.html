@@ -1816,11 +1816,16 @@ footer.site p { margin-top: 24px; }
     return o;
   }
   function resize() {
-    var r = host.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var r = host.getBoundingClientRect(), oldW = W, oldH = H; dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!r.width || !r.height) return;
     W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var n = Math.round(cfg.n * Math.min(1, Math.max(.45, W / 1200)));
-    items = []; for (var i = 0; i < n; i++) items.push(make(true));
+    if (oldW && Math.abs(W - oldW) < 2) { /* même largeur (barre d'adresse mobile, police, langue) : on garde les particules */
+      items.forEach(function (o) { o.y = o.y * H / oldH; });
+    } else {
+      var n = Math.round(cfg.n * Math.min(1, Math.max(.45, W / 1200)));
+      items = []; for (var i = 0; i < n; i++) items.push(make(true));
+    }
     bulbs = [];
     if (saison === "fetes") { /* deux guirlandes en arc en haut de l'écran */
       (W < 700 ? [[-.05, 1.05, .03, .12]] : [[.0, .52, .06, .16], [.48, 1.0, .04, .13]]).forEach(function (g) {
@@ -1869,7 +1874,9 @@ footer.site p { margin-top: 24px; }
   }
   function kick() { if (!raf && visible && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
   resize(); frame(performance.now());
-  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { resize(); if (reduce) frame(performance.now()); }, 150); });
+  var rt; function later() { clearTimeout(rt); rt = setTimeout(function () { resize(); if (reduce || !raf) frame(performance.now()); }, 150); }
+  if ("ResizeObserver" in window) new ResizeObserver(later).observe(host); else window.addEventListener("resize", later);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
   if (reduce) return;
   document.addEventListener("visibilitychange", kick);
   if ("IntersectionObserver" in window) new IntersectionObserver(function (e) { visible = e[0].isIntersecting; kick(); }).observe(host);
