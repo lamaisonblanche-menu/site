@@ -8,6 +8,7 @@ function faux(port) {
     let b = ''; req.on('data', x => b += x); req.on('end', () => {
       if (r.mode === 'down') { res.writeHead(503); return res.end('{}'); }
       if (r.mode === 'muet') return; // ne répond jamais
+      if (r.mode === 'page') { res.writeHead(200, { 'Content-Type': 'text/html' }); return res.end('<html>Service suspendu</html>'); } // 3.23.4 : page web à la place du relais
       if (r.mode === 'coupe') { res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': 500 }); res.write('{"commandes":['); return setTimeout(() => req.socket.destroy(), 200); }
       if (req.headers.authorization !== 'Bearer ' + SECRET) { res.writeHead(401); return res.end('{"erreur":"clé"}'); }
       r.syncs++; res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -41,5 +42,9 @@ let srv;
   d = await diag(); ok(Date.now() - d.ok < 15000, '6. après deux relais muets (délai dépassé), reprise seule');
   A.mode = 'ok'; await api('/api/qr/reglages', { relaisSecours: 'http://127.0.0.1:' + P2 }, adm); const a0 = A.syncs; await wait(5000);
   d = await diag(); ok(A.syncs > a0 && !d.secours, '7. retour au principal quand il remarche');
+  A.mode = 'page'; b0 = B.syncs; await wait(8000);
+  d = await diag(); ok(B.syncs > b0 && d.secours, '8. page web à la place du relais principal : comptée comme une panne, bascule sur le secours');
+  B.mode = 'page'; await wait(8000);
+  d = await diag(); ok(/illisible/.test(d.erreur) && Date.now() - d.ok > 4000, '9. les deux adresses renvoient une page web : la caisse ne se dit pas en ligne (' + d.erreur + ')');
   srv.kill(); process.exit();
 })().catch(e => { console.error(e); srv && srv.kill(); process.exit(1); });

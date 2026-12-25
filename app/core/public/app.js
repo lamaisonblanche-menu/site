@@ -206,6 +206,7 @@ async function pointerSuite(cred) {
     if (!S.pointageAutorisation) {
       const a = await api('/api/pointage/autoriser', cred);
       S.pointageAutorisation = a.autorisation;
+      S.ptType = null; // 3.22.2 : nouvelle autorisation = nouveau choix Arrivée / Départ (pas celui de la personne d'avant)
       clearTimeout(S._autorisationTimer);
       S._autorisationTimer = setTimeout(() => { S.pointageAutorisation = null; S.ptAvant = false; if (S.pointage) render(); }, 60000);
       S.pointeMsg = null;
@@ -282,12 +283,26 @@ function verifierInactivite() {
     // 3.13.2 (demande du gérant) : à la caisse principale aussi, un caissier ou le responsable revient à l'écran
     // du code (avant : simple retour au plan, et n'importe qui pouvait ouvrir une table sous son nom).
     // Fenêtre ouverte (ex. encaissement, compte des billets) : 2 min au lieu de 30 s.
-    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden);
+    // 3.19.1 : écran « Réservations obligatoires » (le caissier est au téléphone avec le client, le numéro est à l'écran) : 2 min aussi.
+    const fenetre = ($('#modal') && !$('#modal').hidden) || (document.getElementById('dlg') && !document.getElementById('dlg').hidden) || !!S.etat.resasAFaire;
     if (!fenetre || Date.now() - lastTouch >= VEILLE_FENETRE_SEC * 1000) { garderBrouillon(); logout(); return; }
   }
   const c = $('#clock'); if (c) c.textContent = hm(Date.now());
 }
 setInterval(verifierInactivite, 1000);
+// 3.20.1 : l'écran de pointage ne reste jamais ouvert tout seul. Depuis 3.20.0, après une erreur (code faux, « déjà pointé »)
+// il restait en mode pointage sans limite : la personne suivante qui tapait son code pour ouvrir la caisse pointait à la place
+// (un départ enregistré en plein service). Sans appui pendant 30 s (60 s quand le caissier vient d'autoriser), retour à « Caisse ».
+const POINTAGE_VEILLE_SEC = 30;
+function verifierPointageOublie() {
+  if (!S.pointage || S.ptEnCours || (S.etat && S.view !== 'login')) return;
+  const sec = S.pointageAutorisation ? 60 : POINTAGE_VEILLE_SEC;
+  if (Date.now() - lastTouch < sec * 1000) return;
+  clearTimeout(S._pt); clearTimeout(S._autorisationTimer);
+  S.pointage = false; S.pointageAutorisation = null; S.ptAvant = false; S.ptType = null; S.pointeMsg = null; pin = '';
+  render();
+}
+setInterval(verifierPointageOublie, 1000);
 
 // ------------------------------------------------------------ Barre du haut
 function topbar() {
@@ -295,6 +310,8 @@ function topbar() {
   // 3.8.0 : alertes pour la caisse (sauvegarde en échec, bons/tickets non imprimés)
   const al = S.etat && S.etat.alertes;
   if (al && al.sauvegarde) h += `<div class="offline">⚠️ Sauvegarde impossible sur le disque depuis ${hm(al.sauvegarde.depuis)} : n'éteignez pas le PC et prévenez le responsable (${esc(al.sauvegarde.erreur)})</div>`;
+  // 3.22.7 : historique d'un mois illisible au démarrage (repris ou non dans la sauvegarde quotidienne)
+  if (al && al.archives) for (const x of al.archives) h += `<div class="offline">⚠️ L'historique des ventes de ${esc(x.mois.slice(5) + '/' + x.mois.slice(0, 4))} était illisible sur le disque : ${x.recupere ? x.recupere + ' ticket(s) repris de la sauvegarde du ' + esc(x.depuis.split('-').reverse().join('/')) : 'rien n\'a pu être repris'}. Prévenez le responsable.</div>`;
   if (al && al.resas && al.resas.length) h += `<div class="offline" style="cursor:pointer;background:#b3261e;font-size:17px;animation:clign 1s infinite alternate" onclick="A.go('resa')">🔔 ${al.resas.length === 1 ? 'Nouvelle réservation à confirmer' : al.resas.length + ' réservations à confirmer'} : ${al.resas.map(r => esc(r.nom) + ' (' + r.date.split('-').reverse().slice(0, 2).join('/') + ' ' + esc(r.heure) + ', ' + r.couverts + ' pers.)').join(' · ')} — appelez le client, touchez ici</div>`;
   if (al && al.livraisons) h += `<div class="offline" style="cursor:pointer;background:#1f3a2e" onclick="A.livraisons()">🛵 ${al.livraisons} commande(s) de livraison du site à valider — touchez ici</div>`;
   if (al && al.impressions) h += `<div class="offline" style="cursor:pointer" onclick="A.impressions()">🖨️ ${al.impressions} impression(s) n'ont pas pu sortir — touchez ici pour les réimprimer</div>`;
@@ -398,7 +415,9 @@ const catDe = p => S.etat.categories.find(k => k.id === p.cat) || {};
 const optsDe = d => (d.opts || []).map(o => { const g = S.etat.options.find(x => x.id === o.g); const ch = g && g.choix[o.i]; return ch ? { g: o.g, nom: ch.nom, prix: ch.prix } : null; }).filter(Boolean);
 const estLibre = p => !!p && (p.id === 'gateau-anniv' || !!p.prixLibre);
 const prixDraft = d => (estLibre(prod(d.pid)) ? (+d.prix || 0) : (prod(d.pid).prix || 0)) + optsDe(d).reduce((s, o) => s + o.prix, 0);
-const suiteDraft = d => d.suite != null ? d.suite : (catDe(prod(d.pid)).suite || 0);
+// 3.23.1 : suite propre à l'article (champ facultatif `suite`), sinon celle de son groupe
+const suiteProd = p => (p && Number.isInteger(p.suite) ? p.suite : (catDe(p).suite || 0));
+const suiteDraft = d => d.suite != null ? d.suite : suiteProd(prod(d.pid));
 const optsTxt = os => os.length ? `<small class="o">${os.map(o => (o.g === 'supplements' ? 'Supplément ' : '') + esc(o.nom) + (o.prix ? ' +' + fmt(o.prix) + ' DA' : '')).join(' · ')}</small>` : '';
 const titreCmd = c => c.salle === 'emporter' ? 'À emporter ' + c.table : c.salle === 'comptoir' ? 'Comptoir' : 'Table ' + c.table;
 function universListe() { const u = []; for (const k of S.etat.categories) { const x = k.univers || 'La carte'; if (!u.includes(x)) u.push(x); } return u; }
@@ -753,7 +772,7 @@ function admRapports() {
     <div class="card"><div class="k">Sur facture</div><div class="v num">${da(R.societe)}</div></div>
     <div class="card"><div class="k">Tickets · ticket moyen</div><div class="v num">${R.nbTickets} · ${fmt(R.ticketMoyen)}</div></div>
     <div class="card"><div class="k">Couverts</div><div class="v num">${R.couverts}</div></div>
-    <div class="card"><div class="k">Remises · offerts</div><div class="v num">${fmt(R.remises)} · ${fmt(R.offert)}</div></div>
+    <div class="card"><div class="k">Remises · offerts</div><div class="v num">${fmt(R.remises)} · ${fmt(R.offert)}</div>${R.offertsArticles ? `<div class="k">+ ${fmt(R.offertsArticles)} DA de plats offerts à l’unité</div>` : ''}</div>
     <div class="card"><div class="k">Table ${esc(S.etat.config.tablePatron)} offerte</div><div class="v num">${fmt(R.patron || 0)}</div></div>
     <div class="card"><div class="k">Sorties de caisse</div><div class="v num">${da(R.sorties)}</div></div>
     <div class="card"><div class="k">Période précédente</div><div class="v num">${da(R.precedent)}</div><div class="muted" style="font-size:13px">${R.precedent ? (R.ca >= R.precedent ? '▲ +' : '▼ ') + Math.round((R.ca - R.precedent) / R.precedent * 100) + ' %' : ''} (${R.precedentDu.slice(8, 10)}/${R.precedentDu.slice(5, 7)} → ${R.precedentAu.slice(8, 10)}/${R.precedentAu.slice(5, 7)})</div></div>
@@ -799,7 +818,7 @@ function admCarte() {
     <select onchange="A.cset(${ci},'suite',+this.value)" class="hsel">${SUITES.slice(0, 4).map((n, i) => `<option value="${i}" ${(k.suite || 0) === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <button class="btn sm" onclick="A.addProd('${k.id}')">+ Article</button><button class="btn sm ghost" onclick="A.mvCat(${ci},-1)">↑</button><button class="btn sm ghost" onclick="A.mvCat(${ci},1)">↓</button></h3>
     <table class="l"><tr><th>Article</th><th style="width:120px">Prix (DA)</th><th>Options</th><th style="width:90px">Stock</th><th style="width:70px">Visible</th><th style="width:50px"></th></tr>
-    ${C.produits.map((p, pi) => p.cat !== k.id ? '' : `<tr class="${p.actif ? '' : 'x'}"><td><input value="${esc(p.nom)}" onchange="A.pset(${pi},'nom',this.value)"></td><td><input type="number" inputmode="numeric" value="${p.prix}" onchange="A.pset(${pi},'prix',+this.value)"></td>
+    ${C.produits.map((p, pi) => p.cat !== k.id ? '' : `<tr class="${p.actif ? '' : 'x'}"><td><input value="${esc(p.nom)}" onchange="A.pset(${pi},'nom',this.value)"></td><td><input type="number" inputmode="numeric" value="${p.prix}" onchange="A.pprix(${pi},this)"></td>
       <td>${C.options.map(g => `<button class="chip sm ${(p.options || []).includes(g.id) ? 'on' : ''}" onclick="A.popt(${pi},'${g.id}')">${esc(g.nom)}</button>`).join(' ')}</td>
       <td><input type="number" min="0" placeholder="∞" value="${p.stock == null ? '' : p.stock}" onchange="A.pset(${pi},'stock',this.value===''?null:+this.value)"></td>
       <td><input type="checkbox" style="width:26px;height:26px" ${p.actif ? 'checked' : ''} onchange="A.pset(${pi},'actif',this.checked)"></td><td><button class="btn sm ghost" onclick="A.delProd(${pi})">✕</button></td></tr>`).join('')}</table></div>`).join('')}
@@ -823,7 +842,7 @@ function admPointage() {
     const ret = ps.reduce((s, p) => s + (p.retard || 0), 0);
     const avc = ps.filter(p => p.avantCaissier).length;
     return `<div class="panel"><h3>${esc(nom)} <span class="pill">${ps.length} pointage${ps.length > 1 ? 's' : ''} · ${dur(total)}</span>${ret ? ` <span class="pill warn">retards : ${ret} min</span>` : ''}${avc ? ` <span class="pill avc">● arrivé avant le caissier : ${avc} fois</span>` : ''}</h3><table class="l"><tr><th>Date</th><th>Prévu</th><th>Arrivée</th><th>Départ</th><th class="r">Durée</th><th></th></tr>
-      ${ps.map(p => `<tr><td>${new Date(p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
+      ${ps.map(p => `<tr><td>${new Date(p.arriveeManquante ? p.in - 5 * 3600e3 : p.in).toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit' })}${p.corrige ? ' <span class="pill">corrigé</span>' : ''}</td>
         <td>${p.prevu ? esc(p.prevu === 'repos' ? 'Repos' : p.prevu.replace('-', ' – ')) : '—'}</td>
         <td>${p.arriveeManquante ? '<span class="pill warn">arrivée non pointée</span> ' : ''}<input type="time" value="${p.arriveeManquante ? '' : t(p.in)}" onchange="A.ptSet('${p.id}','in',this.value)" style="width:120px">${p.retard ? ` <span class="pill warn">+${p.retard} min</span>` : ''}<button class="pill avc ${p.avantCaissier ? '' : 'off'}" title="Arrivé avant le caissier" onclick="A.ptAvc('${p.id}',${p.avantCaissier ? 0 : 1})">● ${p.avantCaissier ? 'avant le caissier' : ''}</button></td>
         <td>${p.out ? `<input type="time" value="${t(p.out)}" onchange="A.ptSet('${p.id}','out',this.value)" style="width:120px">` : `<span class="pill warn">présent</span> <button class="btn sm ghost" onclick="A.ptSet('${p.id}','out','maintenant')">Pointer le départ</button>`}</td>
@@ -951,11 +970,10 @@ function admReglages() {
     <div class="field"><label>Lien du QR code imprimé en bas du ticket et de l’addition (vide = pas de QR code)</label><input value="${esc(c.qrLien || '')}" onchange="adm.cfg.qrLien=this.value.trim()"></div>
     <div class="field"><label>Texte sous le QR code</label><input value="${esc(c.qrTexte || '')}" onchange="adm.cfg.qrTexte=this.value"></div>
     <button class="btn" onclick="A.testPrint('ticket')">Imprimer un ticket d’essai</button></div>
-  <div class="panel"><h3>Clôture Z et extinction nocturnes</h3>
-    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule puis éteint le PC. Si la rase a déjà été faite, le PC s’éteint simplement. Les tables ouvertes repoussent la clôture de 30 minutes. Le montant des espèces ne sera pas inventé. Le PC principal Windows peut s'éteindre après sauvegarde.</p>
+  <div class="panel"><h3>Rase automatique de nuit</h3>
+    <p class="muted">Chaque nuit à l’heure choisie, si la rase n’a pas été faite, la caisse la fait toute seule (sans compter les espèces : le comptage reste à faire). Les tables ouvertes repoussent la clôture de 30 minutes. La caisse n’éteint jamais le PC : il reste allumé.</p>
     <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).actif ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),actif:this.checked}"> Activer la rase automatique</label>
     <div class="field"><label>Heure de la clôture</label><input type="time" value="${esc((c.raseAuto || {}).heure || '02:00')}" onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),heure:this.value}"></div>
-    <label class="chk"><input type="checkbox" ${(c.raseAuto || {}).extinction !== false ? 'checked' : ''} onchange="adm.cfg.raseAuto={...(adm.cfg.raseAuto||{}),extinction:this.checked}"> Éteindre le PC Windows principal après sauvegarde</label>
     <button class="btn dark" onclick="A.saveCfg()">Enregistrer</button></div>
   <div class="panel"><h3>Envoi automatique de la rase</h3>
     <p class="muted">Après chaque rase, la caisse envoie le rapport par mail. Il est ensuite rangé automatiquement dans l’appli de gestion. Il faut un « mot de passe d’application » Gmail (16 lettres), pas le mot de passe habituel.</p>
@@ -1000,7 +1018,7 @@ function admQr() {
     <div class="row" style="margin-top:8px"><button class="btn" onclick="A.qrImprimer('${ts[0].salle}')">Imprimer les QR de la salle (imprimante des tickets)</button></div></div>`).join('');
   return `<div class="row" style="margin-bottom:12px"><p class="muted grow">Les clients scannent le QR de leur table et commandent depuis leur téléphone. Rien n’est imprimé en cuisine tant qu’un serveur, le maître d’hôtel ou un caissier n’a pas accepté.</p><button class="btn dark" onclick="A.qrSave()">Enregistrer</button></div>
   <div class="cols"><div class="panel"><h3>Activation</h3>
-    <p>${c.actif ? (enLigne ? '🟢 En ligne : les clients peuvent commander' : '🟠 Activé mais relais injoignable' + (Q.sync.erreur ? ' : ' + esc(Q.sync.erreur) : '')) : '⚪ Désactivé : les clients voient seulement la carte'}</p>
+    <p>${c.actif ? (enLigne ? '🟢 En ligne : les clients peuvent commander' + (Q.sync.secours ? ' (par le relais de secours)' : '') : '🟠 Activé mais relais injoignable' + (Q.sync.erreur ? ' : ' + esc(Q.sync.erreur) : '')) : '⚪ Désactivé : les clients voient seulement la carte'}</p>
     <label class="chk"><input type="checkbox" ${c.actif ? 'checked' : ''} onchange="adm.qrCfg.actif=this.checked"> Accepter les commandes des clients</label>
     <label class="chk"><input type="checkbox" ${c.testCocktail ? 'checked' : ''} onchange="adm.qrCfg.testCocktail=this.checked"> Test cocktail signature à la validation du panier</label>
     ${Q.testCocktail?.some(g => g.paniers) ? `<div class="panel"><h3>Test cocktail signature</h3><table class="l"><tr><th>Groupe</th><th>Paniers</th><th>Commandes acceptées</th><th>Avec cocktail</th><th>Panier moyen accepté</th></tr>${Q.testCocktail.map(g => `<tr><td>${g.groupe === 'cocktail' ? 'Suggestion cocktail' : 'Témoin'}</td><td>${g.paniers}</td><td>${g.commandes}</td><td>${g.cocktails}</td><td>${g.commandes ? da(Math.round(g.net / g.commandes)) : '—'}</td></tr>`).join('')}</table></div>` : ''}
@@ -1120,7 +1138,7 @@ const A = window.A = {
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" onclick="A.close()">Annuler</button><button class="btn dark" onclick="A.codeEnregistrer('${jsq(id)}')">Enregistrer</button></div>`);
   },
   codeNouveau() {
-    const postes = ['serveur', 'maitre', 'caissier', 'cuisine'];
+    const postes = ['serveur', 'maitre', 'caissier', 'cuisine'].filter(r => r !== 'caissier' || ['caissier', 'admin'].includes(S.etat.user.role));
     modal(mh('Nouvel employé') + `<div class="field"><label>Prénom</label><input id="cd-nom" type="text" autocomplete="off"></div>
       <div class="field"><label>Poste</label><select id="cd-role">${postes.map(r => `<option value="${r}">${ROLE[r]}</option>`).join('')}</select></div>
       <div class="field"><label>Code (4 à 6 chiffres)</label><input id="cd-pin" type="number" inputmode="numeric" autocomplete="off"></div>
@@ -1395,16 +1413,19 @@ const A = window.A = {
         <div class="mf"><button class="btn" onclick="A.close()">Retour</button><button class="btn ok big" onclick="A.ego()" ${okValider() ? '' : 'disabled'}>Valider${st.mode === 'offert' ? ' l’offert' : ''}</button></div>`, true);
       npv.pay = st.saisie;
     };
-    A.em = m => { st.mode = m; st.saisie = ''; if (m === 'offert') st.pays = []; draw(); };
+    A.em = m => { st.mode = m; st.saisie = ''; st.part = 0; if (m === 'offert') st.pays = []; draw(); };
     A.eb = b => { st.saisie = String(b); draw(); };
     A.es = (v, re) => { st.societe = v; if (re) draw(); else { const b = $('.mf .ok'); if (b) b.disabled = !okValider(); } };
     A.ef = v => { st.reference = v; };
     A.eo = v => { st.motif = v; };
     A.ei = v => { st.imprimer = v; };
-    A.er = () => { st.remise = null; draw(); };
-    A.ediv = k => { st.saisie = String(Math.min(Math.max(reste(), 0), Math.ceil(net() / k))); draw(); };
-    A.eadd = () => { const m = courant(); if (!(m > 0)) return; if (st.mode === 'societe' && !st.societe.trim()) return toast('Nom de la société', true); if (m > reste() && st.mode !== 'especes') return toast('Seules les espèces peuvent dépasser le reste', true); st.pays.push({ mode: st.mode, montant: m, societe: st.societe.trim(), reference: st.reference }); st.saisie = ''; st.reference = ''; draw(); };
-    A.erm = i => { st.pays.splice(i, 1); draw(); };
+    A.er = () => { st.remise = null; st.part = 0; draw(); };
+    // 3.23.7 : `st.part` = part d'une personne après « ÷ N ». Si elle paie sa part en espèces avec un plus gros billet (part 1 217,
+    // billet de 2 000), on n'enregistre que sa part et la monnaie à lui rendre est affichée. Avant, les 2 000 étaient comptés en
+    // entier : la part des suivants devenait fausse (433 au lieu de 1 217) et la monnaie à rendre n'apparaissait jamais.
+    A.ediv = k => { st.part = Math.min(Math.max(reste(), 0), Math.ceil(net() / k)); st.saisie = String(st.part); draw(); };
+    A.eadd = () => { const m = courant(); if (!(m > 0)) return; if (st.mode === 'societe' && !st.societe.trim()) return toast('Nom de la société', true); if (m > reste() && st.mode !== 'especes') return toast('Seules les espèces peuvent dépasser le reste', true); const part = st.mode === 'especes' && st.part > 0 && m > st.part && st.part < reste() ? st.part : 0; st.pays.push({ mode: st.mode, montant: part || m, societe: st.societe.trim(), reference: st.reference }); st.saisie = ''; st.reference = ''; st.part = 0; draw(); if (part) toast('Part de ' + da(part) + ' enregistrée — rendre ' + da(m - part) + ' à ce client', false, 9000); };
+    A.erm = i => { st.pays.splice(i, 1); st.part = 0; draw(); };
     A.erem = () => {
       let type = 'pct', val = '';
       const dr = () => modal(mh('Remise') + `<div class="chips"><button class="chip ${type === 'pct' ? 'on' : ''}" onclick="A.rt('pct')">En %</button><button class="chip ${type === 'da' ? 'on' : ''}" onclick="A.rt('da')">En DA</button></div>
@@ -1413,7 +1434,7 @@ const A = window.A = {
       A.rt = t => { type = t; val = ''; npv.rem = ''; dr(); };
       A.rv = p => { val = String(p); dr(); };
       A.rback = draw;
-      A.rok = () => { st.remise = { type, valeur: +val }; draw(); };
+      A.rok = () => { st.remise = { type, valeur: +val }; st.part = 0; draw(); };
       npv.rem = ''; dr();
     };
     const operationPaiement = {};
@@ -1440,6 +1461,8 @@ const A = window.A = {
   np(id, k) {
     let v = npv[id] || '';
     if (k === '⌫') v = v.slice(0, -1); else if (v.length < 9) v = (v + k).replace(/^0+/, '');
+    // 3.19.2 : à la rase, « 0 » doit pouvoir être tapé (journée sans espèces à retirer) ; sinon « Clôturer » restait grisé
+    if (id === 'rase' && v === '' && /^0+$/.test(k)) v = '0';
     npv[id] = v; window.__np[id](v);
   },
   sortie() {
@@ -1488,11 +1511,14 @@ const A = window.A = {
     const r = S.caisse.resume; if (!r) return;
     const st = { compte: '', completePar: '', commentaire: '', forcer: false };
     const draw = () => {
-      const ec = st.compte === '' ? null : +st.compte - r.aRemettre;
+      const aRetirer = Math.max(0, r.aRemettre), entame = Math.max(0, -r.aRemettre);
+      const ec = st.compte === '' ? null : +st.compte - aRetirer;
       modal(mh('Rase de fin de journée') + `
       ${r.tablesOuvertes ? `<p class="pill bad" style="display:block;padding:10px;border-radius:10px">⚠ Il reste ${r.tablesOuvertes} table(s) ouverte(s) pour ${da(r.montantOuvert)}. Encaissez-les d’abord.</p>` : ''}
       <table class="l"><tr><td>Espèces encaissées</td><td class="r num">${da(r.especes)}</td></tr><tr><td>− Sorties de caisse</td><td class="r num">${da(r.totalSorties)}</td></tr>
-      <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(r.aRemettre)}</b></td></tr>
+      ${r.manquesOuverts ? `<tr><td>− Manques sur additions non complétés (retenue sur la paie)</td><td class="r num">${da(r.manquesOuverts)}</td></tr>` : ''}
+      <tr><td><b>Espèces à retirer (le fond de ${da(r.fondCaisse)} reste dans le tiroir)</b></td><td class="r num"><b>${da(aRetirer)}</b></td></tr>
+      ${entame ? `<tr><td>Espèces du jour insuffisantes : fond de caisse entamé de</td><td class="r num">${da(entame)}</td></tr>` : ''}
       ${r.cheque ? `<tr><td class="muted">Chèques à remettre avec la rase (non comptés dans les espèces)</td><td class="r num muted">${da(r.cheque)}</td></tr>` : ''}
       ${r.tpe ? `<tr><td class="muted">Carte TPE (à vérifier avec le ticket du terminal)</td><td class="r num muted">${da(r.tpe)}</td></tr>` : ''}</table>
       <p class="muted" style="margin-top:12px">Comptez l’argent retiré (sans le fond de caisse) et tapez le montant :</p>
@@ -1563,6 +1589,13 @@ const A = window.A = {
   perso(k, v, tab) { const [du, au] = periode(S.periode); S.du = du; S.au = au; S[k] = v; S.periode = 'perso'; A.atab(tab || 'rapports'); },
   cset(i, k, v) { adm.carte.categories[i][k] = v; },
   pset(i, k, v) { adm.carte.produits[i][k] = v; if (k === 'actif') render(); },
+  // 3.23.7 : une case de prix vidée (ou un prix négatif) était enregistrée à 0 DA sans rien dire : le plat se vendait gratuitement.
+  // Le prix d'avant est remis dans la case, avec un message. Taper 0 reste possible.
+  pprix(i, el) {
+    const txt = String(el.value).trim(), v = Math.round(+txt);
+    if (txt === '' || !Number.isFinite(v) || v < 0) { el.value = adm.carte.produits[i].prix; return toast('Prix non changé : tapez un prix en DA (0 ou plus).', true); }
+    adm.carte.produits[i].prix = v;
+  },
   addCat() { adm.carte.categories.push({ id: 'c' + Date.now(), nom: 'Nouveau groupe', poste: postes()[0][0], couleur: '#efe3cc', suite: 2 }); render(); },
   mvCat(i, d) { const a = adm.carte.categories, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; render(); },
   addProd(cat) { adm.carte.produits.push({ id: 'p' + Date.now(), nom: 'Nouvel article', prix: 0, cat, actif: true, options: [], stock: null }); render(); },
@@ -1577,8 +1610,16 @@ const A = window.A = {
   ptSet(id, k, v) {
     const p = adm.pointages.find(x => x.id === id); if (!p) return;
     const base = new Date(p.in); let ts;
-    if (v === 'maintenant') ts = Date.now(); else { const [h, m] = v.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); ts = d.getTime(); if (k === 'out' && ts < p.in) ts += 864e5; }
-    act(async () => { await api('/api/admin/pointage', { id, in: k === 'in' ? ts : p.in, out: k === 'out' ? ts : p.out }); adm.pointages = null; A.atab('pointage'); toast('Corrigé ✓'); });
+    if (v === 'maintenant') ts = Date.now(); else { const [h, m] = v.split(':').map(Number); const d = new Date(base); d.setHours(h, m, 0, 0); ts = d.getTime(); if (k === 'out' && ts < p.in && !p.arriveeManquante) ts += 864e5; }
+    let tin = k === 'in' ? ts : p.in, tout = k === 'out' ? ts : p.out;
+    // 3.21.2 : « départ seul » (arrivée non pointée, in = out = heure du départ). Départ après minuit : l'arrivée tapée
+    // est la veille (avant : « Le départ est avant l'arrivée », correction impossible). Départ corrigé : l'heure la
+    // plus proche de l'ancienne, et l'arrivée reste « non pointée ».
+    if (p.arriveeManquante && v !== 'maintenant') {
+      if (k === 'in') { if (ts > p.out) tin = ts - 864e5; }
+      else { tout = [ts - 864e5, ts, ts + 864e5].sort((x, y) => Math.abs(x - p.out) - Math.abs(y - p.out))[0]; tin = tout; }
+    }
+    act(async () => { await api('/api/admin/pointage', { id, in: tin, out: tout }); adm.pointages = null; A.atab('pointage'); toast('Corrigé ✓'); });
   },
   planSet(id, i, v) { const P = adm.planning.planning; P[id] = P[id] || [null, null, null, null, null, null, null]; P[id][i] = v.trim() || null; },
   planSave() { act(async () => { await api('/api/admin/planning', { planning: adm.planning.planning }); adm.planning = null; adm.pointages = null; S.planAjout = null; A.atab('pointage'); toast('Planning enregistré ✓'); }); },
@@ -1754,7 +1795,7 @@ Object.assign(A, {
     A.fp = v => { prixL = String(v || '').replace(/[^0-9]/g, ''); const t = document.querySelector('.mh small'); if (t) t.textContent = fmt(prixU()) + ' DA'; const b = document.querySelector('.mf .btn.dark.big'); if (b) { b.disabled = !ok(); if (nouveau) b.textContent = 'Ajouter ' + fmt(prixU() * d.qte) + ' DA'; } };
     A.fl = v => { libre = v; const b = document.querySelector('.mf .btn.dark.big'); if (b && p.id === 'supplement-fixe') b.disabled = !ok(); };
     A.fe = () => { d.emporter = !d.emporter; draw(); };
-    A.fs = s => { d.suite = s === (catDe(p).suite || 0) ? null : s; draw(); };
+    A.fs = s => { d.suite = s === suiteProd(p) ? null : s; draw(); };
     A.fdel = () => { S.draft.splice(i, 1); closeModal(); render(); };
     A.fdup = () => { A.fok(true); };
     A.fok = dup => {
@@ -1782,7 +1823,7 @@ Object.assign(A, {
   recommander(id) {
     const l = cmd().lignes.find(x => x.id === id); if (!l) return;
     const p = prod(l.pid); const opts = (l.opts || []).map(o => { const g = (S.etat.options || []).find(x => x.id === o.g); return g ? { g: g.id, i: g.choix.findIndex(ch => ch.nom === o.nom) } : null; }).filter(o => o && o.i >= 0);
-    const d = { pid: l.pid, qte: 1, note: l.note || '', opts, suite: l.suite === (catDe(p).suite || 0) ? null : l.suite, emporter: !!l.emporter };
+    const d = { pid: l.pid, qte: 1, note: l.note || '', opts, suite: l.suite === suiteProd(p) ? null : l.suite, emporter: !!l.emporter };
     // 3.11.1 : article à prix libre (gâteau d'anniversaire) : on reprend le prix tapé la première fois (sinon 0 DA et envoi refusé)
     if (estLibre(p)) d.prix = Math.max(0, (+l.prix || 0) - optsDe(d).reduce((s, o) => s + o.prix, 0));
     S.draft.push(d);

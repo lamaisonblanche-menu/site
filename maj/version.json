@@ -1,11 +1,11 @@
 {
- "version": "3.23.1",
- "date": "2026-12-21T15:56:16.850Z",
- "notes": "Rase automatique, supplément 500 DA, pointage et verrouillage",
+ "version": "3.23.7",
+ "date": "2026-12-25T03:14:22.950Z",
+ "notes": "Partage de l'addition : part payée avec un gros billet, monnaie affichée ; table entièrement offerte article par article ; prix vidé non enregistré à 0 ; corrections du 12 au 23/12",
  "fichiers": [
   {
    "chemin": "VERSION",
-   "sha256": "947ca8bdf5cec21d543a67385489ef90438a02cd83dc068bc1d7f56345db6ca7"
+   "sha256": "675b352680768c7e08c2412923303c0579852188c444d1bfc3c593b5fcaf1017"
   },
   {
    "chemin": "impression-usb.ps1",
@@ -17,7 +17,7 @@
   },
   {
    "chemin": "public/app.js",
-   "sha256": "971cf426d6175e6074a41d2acbd965d2abf9e23f014ddef4007d85c7107057fd"
+   "sha256": "cabc87895e9d2a8a1f5fb314fdaa763978eef5a7dd45b27f2948c90c549bed2f"
   },
   {
    "chemin": "public/index.html",
@@ -49,7 +49,7 @@
   },
   {
    "chemin": "qr.js",
-   "sha256": "a0f4e28a1cb2e90be1a60d596254bbc3147e02cf76fc72001e13a441d56d0184"
+   "sha256": "a8310f394cd0fd0ee397133d0eea178189eabc9f9e6d2ee0b72d1978b2ebb428"
   },
   {
    "chemin": "seed-menu.json",
@@ -57,7 +57,7 @@
   },
   {
    "chemin": "server.js",
-   "sha256": "0a9b7fb4b82cabf73f0e8059ac5c897654698866b26364835a4cc8853b007849"
+   "sha256": "04c398e47906d159ff6f0f25e51c1cb9c48b50a3762784d8cc268505286bd852"
   },
   {
    "chemin": "suivi.js",
