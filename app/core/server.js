@@ -2600,6 +2600,10 @@ const routes = {
     const tablePatron = estTablePatron(c);
     if (tablePatron) { remise = 0; b.paiements = [{ mode: 'offert', montant: 0 }]; b.motif = 'Table ' + db.config.tablePatron + ' offerte'; }
     // paiements : un seul mode, ou plusieurs (ex. une partie en espèces, le reste par carte)
+    // 3.23.7 : table dont tous les articles ont été offerts un par un (rien à payer) : l'écran n'envoie aucun paiement.
+    // Avant : « Mode de paiement inconnu » depuis la fenêtre complète, ou ticket rangé en « Plusieurs modes ». Maintenant : ticket à 0 DA.
+    const rienAPayer = !tablePatron && total - remise === 0 && !(Array.isArray(b.paiements) && b.paiements.some(p => p && p.mode === 'offert')) && b.mode !== 'offert';
+    if (rienAPayer && !(Array.isArray(b.paiements) && b.paiements.length) && !b.mode) b.paiements = [{ mode: 'especes', montant: 0 }];
     let pays = Array.isArray(b.paiements) && b.paiements.length ? b.paiements : [{ mode: b.mode, montant: b.mode === 'especes' ? (+b.recu || 0) : null, societe: b.societe, reference: b.reference }];
     pays = pays.map(p => ({ mode: p.mode, montant: Math.round(+p.montant || 0), societe: String(p.societe || '').trim(), reference: String(p.reference || '').trim().slice(0, 40) }));
     if (pays.some(p => !Number.isSafeInteger(p.montant) || p.montant < 0)) E('Montant de paiement invalide');
@@ -2622,7 +2626,7 @@ const routes = {
     const paiements = [];
     for (const p of pays.slice().reverse()) { let m = p.montant; if (p.mode === 'especes' && aDeduire > 0) { const k = Math.min(m, aDeduire); m -= k; aDeduire -= k; } if (m > 0 || offert) paiements.unshift({ ...p, montant: offert ? 0 : m }); }
     const modes = [...new Set(paiements.map(p => p.mode))];
-    const mode = modes.length === 1 ? modes[0] : 'mixte';
+    const mode = modes.length === 1 ? modes[0] : modes.length ? 'mixte' : 'especes';
     // Toutes les validations sont passées : appliquer les séparations seulement maintenant.
     const lignes = [];
     for (const { ligne, qte } of selections) {

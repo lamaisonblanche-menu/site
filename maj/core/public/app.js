@@ -818,7 +818,7 @@ function admCarte() {
     <select onchange="A.cset(${ci},'suite',+this.value)" class="hsel">${SUITES.slice(0, 4).map((n, i) => `<option value="${i}" ${(k.suite || 0) === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <button class="btn sm" onclick="A.addProd('${k.id}')">+ Article</button><button class="btn sm ghost" onclick="A.mvCat(${ci},-1)">↑</button><button class="btn sm ghost" onclick="A.mvCat(${ci},1)">↓</button></h3>
     <table class="l"><tr><th>Article</th><th style="width:120px">Prix (DA)</th><th>Options</th><th style="width:90px">Stock</th><th style="width:70px">Visible</th><th style="width:50px"></th></tr>
-    ${C.produits.map((p, pi) => p.cat !== k.id ? '' : `<tr class="${p.actif ? '' : 'x'}"><td><input value="${esc(p.nom)}" onchange="A.pset(${pi},'nom',this.value)"></td><td><input type="number" inputmode="numeric" value="${p.prix}" onchange="A.pset(${pi},'prix',+this.value)"></td>
+    ${C.produits.map((p, pi) => p.cat !== k.id ? '' : `<tr class="${p.actif ? '' : 'x'}"><td><input value="${esc(p.nom)}" onchange="A.pset(${pi},'nom',this.value)"></td><td><input type="number" inputmode="numeric" value="${p.prix}" onchange="A.pprix(${pi},this)"></td>
       <td>${C.options.map(g => `<button class="chip sm ${(p.options || []).includes(g.id) ? 'on' : ''}" onclick="A.popt(${pi},'${g.id}')">${esc(g.nom)}</button>`).join(' ')}</td>
       <td><input type="number" min="0" placeholder="∞" value="${p.stock == null ? '' : p.stock}" onchange="A.pset(${pi},'stock',this.value===''?null:+this.value)"></td>
       <td><input type="checkbox" style="width:26px;height:26px" ${p.actif ? 'checked' : ''} onchange="A.pset(${pi},'actif',this.checked)"></td><td><button class="btn sm ghost" onclick="A.delProd(${pi})">✕</button></td></tr>`).join('')}</table></div>`).join('')}
@@ -1413,16 +1413,19 @@ const A = window.A = {
         <div class="mf"><button class="btn" onclick="A.close()">Retour</button><button class="btn ok big" onclick="A.ego()" ${okValider() ? '' : 'disabled'}>Valider${st.mode === 'offert' ? ' l’offert' : ''}</button></div>`, true);
       npv.pay = st.saisie;
     };
-    A.em = m => { st.mode = m; st.saisie = ''; if (m === 'offert') st.pays = []; draw(); };
+    A.em = m => { st.mode = m; st.saisie = ''; st.part = 0; if (m === 'offert') st.pays = []; draw(); };
     A.eb = b => { st.saisie = String(b); draw(); };
     A.es = (v, re) => { st.societe = v; if (re) draw(); else { const b = $('.mf .ok'); if (b) b.disabled = !okValider(); } };
     A.ef = v => { st.reference = v; };
     A.eo = v => { st.motif = v; };
     A.ei = v => { st.imprimer = v; };
-    A.er = () => { st.remise = null; draw(); };
-    A.ediv = k => { st.saisie = String(Math.min(Math.max(reste(), 0), Math.ceil(net() / k))); draw(); };
-    A.eadd = () => { const m = courant(); if (!(m > 0)) return; if (st.mode === 'societe' && !st.societe.trim()) return toast('Nom de la société', true); if (m > reste() && st.mode !== 'especes') return toast('Seules les espèces peuvent dépasser le reste', true); st.pays.push({ mode: st.mode, montant: m, societe: st.societe.trim(), reference: st.reference }); st.saisie = ''; st.reference = ''; draw(); };
-    A.erm = i => { st.pays.splice(i, 1); draw(); };
+    A.er = () => { st.remise = null; st.part = 0; draw(); };
+    // 3.23.7 : `st.part` = part d'une personne après « ÷ N ». Si elle paie sa part en espèces avec un plus gros billet (part 1 217,
+    // billet de 2 000), on n'enregistre que sa part et la monnaie à lui rendre est affichée. Avant, les 2 000 étaient comptés en
+    // entier : la part des suivants devenait fausse (433 au lieu de 1 217) et la monnaie à rendre n'apparaissait jamais.
+    A.ediv = k => { st.part = Math.min(Math.max(reste(), 0), Math.ceil(net() / k)); st.saisie = String(st.part); draw(); };
+    A.eadd = () => { const m = courant(); if (!(m > 0)) return; if (st.mode === 'societe' && !st.societe.trim()) return toast('Nom de la société', true); if (m > reste() && st.mode !== 'especes') return toast('Seules les espèces peuvent dépasser le reste', true); const part = st.mode === 'especes' && st.part > 0 && m > st.part && st.part < reste() ? st.part : 0; st.pays.push({ mode: st.mode, montant: part || m, societe: st.societe.trim(), reference: st.reference }); st.saisie = ''; st.reference = ''; st.part = 0; draw(); if (part) toast('Part de ' + da(part) + ' enregistrée — rendre ' + da(m - part) + ' à ce client', false, 9000); };
+    A.erm = i => { st.pays.splice(i, 1); st.part = 0; draw(); };
     A.erem = () => {
       let type = 'pct', val = '';
       const dr = () => modal(mh('Remise') + `<div class="chips"><button class="chip ${type === 'pct' ? 'on' : ''}" onclick="A.rt('pct')">En %</button><button class="chip ${type === 'da' ? 'on' : ''}" onclick="A.rt('da')">En DA</button></div>
@@ -1431,7 +1434,7 @@ const A = window.A = {
       A.rt = t => { type = t; val = ''; npv.rem = ''; dr(); };
       A.rv = p => { val = String(p); dr(); };
       A.rback = draw;
-      A.rok = () => { st.remise = { type, valeur: +val }; draw(); };
+      A.rok = () => { st.remise = { type, valeur: +val }; st.part = 0; draw(); };
       npv.rem = ''; dr();
     };
     const operationPaiement = {};
@@ -1586,6 +1589,13 @@ const A = window.A = {
   perso(k, v, tab) { const [du, au] = periode(S.periode); S.du = du; S.au = au; S[k] = v; S.periode = 'perso'; A.atab(tab || 'rapports'); },
   cset(i, k, v) { adm.carte.categories[i][k] = v; },
   pset(i, k, v) { adm.carte.produits[i][k] = v; if (k === 'actif') render(); },
+  // 3.23.7 : une case de prix vidée (ou un prix négatif) était enregistrée à 0 DA sans rien dire : le plat se vendait gratuitement.
+  // Le prix d'avant est remis dans la case, avec un message. Taper 0 reste possible.
+  pprix(i, el) {
+    const txt = String(el.value).trim(), v = Math.round(+txt);
+    if (txt === '' || !Number.isFinite(v) || v < 0) { el.value = adm.carte.produits[i].prix; return toast('Prix non changé : tapez un prix en DA (0 ou plus).', true); }
+    adm.carte.produits[i].prix = v;
+  },
   addCat() { adm.carte.categories.push({ id: 'c' + Date.now(), nom: 'Nouveau groupe', poste: postes()[0][0], couleur: '#efe3cc', suite: 2 }); render(); },
   mvCat(i, d) { const a = adm.carte.categories, j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; render(); },
   addProd(cat) { adm.carte.produits.push({ id: 'p' + Date.now(), nom: 'Nouvel article', prix: 0, cat, actif: true, options: [], stock: null }); render(); },

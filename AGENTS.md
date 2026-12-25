@@ -679,3 +679,17 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
   la fenêtre de rase. Même règle pour la rase automatique. Avant : compter 0 affichait un excédent qui n'existait pas (rapport Z, mail, appli de
   gestion : `theorique` vaut maintenant 0 dans ce cas, plus un nombre négatif). Rase ordinaire : calcul strictement inchangé.
 - Test : `app/tests/analyse-3.23.6.test.js`. La 3.23.5 n'a jamais été publiée (même PR).
+
+### 3.23.7 (25/12/2026, Claude) — analyse quotidienne (branche `analyse/2026-12-25`, PR à valider par Manil ; contient la 3.23.6 de la PR #53)
+- Encaissement, « Partager ÷ N » (`A.ediv` / `A.eadd`, champ d'écran `st.part`) : une part payée en espèces avec un plus gros billet
+  (part 1 217, billet de 2 000) est enregistrée pour le montant de la part, et la monnaie à rendre à ce client s'affiche 9 s. Avant, le billet
+  entier était compté : la part des suivants était fausse (433 au lieu de 1 217) et la monnaie n'apparaissait jamais. Dernière part : inchangé
+  (« À rendre » habituel). Le total encaissé était juste avant comme après.
+- `POST /api/commande/encaisser` : table dont tous les articles ont été offerts un par un (0 DA à payer) → `paiements: []` accepté
+  (`rienAPayer`), ticket à 0 DA en mode `especes` sans paiement. Avant : « Mode de paiement inconnu » depuis la fenêtre complète, ou ticket rangé
+  en « Plusieurs modes » (`mixte`). Une table payante sans paiement reste refusée.
+- Gestion → Carte (`A.pprix`) : une case de prix vidée ou négative n'est plus enregistrée à 0 DA ; l'ancien prix revient avec un message. 0 reste possible.
+- Test : `app/tests/analyse-3.23.7.test.js`.
+- Vu, non changé : un article SUPPRIMÉ de la carte alors qu'il est encore sur une table ouverte → son bon d'annulation ou de réclame part en
+  cuisine (repli de `posteDe`), même si son groupe sortait au comptoir (désactiver l'article plutôt que le supprimer) ; `viewKds` n'est plus appelé
+  depuis la 3.17.0 (code mort) ; pendant un « Envoyer » qui n'obtient pas de réponse (réseau coupé), la veille de 30 s attend la fin de la demande.
