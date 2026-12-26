@@ -478,3 +478,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Bug : une réponse du relais coupée en plein milieu (coupure internet) laissait la promesse de `appeler()` en suspens ; `etatSync.busy` restait à true et la caisse ne se resynchronisait plus jusqu'au redémarrage (vu au restaurant du 16 au 19/12 puis le 19/12). Corrigé : délai total de 10 s par appel, fin unique, `busy` jamais bloqué plus de 60 s.
 - Relais de secours hors Cloudflare : si `config.qr.relais` (workers.dev) ne répond pas, la caisse passe par `https://lamaisonblanche-menugithubio.vercel.app` (vercel.json du dépôt du menu renvoie `/caisse/*` vers le Worker : même relais, même clé). Retour au principal tenté toutes les 5 min. `config.qr.relaisSecours` permet de changer ou vider (`''`) le secours. État dans Gestion → Commandes QR (`sync.relais`, `sync.secours`) et Diagnostic.
 - Test : `node tests-qr/secours-e2e.js` (7 contrôles) en plus de `tests-qr/qr-e2e.js`.
+
+### 3.23.2 (26/12/2026) : Menu de Noël
+- Migration `db.noel3232` : `noel-entrecote-verte` renommée « Entrecôte sauce verte & frites (frites resservies 2 fois) » (seulement si le nom contient encore « volonté »), comme sur le menu QR et le site.

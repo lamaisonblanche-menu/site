@@ -598,6 +598,17 @@ if (!db.noel3230) {
   db.noel3230 = true;
   setTimeout(() => saveNow(), 0);
 }
+// 3.23.2 (demande de Manil, 26/12/2026) : entrecôte du Menu de Noël, frites resservies 2 fois (plus « à volonté »), comme sur le menu et le site.
+if (!db.noel3232) {
+  const p = db.produits.find(x => x.id === 'noel-entrecote-verte');
+  if (p && /volont/i.test(p.nom)) {
+    const avant = p.nom;
+    p.nom = 'Entrecôte sauce verte & frites (frites resservies 2 fois)';
+    db.journal.push({ ts: Date.now(), user: '-', action: 'Menu de Noël renommé (3.23.2)', detail: avant + ' → ' + p.nom });
+  }
+  db.noel3232 = true;
+  setTimeout(() => saveNow(), 0);
+}
 // 3.21.0 (demande de Manil : « corrige tout ») : réparation des pointages décalés par le bug corrigé en 3.20.0.
 // Signature du bug : un pointage dont l'arrivée et le départ sont sur deux journées de service différentes
 // (ex. « arrivée 06/12 17:05 → départ 07/12 09:12 ») : l'« arrivée » était en fait le DÉPART du soir et le « départ »
