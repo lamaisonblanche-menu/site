@@ -69,6 +69,8 @@ POST = {
     "/api/demande/abandonner": M.delete_draft,
     "/api/demande/decision": M.review_request,
     "/api/demande/cloturer": M.close_request,
+    "/api/argent-remis": M.give_cash,
+    "/api/argent-remis/annuler": M.cancel_cash,
     "/api/paiement": M.confirm_payment,
     "/api/paiement/annuler": M.cancel_payment,
     "/api/inventaire": M.save_inventory,
@@ -184,6 +186,7 @@ def get_routes(c, u, path, q):
             r["total"] = val(c, "SELECT COALESCE(SUM(requested),0) FROM payment_request_lines WHERE request_id=?", (r["id"],))
             r["approved_total"] = val(c, "SELECT COALESCE(SUM(approved),0) FROM payment_request_lines WHERE request_id=?", (r["id"],))
             r["paid_total"] = val(c, "SELECT COALESCE(SUM(p.amount),0) FROM payments p LEFT JOIN payment_cancellations x ON x.payment_id=p.id WHERE x.payment_id IS NULL AND p.request_id=?", (r["id"],))
+            r["handed_total"] = M.handed(c, r["id"])
             r["nb"] = val(c, "SELECT COUNT(*) FROM payment_request_lines WHERE request_id=?", (r["id"],))
         return out
     m = re.fullmatch(r"/api/demande/(\d+)", path)

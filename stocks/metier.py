@@ -660,6 +660,8 @@ def cancel_invoice(c, u, d):
     inv = one(c, "SELECT * FROM invoices WHERE id=?", (iid,))
     if not inv or inv["status"] != "active": raise Err("Facture introuvable ou déjà annulée", 409)
     if paid(c, iid): raise Err("Impossible : cette facture a déjà été payée par la direction", 409, "deja_payee")
+    if any(handed(c, x["id"]) for x in rows(c, f"SELECT r.id FROM payment_request_lines l JOIN payment_requests r ON r.id=l.request_id WHERE l.invoice_id=? AND r.status IN {OPEN_REQUEST + ('payee',)}", (iid,))):
+        raise Err("Impossible : la direction a déjà remis l'argent pour payer cette facture", 409, "deja_payee")
     for l in rows(c, f"SELECT l.id,l.request_id FROM payment_request_lines l JOIN payment_requests r ON r.id=l.request_id WHERE l.invoice_id=? AND r.status IN {OPEN_REQUEST}", (iid,)):
         c.execute("DELETE FROM payment_request_lines WHERE id=?", (l["id"],))
         if not val(c, "SELECT COUNT(*) FROM payment_request_lines WHERE request_id=?", (l["request_id"],)):
@@ -746,8 +748,8 @@ def save_request(c, u, d):
     if rid:
         r = one(c, "SELECT * FROM payment_requests WHERE id=?", (rid,))
         if not r: raise Err("Demande inconnue", 404)
-        if r["status"] not in ("brouillon", "a_corriger", "soumise", "approuvee", "refusee") or request_paid(c, rid):
-            raise Err("La direction a déjà payé une partie de cette demande : elle n'est plus modifiable", 409)
+        if r["status"] not in ("brouillon", "a_corriger", "soumise", "approuvee", "refusee") or request_paid(c, rid) or handed(c, rid):
+            raise Err("La direction a déjà sorti de l'argent pour cette demande : elle n'est plus modifiable", 409, "deja_payee")
         lines = request_lines_input(c, d, rid, r["week_start"])
         c.execute("DELETE FROM payment_request_lines WHERE request_id=?", (rid,))
         c.execute("UPDATE payment_requests SET note=? WHERE id=?", (text(d, "note", 1000, False), rid))
@@ -772,7 +774,7 @@ def submit_request(c, u, d):
     need(u, "magasinier")
     rid = intid(d, "request_id")
     r = one(c, "SELECT * FROM payment_requests WHERE id=?", (rid,))
-    if not r or r["status"] not in ("brouillon", "a_corriger", "soumise", "approuvee", "refusee") or request_paid(c, rid):
+    if not r or r["status"] not in ("brouillon", "a_corriger", "soumise", "approuvee", "refusee") or request_paid(c, rid) or handed(c, rid):
         raise Err("Cette demande ne peut plus être soumise (déjà payée ou clôturée)", 409)
     for l in rows(c, "SELECT * FROM payment_request_lines WHERE request_id=?", (rid,)):
         dv = due(c, l["invoice_id"])
@@ -789,6 +791,42 @@ def request_paid(c, rid):
     return val(c, "SELECT COUNT(*) FROM payments p LEFT JOIN payment_cancellations x ON x.payment_id=p.id WHERE x.payment_id IS NULL AND p.request_id=?", (rid,))
 
 
+def handed(c, rid):
+    """Argent remis au magasinier pour cette demande (remises non annulées)."""
+    return val(c, "SELECT COALESCE(SUM(h.amount),0) FROM cash_handouts h LEFT JOIN cash_handout_cancellations x ON x.handout_id=h.id WHERE x.handout_id IS NULL AND h.request_id=?", (rid,))
+
+
+def give_cash(c, u, d):
+    """v1.14.0 : la direction note l'argent (espèces) donné au magasinier pour payer une demande approuvée.
+    Ce n'est pas un paiement : la dette ne baisse que lorsque le paiement de chaque facture est confirmé."""
+    need(u, "direction")
+    ex = existing(c, "cash_handouts", uid(d))
+    if ex: return ex
+    rid = intid(d, "request_id", "Demande")
+    r = one(c, "SELECT * FROM payment_requests WHERE id=?", (rid,))
+    if not r: raise Err("Demande inconnue", 404)
+    if r["status"] not in ("approuvee", "partiellement_payee", "payee"): raise Err("Approuvez d'abord la demande avant de remettre l'argent", 409, "non_approuvee")
+    amount = money(d.get("amount"), "Montant remis")
+    given_on = day(d, "given_on", "Date de la remise", default=date.today().isoformat())
+    if given_on > date.today().isoformat(): raise Err("La date de la remise ne peut pas être dans le futur")
+    c.execute("INSERT INTO cash_handouts(request_id,amount,given_on,note,created_by,created_at,client_uid) VALUES(?,?,?,?,?,?,?)",
+              (rid, amount, given_on, text(d, "note", 300, False), u["id"], now(), uid(d)))
+    hid = val(c, "SELECT last_insert_rowid()")
+    audit(c, u["id"], "argent_remis", "handout", hid, {"request": r["number"], "amount": amount, "given_on": given_on})
+    return {"id": hid, "total": handed(c, rid)}
+
+
+def cancel_cash(c, u, d):
+    need(u, "direction")
+    hid = intid(d, "handout_id"); reason = text(d, "reason", 300, False, "Motif")
+    h = one(c, "SELECT * FROM cash_handouts WHERE id=?", (hid,))
+    if not h: raise Err("Remise inconnue", 404)
+    if one(c, "SELECT 1 FROM cash_handout_cancellations WHERE handout_id=?", (hid,)): raise Err("Remise déjà annulée", 409)
+    c.execute("INSERT INTO cash_handout_cancellations(handout_id,reason,user_id,at) VALUES(?,?,?,?)", (hid, reason, u["id"], now()))
+    audit(c, u["id"], "argent_remis_annule", "handout", hid, {"reason": reason, "amount": h["amount"]})
+    return {"ok": True}
+
+
 def delete_draft(c, u, d):
     """Annuler une demande (magasinier) : possible à toute étape tant que la direction n'a rien payé."""
     need(u, "magasinier")
@@ -796,6 +834,7 @@ def delete_draft(c, u, d):
     r = one(c, "SELECT * FROM payment_requests WHERE id=?", (rid,))
     if not r or r["status"] in ("payee", "cloturee"): raise Err("Demande introuvable ou déjà clôturée", 409)
     if request_paid(c, rid): raise Err("Impossible : la direction a déjà payé une partie de cette demande", 409, "deja_payee")
+    if handed(c, rid): raise Err("Impossible : la direction a déjà remis l'argent de cette demande", 409, "deja_payee")
     c.execute("DELETE FROM payment_request_lines WHERE request_id=?", (rid,))
     c.execute("UPDATE payment_requests SET status='cloturee',closed_at=?,review_comment=COALESCE(review_comment,'')||' Annulée par le magasinier.' WHERE id=?", (now(), rid))
     audit(c, u["id"], "brouillon_abandonne", "request", rid)
@@ -908,6 +947,11 @@ def request_detail(c, rid):
     r["payments"] = rows(c, """SELECT p.*,i.number invoice_number,s.name supplier,u.display_name by_name,x.reason cancel_reason,x.at cancelled_at
                               FROM payments p JOIN invoices i ON i.id=p.invoice_id JOIN suppliers s ON s.id=i.supplier_id JOIN users u ON u.id=p.confirmed_by
                               LEFT JOIN payment_cancellations x ON x.payment_id=p.id WHERE p.request_id=? ORDER BY p.id""", (rid,))
+    r["handouts"] = rows(c, """SELECT h.*,u.display_name by_name,x.at cancelled_at,x.reason cancel_reason FROM cash_handouts h JOIN users u ON u.id=h.created_by
+                              LEFT JOIN cash_handout_cancellations x ON x.handout_id=h.id WHERE h.request_id=? ORDER BY h.id""", (rid,))
+    r["total_handed"] = handed(c, rid)
+    r["total_paid_cash"] = sum(p["amount"] for p in r["payments"] if p["mode"] == "especes" and not p["cancelled_at"])
+    r["cash_left"] = r["total_handed"] - r["total_paid_cash"]
     r["history"] = rows(c, "SELECT h.revision,h.event,h.at,u.display_name who FROM payment_request_revisions h JOIN users u ON u.id=h.user_id WHERE request_id=? ORDER BY h.id", (rid,))
     r["total_requested"] = sum(l["requested"] for l in r["lines"])
     r["total_approved"] = sum(l["approved"] or 0 for l in r["lines"]) if r["status"] not in ("brouillon", "soumise", "a_corriger", "refusee") else None

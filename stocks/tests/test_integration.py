@@ -273,6 +273,44 @@ class T2Paiements(Base):
         rid = self.ok(self.m("demande", {"lines": [{"invoice_id": inv}, {"invoice_id": d2["id"]}], "submit": True, "client_uid": U()}))["id"]
         self.assertEqual(self.m(f"demande/{rid}")["total_requested"], 1450000)
 
+    def test_07_argent_remis_au_magasinier(self):
+        s = self.supplier("Remise SARL")
+        a = self.invoice(s, "RM-1", "10000"); b = self.invoice(s, "RM-2", "5000")
+        rid = self.ok(self.m("demande", {"client_uid": U(), "lines": [{"invoice_id": a}, {"invoice_id": b}], "submit": True}))["id"]
+        self.assertIn("erreur", self.d("argent-remis", {"request_id": rid, "amount": "15000"}))  # pas encore approuvée
+        self.ok(self.d("demande/decision", {"request_id": rid, "action": "approuver"}))
+        self.assertIn("erreur", self.m("argent-remis", {"request_id": rid, "amount": "15000"}))  # direction seulement
+        for bad in ("0", "-5", "abc"): self.assertIn("erreur", self.d("argent-remis", {"request_id": rid, "amount": bad}))
+        cu = U(); h = self.ok(self.d("argent-remis", {"client_uid": cu, "request_id": rid, "amount": "12000"}))["id"]
+        self.d("argent-remis", {"client_uid": cu, "request_id": rid, "amount": "12000"})  # double clic : une seule remise
+        r = self.m(f"demande/{rid}")
+        self.assertEqual((r["total_handed"], r["cash_left"], r["total_paid"], r["status"]), (1200000, 1200000, 0, "approuvee"))
+        # argent sorti : le magasinier ne peut plus annuler ni modifier
+        self.assertIn("erreur", self.m("demande/abandonner", {"request_id": rid}))
+        self.assertIn("erreur", self.m("demande", {"id": rid, "lines": [{"invoice_id": a}]}))
+        self.assertIn("erreur", self.m("demande/soumettre", {"request_id": rid}))
+        self.assertIn("erreur", self.m("facture/annuler", {"invoice_id": a}))
+        self.ok(self.d("paiement", {"client_uid": U(), "request_id": rid, "invoice_id": a, "amount": "10000", "mode": "especes"}))
+        self.ok(self.d("paiement", {"client_uid": U(), "request_id": rid, "invoice_id": b, "amount": "5000", "mode": "cheque", "reference": "77"}))
+        r = self.d(f"demande/{rid}")
+        self.assertEqual((r["cash_left"], r["status"]), (200000, "payee"))  # le chèque ne sort pas de l'argent remis
+        self.ok(self.d("argent-remis", {"client_uid": U(), "request_id": rid, "amount": "500"}))  # noté après coup
+        self.assertIn("erreur", self.m("argent-remis/annuler", {"handout_id": h}))
+        self.ok(self.d("argent-remis/annuler", {"handout_id": h}))
+        self.assertIn("erreur", self.d("argent-remis/annuler", {"handout_id": h}))
+        self.assertEqual(self.d(f"demande/{rid}")["total_handed"], 50000)
+        self.assertEqual([x["handed_total"] for x in self.d("demandes") if x["id"] == rid], [50000])
+        self.assertIn(b"Argent remis au magasinier", call(self.port, f"doc/demande/{rid}", None, self.dir, raw=True)[1])
+
+    def test_08_avoir_ne_contourne_pas_argent_remis(self):
+        s = self.supplier("Avoir Remise"); a = self.invoice(s, "AR-1", "3000")
+        rid = self.ok(self.m("demande", {"client_uid": U(), "lines": [{"invoice_id": a}], "submit": True}))["id"]
+        self.ok(self.d("demande/decision", {"request_id": rid, "action": "approuver"}))
+        self.ok(self.d("argent-remis", {"client_uid": U(), "request_id": rid, "amount": "3000"}))
+        self.ok(self.m("avoir", {"client_uid": U(), "invoice_id": a, "number": "AV-9", "amount": "3000", "doc_date": date.today().isoformat(), "reason": "test"}))
+        self.assertEqual(self.d(f"demande/{rid}")["status"], "payee")
+        self.assertIn("erreur", self.m("facture/annuler", {"invoice_id": a}))
+
     def test_02_anciens_soldes_et_verrou(self):
         s = self.supplier("Grossiste 2")
         old = self.invoice(s, "F-OLD", 3000, (date.today() - timedelta(days=20)).isoformat())

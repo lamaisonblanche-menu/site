@@ -100,6 +100,15 @@ def doc_request(c, rid):
                       f"<td>{E(p['reference'])}</td><td>{E(p['by_name'])}</td><td class=r>{DA(p['amount'])}</td></tr>")
             if p["cancel_reason"]: html_ += f"<tr><td colspan=7 class=warn>Paiement annulé le {fr_date(p['cancelled_at'])} : {E(p['cancel_reason'])}</td></tr>"
         html_ += "</table>"
+    if r["handouts"]:
+        html_ += "<h2>Argent remis au magasinier (espèces)</h2><table><tr><th>Date</th><th>Remis par</th><th>Note</th><th class=r>Montant</th></tr>"
+        for h in r["handouts"]:
+            cl = ' class="cancel"' if h["cancelled_at"] else ""
+            html_ += f"<tr{cl}><td>{fr_date(h['given_on'])}</td><td>{E(h['by_name'])}</td><td>{E(h['note'])}</td><td class=r>{DA(h['amount'])}</td></tr>"
+            if h["cancelled_at"]: html_ += f"<tr><td colspan=4 class=warn>Remise annulée le {fr_date(h['cancelled_at'])}{' : ' + E(h['cancel_reason']) if h['cancel_reason'] else ''}</td></tr>"
+        html_ += (f"<tr class=tot><td colspan=3>TOTAL REMIS</td><td class=r>{DA(r['total_handed'])}</td></tr></table>"
+                  f"<p>Payé en espèces aux fournisseurs : <b>{DA(r['total_paid_cash'])}</b> · "
+                  + (f"payé de plus que l'argent remis : <b>{DA(-r['cash_left'])}</b></p>" if r["cash_left"] < 0 else f"reste chez le magasinier : <b>{DA(r['cash_left'])}</b></p>"))
     html_ += f"""<div class="sign"><div><b>Préparé et soumis par le magasinier</b>{E(r['author'])}<br>{fr_date(r['submitted_at'])}<br><br>Signature :</div>
 <div><b>Décision de la direction</b>{E(STATUS.get(r['status'], ''))}<br>{E(r.get('reviewer') or '')} {fr_date(r.get('reviewed_at'))}<br><br>Signature :</div></div>"""
     if r["history"]:

@@ -137,3 +137,8 @@ Le prototype a été réécrit (v1.0.0). État, tests et anomalies restantes : `
 - Payé par la direction (`receipts.paye_par='direction'`) : la marchandise entre dans le stock, jamais de facture ni de dette, exclu des « bons sans facture » et du rapprochement ; fournisseur facultatif (fournisseur automatique « Achat direction (sans facture) »).
 - En euros : prix saisis en €, convertis en DA au taux du bon pour le stock (CUMP) ; montants d'origine gardés (`receipts.devise/taux/total_devise`, `receipt_lines.unit_price_devise`, `receipt_misc_lines.amount_devise`). Migration SCHEMA_V4.
 - Rapport : `achats_direction` (« dont … payés par la direction »). Bon PDF : mention direction + montant en €.
+
+## 1.14.0 (28/12/2026, Claude) — argent remis au magasinier (demande de Manil)
+- Demande approuvée (ou déjà payée) : la direction note l'argent en espèces donné au magasinier (« ＋ Argent remis » : montant, date, note), en une ou plusieurs fois, annulable. Tables `cash_handouts` + `cash_handout_cancellations` (SCHEMA_V5, immuables), `M.give_cash` / `M.cancel_cash`, routes `POST /api/argent-remis` et `/annuler` (direction seulement).
+- Ce n'est PAS un paiement : la dette ne baisse qu'à la confirmation du paiement de chaque facture. « Reste chez le magasinier » = remis − paiements en espèces de la demande (`cash_left`).
+- Argent remis = argent sorti : le magasinier ne peut plus annuler/modifier la demande ni annuler ses factures (code `deja_payee`).

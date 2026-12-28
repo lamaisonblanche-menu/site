@@ -4,6 +4,15 @@
 const I18N = (() => {
   const D = {
 "Afficher les désactivés": "عرض المعطّلة",
+"Argent remis": "المال المسلَّم",
+"Argent remis au magasinier": "المال المسلَّم لأمين المخزن",
+"La direction a déjà sorti de l'argent pour cette demande : elle n'est plus modifiable": "الإدارة أخرجت المال لهذا الطلب: لم يعد قابلاً للتعديل",
+"Total remis :": "مجموع المال المسلَّم:",
+"Payé en espèces :": "المدفوع نقدًا:",
+"Reste chez le magasinier :": "الباقي عند أمين المخزن:",
+"Payé de plus que l'argent remis :": "مدفوع أكثر من المال المسلَّم:",
+"Impossible : la direction a déjà remis l'argent de cette demande": "غير ممكن: الإدارة سلّمت مال هذا الطلب",
+"Impossible : la direction a déjà remis l'argent pour payer cette facture": "غير ممكن: الإدارة سلّمت المال لدفع هذه الفاتورة",
 "Date de la facture": "تاريخ الفاتورة",
 "Sous le seuil": "تحت الحد",
 "Toutes": "الكل",

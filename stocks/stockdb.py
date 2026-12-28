@@ -191,7 +191,19 @@ ALTER TABLE receipt_lines ADD COLUMN unit_price_devise INTEGER;
 ALTER TABLE receipt_misc_lines ADD COLUMN amount_devise INTEGER;
 """  # v1.10.0 : achat payé par la direction (sans facture), en dinars ou en euros
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
+SCHEMA_V5 = """
+CREATE TABLE cash_handouts(
+  id INTEGER PRIMARY KEY, request_id INTEGER NOT NULL REFERENCES payment_requests(id), amount INTEGER NOT NULL CHECK(amount>0),
+  given_on TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL,
+  client_uid TEXT UNIQUE);
+CREATE INDEX handout_request ON cash_handouts(request_id);
+CREATE TABLE cash_handout_cancellations(
+  handout_id INTEGER PRIMARY KEY REFERENCES cash_handouts(id), reason TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+CREATE TRIGGER no_upd_handout BEFORE UPDATE ON cash_handouts BEGIN SELECT RAISE(ABORT,'Remise immuable'); END;
+CREATE TRIGGER no_del_handout BEFORE DELETE ON cash_handouts BEGIN SELECT RAISE(ABORT,'Remise immuable'); END;
+"""  # v1.14.0 : argent remis au magasinier pour payer une demande approuvée
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
 
 DEFAULT_SETTINGS = {
     "week_start": "0",            # 0 = dimanche … 6 = samedi (semaine algérienne : dimanche → samedi)

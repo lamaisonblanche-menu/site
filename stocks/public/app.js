@@ -1008,8 +1008,8 @@ PAGES.demandes = async (v, p) => {
   const list = await api('demandes');
   const groups = isDir() ? [['À valider', l => l.status === 'soumise'], ['Approuvées — paiements à confirmer', l => ['approuvee', 'partiellement_payee'].includes(l.status)], ['Historique', l => !['soumise', 'approuvee', 'partiellement_payee'].includes(l.status)]]
     : [['En cours', l => ['brouillon', 'a_corriger', 'soumise', 'approuvee', 'partiellement_payee'].includes(l.status)], ['Historique', l => !['brouillon', 'a_corriger', 'soumise', 'approuvee', 'partiellement_payee'].includes(l.status)]];
-  v.innerHTML = groups.map(([t, fn]) => { const ls = list.filter(fn); return `<div class="card"><div class="hd"><h2>${t}</h2><span class="tag" style="margin-left:auto">${ls.length}</span></div>${ls.length ? `<table class="t"><thead><tr><th>N°</th><th>Semaine</th><th>Statut</th><th>Factures</th><th class="r">Demandé</th><th class="r">Approuvé</th><th class="r">Payé</th><th>Soumise</th></tr></thead><tbody>
-    ${ls.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.number)}</b>${r.revision > 1 ? ` <span class="muted small">rév. ${r.revision}</span>` : ''}</td><td>${fd(r.week_start)} → ${fd(r.week_end)}</td><td>${tag(r.status)}</td><td>${r.nb}</td><td class="r">${da(r.total)}</td><td class="r">${['approuvee', 'partiellement_payee', 'payee', 'cloturee'].includes(r.status) ? da(r.approved_total) : '—'}</td><td class="r">${r.paid_total ? da(r.paid_total) : '—'}</td><td class="muted">${fd(r.submitted_at)}</td></tr>`).join('')}</tbody></table>` : '<div class="bd muted">Aucune.</div>'}</div>`; }).join('');
+  v.innerHTML = groups.map(([t, fn]) => { const ls = list.filter(fn); return `<div class="card"><div class="hd"><h2>${t}</h2><span class="tag" style="margin-left:auto">${ls.length}</span></div>${ls.length ? `<table class="t"><thead><tr><th>N°</th><th>Semaine</th><th>Statut</th><th>Factures</th><th class="r">Demandé</th><th class="r">Approuvé</th><th class="r">Argent remis</th><th class="r">Payé</th><th>Soumise</th></tr></thead><tbody>
+    ${ls.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.number)}</b>${r.revision > 1 ? ` <span class="muted small">rév. ${r.revision}</span>` : ''}</td><td>${fd(r.week_start)} → ${fd(r.week_end)}</td><td>${tag(r.status)}</td><td>${r.nb}</td><td class="r">${da(r.total)}</td><td class="r">${['approuvee', 'partiellement_payee', 'payee', 'cloturee'].includes(r.status) ? da(r.approved_total) : '—'}</td><td class="r">${r.handed_total ? da(r.handed_total) : '—'}</td><td class="r">${r.paid_total ? da(r.paid_total) : '—'}</td><td class="muted">${fd(r.submitted_at)}</td></tr>`).join('')}</tbody></table>` : '<div class="bd muted">Aucune.</div>'}</div>`; }).join('');
   $$('tr[data-id]', v).forEach(tr => tr.onclick = () => requestDetail(+tr.dataset.id));
   if (p.nouveau && isMag()) requestForm();
   if (p.id) requestDetail(p.id);
@@ -1068,7 +1068,7 @@ async function requestForm(existing) {
 
 async function requestDetail(id) {
   const r = await api('demande/' + id);
-  const st = r.status, canReview = isDir() && st === 'soumise', canPay = isDir() && ['approuvee', 'partiellement_payee'].includes(st);
+  const st = r.status, canReview = isDir() && st === 'soumise', canPay = isDir() && ['approuvee', 'partiellement_payee'].includes(st), canGive = isDir() && ['approuvee', 'partiellement_payee', 'payee'].includes(st);
   const steps = ['brouillon', 'soumise', 'approuvee', 'payee'];
   const stepIdx = {brouillon: 0, a_corriger: 0, soumise: 1, approuvee: 2, partiellement_payee: 2, payee: 3, cloturee: 3, refusee: 1}[st];
   let sup = null, rows = '';
@@ -1089,12 +1089,16 @@ async function requestDetail(id) {
       <div class="card kpi"><b>Approuvé</b><div class="v">${r.total_approved != null ? da(r.total_approved) : '—'}</div></div><div class="card kpi good"><b>Payé (confirmé)</b><div class="v">${da(r.total_paid)}</div></div>
       <div class="card kpi ${canPay ? 'alert' : ''}"><b>Reste à payer</b><div class="v">${r.total_approved != null ? da(r.lines.reduce((a, l) => a + l.reste_a_payer, 0)) : '—'}</div></div></div>
     <table class="t"><thead><tr><th>Facture</th><th>Date</th><th class="r">Reste dû</th><th class="r">Demandé</th><th class="r">Approuvé</th><th class="r">Payé</th><th class="r">Reste</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${canGive || r.handouts.length ? `<div class="row" style="margin:16px 0 6px"><h3 style="font-size:16px;margin:0">Argent remis au magasinier</h3><span class="grow"></span>${canGive ? '<button class="btn sm ok" data-a="give">＋ Argent remis</button>' : ''}</div>
+      ${r.handouts.length ? `<table class="t"><tbody>${r.handouts.map(h => `<tr class="${h.cancelled_at ? 'muted' : ''}"><td>${fd(h.given_on)}</td><td class="muted">${esc(h.by_name)}</td><td>${esc(h.note)}</td>
+      <td class="r">${h.cancelled_at ? `<s>${da(h.amount)}</s> <span class="tag bad" title="${esc(h.cancel_reason)}">annulé</span>` : `<b>${da(h.amount)}</b>`}</td><td class="r">${isDir() && !h.cancelled_at ? `<button class="btn sm ghost" data-ch="${h.id}">Annuler</button>` : ''}</td></tr>`).join('')}</tbody></table>
+      <div class="alertbox ${r.cash_left ? 'warn' : 'info'}" style="margin-top:8px"><span>Total remis :</span> <b>${da(r.total_handed)}</b> · <span>Payé en espèces :</span> <b>${da(r.total_paid_cash)}</b> · <span>${r.cash_left < 0 ? 'Payé de plus que l\'argent remis :' : 'Reste chez le magasinier :'}</span> <b>${da(Math.abs(r.cash_left))}</b></div>` : '<p class="muted small">Aucun argent remis pour cette demande.</p>'}` : ''}
     ${r.payments.length ? `<h3 style="font-size:16px;margin:16px 0 6px">Paiements confirmés</h3><table class="t"><tbody>${r.payments.map(p => `<tr class="${p.cancel_reason ? 'muted' : ''}"><td>${fd(p.paid_on)}</td><td>${esc(p.supplier)} · ${esc(p.invoice_number)}</td><td>${MODES[p.mode]} ${esc(p.reference)}</td><td class="muted">${esc(p.by_name)}</td>
       <td class="r">${p.cancel_reason ? `<s>${da(p.amount)}</s> <span class="tag bad" title="${esc(p.cancel_reason)}">annulé</span>` : `<b>${da(p.amount)}</b>`}</td><td class="r">${isDir() && !p.cancel_reason ? `<button class="btn sm ghost" data-cp="${p.id}">Annuler</button>` : ''}</td></tr>`).join('')}</tbody></table>` : ''}
     <h3 style="font-size:16px;margin:16px 0 6px">Justificatifs</h3>${attachBlock(r.attachments, 'demande', r.id, true, () => { m.close(); requestDetail(id); })}
     ${r.history.length ? `<p class="muted small" style="margin-top:14px">Historique : ${r.history.map(h => `${fd(h.at)} ${RST[h.event]?.[0] || h.event} (${esc(h.who)})`).join(' · ')}</p>` : ''}`,
     foot: `<button class="btn" data-a="doc">Aperçu / PDF</button>`
-      + (isMag() && !r.total_paid && !['payee', 'cloturee'].includes(st) ? `<button class="btn bad" data-a="del">Annuler la demande</button>` + (st !== 'partiellement_payee' ? `<button class="btn" data-a="edit">Modifier</button>` : '') : '')
+      + (isMag() && !r.total_paid && !r.total_handed && !['payee', 'cloturee'].includes(st) ? `<button class="btn bad" data-a="del">Annuler la demande</button>` + (st !== 'partiellement_payee' ? `<button class="btn" data-a="edit">Modifier</button>` : '') : '')
       + (isMag() && ['brouillon', 'a_corriger', 'refusee'].includes(st) ? `<button class="btn dark" data-a="submit">Soumettre</button>` : '')
       + (canReview ? `<button class="btn bad" data-a="refuse">Refuser</button><button class="btn" data-a="fix">Demander une correction</button><button class="btn ok lg" data-a="approve">Approuver</button>` : '')
       + (canPay ? `<button class="btn" data-a="close">Clôturer…</button>` : '')});
@@ -1112,8 +1116,27 @@ async function requestDetail(id) {
   b('refuse') && (b('refuse').onclick = async () => { const c = await confirmBox('Refuser la demande', 'Les factures redeviennent disponibles pour une prochaine demande.', 'Refuser', 'bad', 'Motif du refus'); if (c) decide('refuser', c); });
   b('fix') && (b('fix').onclick = async () => { const c = await confirmBox('Demander une correction', 'La demande est renvoyée au magasinier.', 'Renvoyer', 'dark', 'Ce qu\'il faut corriger'); if (c) decide('corriger', c); });
   b('close') && (b('close').onclick = async () => { const c = await confirmBox('Clôturer la demande', 'Les montants non payés restent dus et pourront être inclus dans la prochaine demande.', 'Clôturer', 'dark', 'Commentaire'); if (c) { try { await save('demande/cloturer', {request_id: id, comment: c}); reopen(); } catch (e) { toast(e.message, 'bad'); } } });
+  b('give') && (b('give').onclick = () => cashForm(r, reopen));
+  $$('[data-ch]', m).forEach(x => x.onclick = async () => { if (await confirmBox('Annuler la remise d\'argent', 'La somme ne sera plus comptée comme remise au magasinier. L\'annulation est tracée.', 'Annuler la remise', 'bad')) { try { await save('argent-remis/annuler', {handout_id: +x.dataset.ch}); reopen(); } catch (e) { toast(e.message, 'bad'); } } });
   $$('[data-pay]', m).forEach(x => x.onclick = () => paymentForm(r, r.lines.find(l => l.invoice_id == x.dataset.pay), reopen));
   $$('[data-cp]', m).forEach(x => x.onclick = async () => { const c = await confirmBox('Annuler le paiement', 'Le montant redevient dû. L\'annulation est tracée.', 'Annuler le paiement', 'bad', 'Motif'); if (c) { try { await save('paiement/annuler', {payment_id: +x.dataset.cp, reason: c}); reopen(); } catch (e) { toast(e.message, 'bad'); } } });
+}
+
+function cashForm(r, after) {
+  const reste = Math.max(0, (r.total_approved || 0) - (r.total_paid - r.total_paid_cash) - r.total_handed); // déjà réglé par chèque/virement : pas à remettre
+  const m = modal({title: 'Argent remis au magasinier', body: `<div class="alertbox info small">Demande <b>${esc(r.number)}</b> · approuvé <b>${da(r.total_approved)}</b> · déjà remis <b>${da(r.total_handed)}</b></div>
+    <div class="fields c2"><label class="f">Montant remis en espèces (DA)<input id="gA" inputmode="decimal" value="${reste ? (reste / 100).toString().replace('.', ',') : ''}"></label><label class="f">Date de la remise<input type="date" id="gD" value="${today()}" max="${today()}"></label>
+    <label class="f span2">Note<input id="gN"></label></div><p class="muted small">Les factures restent à payer : confirmez ensuite le paiement de chacune quand le fournisseur est réglé.</p>`,
+    foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn ok lg" data-a="ok">Enregistrer</button>`});
+  m.querySelector('[data-a=cancel]').onclick = () => m.close();
+  const client_uid = uid();
+  m.querySelector('[data-a=ok]').onclick = async e => {
+    const btn = e.currentTarget; btn.classList.add('busy');
+    try {
+      await api('argent-remis', {client_uid, request_id: r.id, amount: $('#gA', m).value, given_on: $('#gD', m).value, note: $('#gN', m).value});
+      m.close(); toast('Argent remis enregistré', 'ok'); after();
+    } catch (er) { m.err(er.message); } finally { btn.classList.remove('busy'); }
+  };
 }
 
 function paymentForm(r, l, after) {
