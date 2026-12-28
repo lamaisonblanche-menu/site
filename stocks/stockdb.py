@@ -203,7 +203,19 @@ CREATE TRIGGER no_upd_handout BEFORE UPDATE ON cash_handouts BEGIN SELECT RAISE(
 CREATE TRIGGER no_del_handout BEFORE DELETE ON cash_handouts BEGIN SELECT RAISE(ABORT,'Remise immuable'); END;
 """  # v1.14.0 : argent remis au magasinier pour payer une demande approuvée
 
-MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
+SCHEMA_V6 = """
+CREATE TABLE cash_box_moves(
+  id INTEGER PRIMARY KEY, box TEXT NOT NULL CHECK(box IN ('roulement','jolie_vue')), kind TEXT NOT NULL CHECK(kind IN ('remis','depense','rendu')),
+  amount INTEGER NOT NULL CHECK(amount>0), on_date TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, client_uid TEXT UNIQUE);
+CREATE INDEX cash_box_idx ON cash_box_moves(box, id);
+CREATE TABLE cash_box_cancellations(
+  move_id INTEGER PRIMARY KEY REFERENCES cash_box_moves(id), user_id INTEGER NOT NULL REFERENCES users(id), at TEXT NOT NULL);
+CREATE TRIGGER no_upd_box BEFORE UPDATE ON cash_box_moves BEGIN SELECT RAISE(ABORT,'Mouvement immuable'); END;
+CREATE TRIGGER no_del_box BEFORE DELETE ON cash_box_moves BEGIN SELECT RAISE(ABORT,'Mouvement immuable'); END;
+"""  # v1.15.0 : fonds de roulement et achats Jolie Vue du magasinier
+
+MIGRATIONS = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5, SCHEMA_V6]  # ajouter ici les migrations suivantes (jamais modifier une migration publiée)
 
 DEFAULT_SETTINGS = {
     "week_start": "0",            # 0 = dimanche … 6 = samedi (semaine algérienne : dimanche → samedi)

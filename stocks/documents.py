@@ -174,6 +174,7 @@ def doc_receipt(c, rid):
     if r["notes"]: body += f"<p><b>Notes :</b> {E(r['notes'])}</p>"
     if r["devise"] == "EUR":
         body += f"<p><b>Payé en euros :</b> {r['total_devise'] / 100:,.2f} €".replace(",", " ").replace(".", ",") + f" — taux 1 € = {r['taux']:g} DA (montants ci-dessus convertis en dinars)</p>"
+    if r["paye_par"] == "jolie_vue": body = '<p class="warn">PAYÉ AVEC L\'ARGENT JOLIE VUE — sans facture, hors demande de paiement</p>' + body
     if r["paye_par"] == "direction":
         body = '<p class="warn">ACHAT PAYÉ PAR LA DIRECTION — sans facture, hors demande de paiement</p>' + body
     return page("Bon de réception", f"{r['supplier']} — n° {r['number']}", "Annulé" if r["status"] == "annulee" else "Validé",

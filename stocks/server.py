@@ -69,6 +69,8 @@ POST = {
     "/api/demande/abandonner": M.delete_draft,
     "/api/demande/decision": M.review_request,
     "/api/demande/cloturer": M.close_request,
+    "/api/caisse-magasinier": M.cash_box_add,
+    "/api/caisse-magasinier/annuler": M.cash_box_cancel,
     "/api/argent-remis": M.give_cash,
     "/api/argent-remis/annuler": M.cancel_cash,
     "/api/paiement": M.confirm_payment,
@@ -117,6 +119,8 @@ def get_routes(c, u, path, q):
                 "base_units": D.BASE_UNITS, "pdf": bool(DOC.find_browser()), "today": date.today().isoformat()}
     if path == "/api/referentiel":
         return {"suppliers": rows(c, "SELECT * FROM suppliers ORDER BY name"), "items": items_full(c)}
+    if path == "/api/caisse-magasinier":
+        return M.cash_box_detail(c, q1(q, "box"))
     if path == "/api/tableau":
         return M.dashboard(c, u)
     if path == "/api/receptions":
@@ -125,7 +129,7 @@ def get_routes(c, u, path, q):
         if q1(q, "supplier"): sql += " AND r.supplier_id=?"; args.append(q1(q, "supplier"))
         if q1(q, "start"): sql += " AND r.doc_date>=?"; args.append(q1(q, "start"))
         if q1(q, "end"): sql += " AND r.doc_date<=?"; args.append(q1(q, "end"))
-        if q1(q, "sans_facture"): sql += " AND r.status='validee' AND r.paye_par<>'direction' AND NOT EXISTS(SELECT 1 FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=r.id AND i.status='active')"
+        if q1(q, "sans_facture"): sql += " AND r.status='validee' AND r.paye_par NOT IN ('direction','jolie_vue') AND NOT EXISTS(SELECT 1 FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=r.id AND i.status='active')"
         if q1(q, "q"): sql += " AND (r.number LIKE ? OR s.name LIKE ?)"; args += ["%" + q1(q, "q") + "%"] * 2
         return rows(c, sql + " ORDER BY r.doc_date DESC,r.id DESC LIMIT 500", args)
     m = re.fullmatch(r"/api/reception/(\d+)", path)

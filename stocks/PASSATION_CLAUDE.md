@@ -142,3 +142,9 @@ Le prototype a été réécrit (v1.0.0). État, tests et anomalies restantes : `
 - Demande approuvée (ou déjà payée) : la direction note l'argent en espèces donné au magasinier (« ＋ Argent remis » : montant, date, note), en une ou plusieurs fois, annulable. Tables `cash_handouts` + `cash_handout_cancellations` (SCHEMA_V5, immuables), `M.give_cash` / `M.cancel_cash`, routes `POST /api/argent-remis` et `/annuler` (direction seulement).
 - Ce n'est PAS un paiement : la dette ne baisse qu'à la confirmation du paiement de chaque facture. « Reste chez le magasinier » = remis − paiements en espèces de la demande (`cash_left`).
 - Argent remis = argent sorti : le magasinier ne peut plus annuler/modifier la demande ni annuler ses factures (code `deja_payee`).
+
+## 1.15.0 (28/12/2026, Claude) — caisses du magasinier sur le tableau de bord (demande de Manil)
+- Deux caisses, séparées de l'argent des fournisseurs (demandes de paiement) : `roulement` et `jolie_vue`. Tables `cash_box_moves` + `cash_box_cancellations` (SCHEMA_V6, immuables). Reste = remis − dépenses − rendu.
+- Tableau de bord : « ＋ Argent » (direction), « － Dépense » (magasinier), « Détail » (historique, monnaie rendue, annulation). Remis/rendu : direction seulement. Le magasinier n'annule que ses propres dépenses.
+- Aucun effet sur les dettes fournisseurs.
+- Réception « Qui a payé ? = Argent Jolie Vue » (`paye_par='jolie_vue'`) : entre en stock, se déduit de la caisse Jolie Vue, sans facture ni dette.

@@ -302,6 +302,37 @@ class T2Paiements(Base):
         self.assertEqual([x["handed_total"] for x in self.d("demandes") if x["id"] == rid], [50000])
         self.assertIn(b"Argent remis au magasinier", call(self.port, f"doc/demande/{rid}", None, self.dir, raw=True)[1])
 
+    def test_09_caisses_du_magasinier(self):
+        P = "caisse-magasinier"; box = lambda b="roulement": self.d("tableau")["caisses"][b]
+        dette = self.d("tableau")["dette_totale"]
+        self.assertEqual(self.m(P, {"box": "roulement", "kind": "remis", "amount": "100"})["status"], 403)
+        self.assertEqual(self.m(P, {"box": "roulement", "kind": "rendu", "amount": "100"})["status"], 403)
+        for bad in ("0", "-5", "abc", ""): self.assertIn("erreur", self.d(P, {"box": "roulement", "kind": "remis", "amount": bad}))
+        self.assertIn("erreur", self.d(P, {"box": "x", "kind": "remis", "amount": "5"}))
+        self.assertIn("erreur", self.d(P, {"box": "roulement", "kind": "remis", "amount": "5", "on_date": (date.today() + timedelta(days=2)).isoformat()}))
+        cu = U(); a = self.ok(self.d(P, {"client_uid": cu, "box": "roulement", "kind": "remis", "amount": "50000"}))["id"]
+        self.d(P, {"client_uid": cu, "box": "roulement", "kind": "remis", "amount": "50000"})  # double clic
+        self.assertEqual(box()["reste"], 5000000); self.assertEqual(box("jolie_vue")["reste"], 0)
+        self.assertIn("erreur", self.m(P, {"box": "roulement", "kind": "depense", "amount": "100"}))  # motif obligatoire
+        x = self.ok(self.m(P, {"client_uid": U(), "box": "roulement", "kind": "depense", "amount": "1200", "note": "Taxi"}))["id"]
+        self.ok(self.d(P, {"client_uid": U(), "box": "roulement", "kind": "rendu", "amount": "800"}))
+        self.assertEqual(box()["reste"], 4800000); self.assertEqual(self.d("tableau")["dette_totale"], dette)
+        self.assertEqual(self.m(P + "/annuler", {"move_id": a})["status"], 403)
+        self.ok(self.m(P + "/annuler", {"move_id": x})); self.assertEqual(self.d(P + "/annuler", {"move_id": x})["status"], 409)
+        self.assertEqual(box()["reste"], 4920000); self.assertEqual(len(self.m(P + "?box=roulement")["moves"]), 3)
+        self.assertEqual(self.m(P + "?box=zz")["status"], 404)
+        # réception payée avec l'argent Jolie Vue : déduite seule, ni dette ni facture ; annulée = argent recompté
+        s = self.supplier("Grossiste Jolie Vue"); it = self.item("Riz test JV"); sf = self.d("tableau")["bons_sans_facture"]
+        self.ok(self.d(P, {"client_uid": U(), "box": "jolie_vue", "kind": "remis", "amount": "20000"}))
+        r = self.ok(self.m("reception", {"supplier_id": s, "number": "JV-1", "doc_date": date.today().isoformat(), "client_uid": U(), "paye_par": "jolie_vue",
+                                         "invoice": {"number": "JV-1"}, "lines": [{"item_id": it, "qty": "10", "unit": "kg", "unit_price": "1500"}]}))
+        self.assertNotIn("invoice_id", r); self.assertEqual(self.stock(it)[0], 10000)
+        self.assertEqual(box("jolie_vue")["reste"], 500000); self.assertEqual(self.d("tableau")["dette_totale"], dette); self.assertEqual(self.d("tableau")["bons_sans_facture"], sf)
+        self.assertIn("erreur", self.m("reception/non-paye", {"receipt_id": r["id"], "client_uid": U()}))
+        self.assertIn("erreur", self.m("facture", {"supplier_id": s, "number": "JV-F", "amount": 15000, "doc_date": date.today().isoformat(), "client_uid": U(), "receipt_ids": [r["id"]]}))
+        self.assertEqual(len(self.d(P + "?box=jolie_vue")["receptions"]), 1)
+        self.ok(self.m("reception/annuler", {"receipt_id": r["id"], "reason": "test"})); self.assertEqual(box("jolie_vue")["reste"], 2000000)
+
     def test_08_avoir_ne_contourne_pas_argent_remis(self):
         s = self.supplier("Avoir Remise"); a = self.invoice(s, "AR-1", "3000")
         rid = self.ok(self.m("demande", {"client_uid": U(), "lines": [{"invoice_id": a}], "submit": True}))["id"]

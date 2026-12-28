@@ -449,6 +449,7 @@ def create_receipt(c, u, d):
     ex = existing(c, "receipts", uid(d))
     if ex: return ex
     direction = d.get("paye_par") == "direction"
+    jolie = d.get("paye_par") == "jolie_vue"  # v1.15.0 : payé avec l'argent Jolie Vue -> se déduit de cette caisse, ni facture ni dette
     credit = d.get("paye_par") == "credit"  # v1.12.0 : bon non payé (fournisseur payé plus tard) -> dette sans facture
     devise = "EUR" if d.get("devise") == "EUR" else "DA"
     taux = None
@@ -471,11 +472,11 @@ def create_receipt(c, u, d):
     total = sum(x["total"] for x in lines) + sum(x["amount"] for x in misc)
     total_dev = (sum(x["tdev"] for x in lines) + sum(x["adev"] for x in misc)) if taux is not None else None
     dup = duplicate_check(c, "receipts", sup, key, total, doc_date, d, "bon")
-    inv = d.get("invoice") if isinstance(d.get("invoice"), dict) and not direction else None  # payé par la direction : jamais de facture ni de dette
+    inv = d.get("invoice") if isinstance(d.get("invoice"), dict) and not direction and not jolie else None  # payé par la direction : jamais de facture ni de dette
     if credit and not inv: inv = {"number": number}  # le bon lui-même devient la dette (montant = total du bon)
     c.execute("INSERT INTO receipts(supplier_id,number,number_key,doc_date,status,total,notes,duplicate_reason,created_by,created_at,client_uid,divers,paye_par,devise,taux,total_devise) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
               (sup, number, key, doc_date, "validee", total, text(d, "notes", 500, False), dup, u["id"], now(), uid(d), 1 if divers else 0,
-               "direction" if direction else ("credit" if credit else "magasinier"), devise, float(taux) if taux is not None else None, total_dev))
+               "direction" if direction else "jolie_vue" if jolie else ("credit" if credit else "magasinier"), devise, float(taux) if taux is not None else None, total_dev))
     rid = val(c, "SELECT last_insert_rowid()")
     for x in misc:
         c.execute("INSERT INTO receipt_misc_lines(receipt_id,label,amount,amount_devise) VALUES(?,?,?,?)", (rid, x["label"], x["amount"], x["adev"]))
@@ -484,7 +485,7 @@ def create_receipt(c, u, d):
                   (rid, x["item"]["id"], float(x["dq"]), x["unit"], float(x["factor"]), x["milli"], x["price"], float(x["disc"]), x["total"], x["pdev"]))
         move(c, u, x["item"]["id"], "reception", x["milli"], x["total"], None, "reception", rid)
     audit(c, u["id"], "reception_validee", "receipt", rid, {"supplier": s["name"], "number": number, "total": total, "lignes": len(lines) + len(misc), "divers": divers, "doublon_force": dup,
-                                                     "paye_par": "direction" if direction else ("credit" if credit else "magasinier"), "devise": devise, "taux": str(taux) if taux else None, "total_devise": total_dev})
+                                                     "paye_par": "direction" if direction else "jolie_vue" if jolie else ("credit" if credit else "magasinier"), "devise": devise, "taux": str(taux) if taux else None, "total_devise": total_dev})
     out = {"id": rid, "total": total}
     if inv:  # le bon vaut facture
         amount = money(inv.get("amount"), "Montant de la facture") if inv.get("amount") not in (None, "") else total
@@ -502,6 +503,7 @@ def receipt_mark_unpaid(c, u, d):
     r = one(c, "SELECT * FROM receipts WHERE id=?", (rid,))
     if not r or r["status"] != "validee": raise Err("Bon introuvable ou annulé", 404)
     if r["paye_par"] == "direction": raise Err("Ce bon a été payé par la direction : il ne peut pas devenir une dette")
+    if r["paye_par"] == "jolie_vue": raise Err("Ce bon a été payé avec l'argent Jolie Vue : il ne peut pas devenir une dette")
     if val(c, "SELECT COUNT(*) FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=? AND i.status='active'", (rid,)):
         raise Err("Ce bon a déjà une facture ou une dette", 409)
     out = create_invoice(c, u, {"client_uid": uid(d), "supplier_id": r["supplier_id"], "number": r["number"], "doc_date": r["doc_date"],
@@ -591,6 +593,7 @@ def link_receipts(c, inv_id, supplier, ids):
         rec = one(c, "SELECT * FROM receipts WHERE id=?", (r,))
         if not rec or rec["status"] != "validee" or rec["supplier_id"] != supplier: raise Err(f"Bon {r} : introuvable, annulé ou d'un autre fournisseur")
         if val(c, "SELECT paye_par FROM receipts WHERE id=?", (r,)) == "direction": raise Err("Ce bon a été payé par la direction : il ne se rattache à aucune facture")
+        if rec["paye_par"] == "jolie_vue": raise Err("Ce bon a été payé avec l'argent Jolie Vue : il ne se rattache à aucune facture")
         other = one(c, "SELECT i.number FROM invoice_receipts ir JOIN invoices i ON i.id=ir.invoice_id WHERE ir.receipt_id=? AND ir.invoice_id<>? AND i.status='active'", (r, inv_id))
         if other: raise Err(f"Le bon {rec['number']} est déjà rapproché de la facture {other['number']}", 409)
         c.execute("DELETE FROM invoice_receipts WHERE receipt_id=?", (r,))
@@ -824,6 +827,57 @@ def cancel_cash(c, u, d):
     if one(c, "SELECT 1 FROM cash_handout_cancellations WHERE handout_id=?", (hid,)): raise Err("Remise déjà annulée", 409)
     c.execute("INSERT INTO cash_handout_cancellations(handout_id,reason,user_id,at) VALUES(?,?,?,?)", (hid, reason, u["id"], now()))
     audit(c, u["id"], "argent_remis_annule", "handout", hid, {"reason": reason, "amount": h["amount"]})
+    return {"ok": True}
+
+
+CASH_BOXES = ("roulement", "jolie_vue")
+
+
+def cash_boxes(c):
+    """v1.15.0 : ce que le magasinier doit avoir en main, par caisse (remis - dépensé - rendu)."""
+    out = {b: {"remis": 0, "depense": 0, "rendu": 0} for b in CASH_BOXES}
+    for r in rows(c, "SELECT m.box,m.kind,SUM(m.amount) t FROM cash_box_moves m LEFT JOIN cash_box_cancellations x ON x.move_id=m.id WHERE x.move_id IS NULL GROUP BY m.box,m.kind"):
+        out[r["box"]][r["kind"]] = r["t"]
+    out["jolie_vue"]["bons"] = val(c, "SELECT COALESCE(SUM(total),0) FROM receipts WHERE status='validee' AND paye_par='jolie_vue'")
+    out["jolie_vue"]["depense"] += out["jolie_vue"]["bons"]  # les réceptions « argent Jolie Vue » se déduisent seules
+    for b in out.values(): b["reste"] = b["remis"] - b["depense"] - b["rendu"]
+    return out
+
+
+def cash_box_detail(c, box):
+    if box not in CASH_BOXES: raise Err("Caisse inconnue", 404)
+    bons = rows(c, """SELECT r.id,r.number,r.doc_date,r.total,s.name supplier FROM receipts r JOIN suppliers s ON s.id=r.supplier_id
+                      WHERE r.status='validee' AND r.paye_par='jolie_vue' ORDER BY r.doc_date DESC,r.id DESC LIMIT 200""") if box == "jolie_vue" else []
+    return dict(cash_boxes(c)[box], box=box, receptions=bons, moves=rows(c, """SELECT m.*,u.display_name by_name,x.at cancelled_at FROM cash_box_moves m JOIN users u ON u.id=m.created_by
+                                                             LEFT JOIN cash_box_cancellations x ON x.move_id=m.id WHERE m.box=? ORDER BY m.on_date DESC,m.id DESC LIMIT 200""", (box,)))
+
+
+def cash_box_add(c, u, d):
+    """Argent remis ou rendu : direction seulement. Dépense : direction ou magasinier. Aucun effet sur le stock ni les dettes."""
+    box, kind = d.get("box"), d.get("kind")
+    if box not in CASH_BOXES: raise Err("Choisissez la caisse")
+    if kind not in ("remis", "depense", "rendu"): raise Err("Type de mouvement inconnu")
+    if kind != "depense": need(u, "direction")
+    ex = existing(c, "cash_box_moves", uid(d))
+    if ex: return ex
+    amount = money(d.get("amount"), "Montant")
+    on = day(d, "on_date", "Date", default=date.today().isoformat())
+    if on > date.today().isoformat(): raise Err("La date ne peut pas être dans le futur")
+    note = text(d, "note", 300, kind == "depense", "Motif de la dépense")
+    c.execute("INSERT INTO cash_box_moves(box,kind,amount,on_date,note,created_by,created_at,client_uid) VALUES(?,?,?,?,?,?,?,?)", (box, kind, amount, on, note or "", u["id"], now(), uid(d)))
+    mid = val(c, "SELECT last_insert_rowid()")
+    audit(c, u["id"], "caisse_magasinier_" + kind, "cash_box", mid, {"caisse": box, "amount": amount, "date": on, "note": note})
+    return {"id": mid, "reste": cash_boxes(c)[box]["reste"]}
+
+
+def cash_box_cancel(c, u, d):
+    mid = intid(d, "move_id")
+    m = one(c, "SELECT * FROM cash_box_moves WHERE id=?", (mid,))
+    if not m: raise Err("Mouvement inconnu", 404)
+    if u["role"] != "direction" and (m["kind"] != "depense" or m["created_by"] != u["id"]): need(u, "direction")
+    if one(c, "SELECT 1 FROM cash_box_cancellations WHERE move_id=?", (mid,)): raise Err("Mouvement déjà annulé", 409)
+    c.execute("INSERT INTO cash_box_cancellations(move_id,user_id,at) VALUES(?,?,?)", (mid, u["id"], now()))
+    audit(c, u["id"], "caisse_magasinier_annule", "cash_box", mid, {"caisse": m["box"], "type": m["kind"], "amount": m["amount"]})
     return {"ok": True}
 
 
@@ -1142,9 +1196,10 @@ def dashboard(c, u):
         "nb_items": val(c, "SELECT COUNT(*) FROM items WHERE active=1"),
         "alertes": rep["alertes"], "semaine": {"start": ws, "end": we, "achats": rep["totaux"]["achats"], "consommation": rep["consommation"],
                                                "paiements": rep["totaux"]["paiements"], "pertes": rep["totaux"]["pertes"]},
+        "caisses": cash_boxes(c),
         "dette_totale": sum(x["due"] for x in invoices_payable(c)),
         "demandes": rows(c, "SELECT status,COUNT(*) n FROM payment_requests WHERE status IN ('brouillon','soumise','a_corriger','approuvee','partiellement_payee') GROUP BY status"),
         "inventaires_a_valider": val(c, "SELECT COUNT(*) FROM inventories WHERE status='soumis'"),
         "factures_sans_bon": val(c, "SELECT COUNT(*) FROM invoices i WHERE status='active' AND kind='facture' AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE invoice_id=i.id)"),
-        "bons_sans_facture": val(c, "SELECT COUNT(*) FROM receipts r WHERE status='validee' AND paye_par<>'direction' AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE receipt_id=r.id)"),
+        "bons_sans_facture": val(c, "SELECT COUNT(*) FROM receipts r WHERE status='validee' AND paye_par NOT IN ('direction','jolie_vue') AND NOT EXISTS(SELECT 1 FROM invoice_receipts WHERE receipt_id=r.id)"),
     }

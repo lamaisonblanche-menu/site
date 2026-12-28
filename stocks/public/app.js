@@ -474,6 +474,10 @@ PAGES.tableau = async v => {
     <button data-go="sorties" data-new="sortie"><span>⇧</span><b>Nouvelle sortie</b><small>Cuisine, asiatique, brunch, bar</small></button>
     <button data-go="factures" data-new="1"><span>▤</span><b>Enregistrer une facture</b><small>Et la rapprocher des bons</small></button>
     <button data-go="demandes" data-new="1"><span>◈</span><b>Demande de la semaine</b><small>Paiements fournisseurs</small></button></div>` : ''}
+  <div class="card" style="margin-bottom:16px"><div class="hd"><h2>Argent du magasinier</h2></div><div class="bd"><div class="grid g2">
+    ${Object.entries(BOXES).map(([k, n]) => { const b = t.caisses[k]; return `<div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${n}</b><div style="font-size:22px;font-weight:700${b.reste < 0 ? ';color:var(--bad)' : ''}">${da(b.reste)}</div>
+      <div class="small muted">${b.reste < 0 ? 'Dépensé de plus que l\'argent remis' : 'Reste chez le magasinier'}</div></div>
+      <button class="btn" data-box="${k}">Détail</button><button class="btn ok lg" data-boxadd="${k}">${isDir() ? '＋ Argent' : '－ Dépense'}</button></div>`; }).join('')}</div></div></div>
   <div class="grid g4">
     <div class="card kpi accent click" data-go="stock"><b>Valeur du stock</b><div class="v">${da(t.stock_value)}</div><div class="s">${t.nb_items} articles actifs</div></div>
     <div class="card kpi click" data-go="receptions"><b>Achats reçus (semaine)</b><div class="v">${da(w.achats)}</div><div class="s">bons validés</div></div>
@@ -489,7 +493,40 @@ PAGES.tableau = async v => {
   <div class="card" style="margin-top:16px"><div class="hd"><h2>Alertes de stock</h2><span class="tag ${t.alertes.length ? 'bad' : 'ok'}" style="margin-left:auto">${t.alertes.length} sous le seuil</span></div>
     ${t.alertes.length ? `<table class="t"><thead><tr><th>Article</th><th class="r">Stock</th><th class="r">Seuil</th></tr></thead><tbody>${t.alertes.map(a => `<tr><td>${esc(a.name)}</td><td class="r"><b style="color:var(--bad)">${qf(a.qty, a.unit)}</b></td><td class="r">${qf(a.min_qty, a.unit)}</td></tr>`).join('')}</tbody></table>` : '<div class="bd muted">Aucun article sous son seuil d\'alerte.</div>'}</div>`;
   $$('[data-go]', v).forEach(b => b.onclick = () => go(b.dataset.go, b.dataset.new ? {nouveau: b.dataset.new} : {}));
+  $$('[data-boxadd]', v).forEach(b => b.onclick = () => boxForm(b.dataset.boxadd, isDir() ? 'remis' : 'depense', () => go('tableau')));
+  $$('[data-box]', v).forEach(b => b.onclick = () => boxDetail(b.dataset.box));
 };
+const BOXES = {roulement: 'Fonds de roulement', jolie_vue: 'Achats Jolie Vue (grossistes)'};
+const BOXK = {remis: 'Argent remis', depense: 'Dépense', rendu: 'Monnaie rendue'};
+function boxForm(box, kind, after) {  // v1.15.0
+  const m = modal({title: BOXK[kind], body: `<div class="alertbox info small"><b>${BOXES[box]}</b></div>
+    <div class="fields c2"><label class="f">Montant (DA)<input id="bxA" inputmode="decimal"></label><label class="f">Date<input type="date" id="bxD" value="${today()}" max="${today()}"></label>
+    <label class="f span2">${kind === 'depense' ? 'Motif de la dépense (et n° du bon)' : 'Note'}<input id="bxN" maxlength="300"></label></div>`,
+    foot: `<button class="btn" data-a="cancel">Annuler</button><button class="btn ok lg" data-a="ok">Enregistrer</button>`});
+  $('#bxA', m).focus();
+  m.querySelector('[data-a=cancel]').onclick = () => m.close();
+  const client_uid = uid();
+  m.querySelector('[data-a=ok]').onclick = async e => {
+    const btn = e.currentTarget; btn.classList.add('busy');
+    try {
+      await api('caisse-magasinier', {client_uid, box, kind, amount: $('#bxA', m).value, on_date: $('#bxD', m).value, note: $('#bxN', m).value});
+      m.close(); toast('Enregistré', 'ok'); after();
+    } catch (er) { m.err(er.message); } finally { btn.classList.remove('busy'); }
+  };
+}
+async function boxDetail(box) {
+  let r; try { r = await api('caisse-magasinier?box=' + box); } catch (e) { return toast(e.message, 'bad'); }
+  const mine = x => !x.cancelled_at && (isDir() || (x.kind === 'depense' && x.created_by === S.session.user.id));
+  const m = modal({title: BOXES[box], size: 'w2', body: `<div class="alertbox ${r.reste < 0 ? 'bad' : 'info'}"><span>Argent remis</span> : <b>${da(r.remis)}</b> · <span>Dépensé</span> : <b>${da(r.depense)}</b> · <span>Monnaie rendue</span> : <b>${da(r.rendu)}</b> · <span>Reste</span> : <b>${da(r.reste)}</b></div>
+    <div class="row" style="margin:10px 0;flex-wrap:wrap">${(isDir() ? ['remis', 'depense', 'rendu'] : ['depense']).map(k => `<button class="btn sm ${k === 'remis' ? 'ok' : ''}" data-k="${k}">${BOXK[k]}</button>`).join('')}</div>
+    ${r.moves.length ? `<table class="t" style="min-width:0"><tbody>${r.moves.map(x => `<tr class="${x.cancelled_at ? 'muted' : ''}"><td>${fd(x.on_date)}</td><td><span>${BOXK[x.kind]}</span><div class="small muted">${esc(x.note)}${x.note ? ' · ' : ''}${esc(x.by_name)}</div></td>
+      <td class="r">${x.cancelled_at ? `<s>${da(x.amount)}</s> <span class="tag bad">annulé</span>` : `<b>${x.kind === 'remis' ? '+' : '−'} ${da(x.amount)}</b>`}</td><td class="r">${mine(x) ? `<button class="btn sm ghost" data-x="${x.id}">Annuler</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Rien pour le moment.</p>'}
+    ${r.receptions.length ? `<h3 style="font-size:16px;margin:16px 0 6px">Réceptions payées avec cet argent</h3><table class="t" style="min-width:0"><tbody>${r.receptions.map(x => `<tr><td>${fd(x.doc_date)}</td><td>${esc(x.supplier)}<div class="small muted">${esc(x.number)}</div></td><td class="r"><b>− ${da(x.total)}</b></td></tr>`).join('')}</tbody></table>` : ''}
+    ${box === 'jolie_vue' ? '<p class="small muted">Les réceptions « Argent Jolie Vue » se déduisent toutes seules : ne les saisissez pas en dépense.</p>' : ''}`});
+  const again = () => { m.close(); go('tableau'); boxDetail(box); };
+  $$('[data-k]', m).forEach(b => b.onclick = () => boxForm(box, b.dataset.k, again));
+  $$('[data-x]', m).forEach(b => b.onclick = async () => { if (await confirmBox('Annuler ce mouvement', 'La somme ne sera plus comptée. L\'annulation est tracée.', 'Annuler le mouvement', 'bad')) { try { await save('caisse-magasinier/annuler', {move_id: +b.dataset.x}); again(); } catch (e) { toast(e.message, 'bad'); } } });
+}
 
 /* ---------- Réceptions */
 PAGES.receptions = async (v, p) => {
@@ -501,7 +538,7 @@ PAGES.receptions = async (v, p) => {
     let list; try { list = await api('receptions?' + qs); } catch (e) { if (e.status !== 0) throw e; $('#recList').innerHTML = '<div class="alertbox warn">Pas de Wi-Fi : la liste s\'affichera au retour du réseau. Vous pouvez quand même saisir.</div>'; return; }
     $('#recList').innerHTML = list.length ? `<div class="tw"><table class="t"><thead><tr><th>Date</th><th>Fournisseur</th><th>N° bon</th><th>Facture</th><th>Saisi par</th><th class="r">Montant</th><th></th></tr></thead><tbody>
       ${list.map(r => `<tr class="click" data-id="${r.id}"><td>${fd(r.doc_date)}</td><td>${esc(r.supplier)}</td><td><b>${esc(r.number)}</b>${r.duplicate_reason ? ' <span class="tag warn" title="' + esc(r.duplicate_reason) + '">doublon justifié</span>' : ''}</td>
-      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction</span>' : r.paye_par === 'credit' ? (r.invoice ? '<span class="tag gold">non payé · dette</span>' : '<span class="tag">non payé</span>') : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b>${r.devise === 'EUR' ? `<div class="muted small">${eur(r.total_devise)}</div>` : ''}</td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
+      <td>${r.status === 'annulee' ? '<span class="tag bad">Annulé</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction</span>' : r.paye_par === 'jolie_vue' ? '<span class="tag info">argent Jolie Vue</span>' : r.paye_par === 'credit' ? (r.invoice ? '<span class="tag gold">non payé · dette</span>' : '<span class="tag">non payé</span>') : r.invoice ? `<span class="tag ok">${esc(r.invoice)}</span>` : '<span class="tag warn">sans facture</span>'}</td><td class="muted">${esc(r.who)}</td><td class="r"><b>${da(r.total)}</b>${r.devise === 'EUR' ? `<div class="muted small">${eur(r.total_devise)}</div>` : ''}</td><td class="r">${r.status === 'validee' ? `<button class="btn sm bad" data-annul="${r.id}">Annuler</button>` : ''}</td></tr>`).join('')}
       </tbody><tfoot><tr><td colspan="5">${list.length} bon(s)</td><td class="r">${da(list.filter(r => r.status === 'validee').reduce((a, r) => a + r.total, 0))}</td><td></td></tr></tfoot></table></div>` : empty('Aucun bon', 'Les réceptions validées apparaîtront ici.');
     $$('#recList tr[data-id]').forEach(tr => tr.onclick = () => receptionDetail(tr.dataset.id, load));
     $$('#recList [data-annul]').forEach(b => b.onclick = e => { e.stopPropagation(); annulerBon(+b.dataset.annul, load); });
@@ -521,7 +558,7 @@ function receptionForm() {
   const m = modal({title: 'Nouvelle réception', size: 'w3', body: `
     <div class="fields c4"><label class="f span2">Fournisseur<div class="row" style="flex-wrap:nowrap"><select id="rSup">${supplierOptions('')}</select><button class="btn sm" id="rNewSup" title="Nouveau fournisseur" style="white-space:nowrap">＋ Nouveau</button></div></label>
     <label class="f">N° du bon (facultatif)<input id="rNum" placeholder="laisser vide s'il n'y en a pas"></label><label class="f">Date du bon<input type="date" id="rDate" value="${today()}" max="${today()}"></label></div>
-    <div class="fields c4" style="margin-top:14px"><label class="f span2">Qui a payé ?<select id="rPay"><option value="magasinier">Le magasinier (facture, passe dans la demande de paiement)</option><option value="credit">Pas encore payé — le fournisseur sera payé plus tard (bon non payé)</option><option value="direction">La direction — argent de la direction, sans facture</option></select></label>
+    <div class="fields c4" style="margin-top:14px"><label class="f span2">Qui a payé ?<select id="rPay"><option value="magasinier">Le magasinier (facture, passe dans la demande de paiement)</option><option value="credit">Pas encore payé — le fournisseur sera payé plus tard (bon non payé)</option><option value="direction">La direction — argent de la direction, sans facture</option><option value="jolie_vue">Argent Jolie Vue (achat chez les grossistes)</option></select></label>
     <label class="f">Monnaie<select id="rDev"><option value="DA">Dinars (DA)</option><option value="EUR">Euros (€)</option></select></label>
     <label class="f hidden" id="rTauxF">Taux : 1 € = … DA<input id="rTaux" inputmode="decimal" placeholder="ex. 250" value="${esc(String(S.session?.settings?.taux_euro || '').replace('.', ','))}"></label></div>
     <div id="rPayInfo" class="alertbox info hidden" style="margin-top:10px">Achat payé par la direction : la marchandise entre dans le stock, mais <b>aucune facture</b> n'est créée et rien ne passe dans la demande de paiement. Le fournisseur est facultatif.</div>
@@ -537,13 +574,14 @@ function receptionForm() {
   const cur = () => $('#rDev', m).value === 'EUR' ? '€' : 'DA';
   const payDir = () => $('#rPay', m).value === 'direction';
   const payCred = () => $('#rPay', m).value === 'credit';
+  const sansFact = () => $('#rPay', m).value !== 'magasinier';
   const ed = lineEditor($('#rLines', m), 'reception', [], () => {}, cur);
   const misc = miscEditor($('#rMisc', m), cur);
   $('#rDev', m).onchange = () => { $('#rTauxF', m).classList.toggle('hidden', cur() === 'DA'); ed.refresh(); misc.refresh(); };
   $('#rPay', m).onchange = () => {
     $('#rPayInfo', m).classList.toggle('hidden', !payDir()); $('#rCredInfo', m).classList.toggle('hidden', !payCred());
-    $('#rInvBox', m).classList.toggle('hidden', payDir() || payCred());
-    if (payDir() || payCred()) { $('#rInv', m).checked = false; $('#rInvF', m).classList.add('hidden'); }
+    $('#rInvBox', m).classList.toggle('hidden', sansFact());
+    if (sansFact()) { $('#rInv', m).checked = false; $('#rInvF', m).classList.add('hidden'); }
     const o = $('#rSup', m).querySelector('option[value=""]'); if (o) o.textContent = payDir() ? '— Aucun (achat direction) —' : '— Choisir —';
   };
   const isDiv = () => $('#rDiv', m).checked;
@@ -565,6 +603,7 @@ function receptionForm() {
     if (isDiv()) { body.divers = true; body.misc_lines = misc_lines; }
     if (payDir()) body.paye_par = 'direction';
     if (payCred()) body.paye_par = 'credit';
+    if ($('#rPay', m).value === 'jolie_vue') body.paye_par = 'jolie_vue';
     if (cur() === '€') {
       const t = parseNum($('#rTaux', m).value); if (!isFinite(t) || t <= 0) return m.err('Indiquez le taux de l\'euro (combien de DA pour 1 €)');
       body.devise = 'EUR'; body.taux = t; S.session && S.session.settings && (S.session.settings.taux_euro = String(t));
@@ -622,7 +661,7 @@ async function receptionDetail(id, after) {
     ${r.status === 'annulee' ? `<div class="alertbox bad">Bon annulé le ${fd(r.cancelled_at)} : ${esc(r.cancel_reason)}</div>` : ''}
     ${r.duplicate_reason ? `<div class="alertbox warn">Enregistré malgré un doublon probable : ${esc(r.duplicate_reason)}</div>` : ''}
     <dl class="kv"><dt>Date du bon</dt><dd>${fd(r.doc_date)}</dd><dt>Saisi par</dt><dd>${esc(r.who)} le ${fd(r.created_at)}</dd>
-    <dt>Facture</dt><dd>${r.paye_par === 'credit' && r.invoices.some(i => i.status === 'active') ? '<span class="tag gold">bon non payé — dette chez le fournisseur</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction — sans facture</span>' : r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>
+    <dt>Facture</dt><dd>${r.paye_par === 'credit' && r.invoices.some(i => i.status === 'active') ? '<span class="tag gold">bon non payé — dette chez le fournisseur</span>' : r.paye_par === 'direction' ? '<span class="tag info">payé par la direction — sans facture</span>' : r.paye_par === 'jolie_vue' ? '<span class="tag info">argent Jolie Vue</span>' : r.invoices.filter(i => i.status === 'active').map(i => `<span class="tag ok">${esc(i.number)} · ${da(i.amount)}</span>`).join(' ') || '<span class="tag warn">non rapproché</span>'}</dd>
     ${r.devise === 'EUR' ? `<dt>Payé en euros</dt><dd><b>${eur(r.total_devise)}</b> <span class="muted">au taux 1 € = ${NB.format(r.taux)} DA</span></dd>` : ''}${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ''}</dl>
     ${r.misc_lines && r.misc_lines.length ? `<table class="t" style="margin-top:14px"><thead><tr><th>Désignation <span class="tag">achat divers · hors stock</span></th><th class="r">Montant</th></tr></thead><tbody>
     ${r.misc_lines.map(l => `<tr><td>${esc(l.label)}</td><td class="r">${da(l.amount)}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>` : ''}
@@ -630,7 +669,7 @@ async function receptionDetail(id, after) {
     ${r.lines.map(l => `<tr><td>${esc(l.name)}</td><td class="r">${NB3.format(l.qty_entered)} ${esc(l.unit_name)}${l.unit_name !== l.base_unit ? `<div class="muted small">${qf(l.qty, l.base_unit)}</div>` : ''}</td><td class="r">${da(l.unit_price)}${l.unit_price_devise != null ? `<div class="muted small">${eur(l.unit_price_devise)}</div>` : ''}</td><td class="r">${l.discount_pct ? l.discount_pct + ' %' : ''}</td><td class="r">${da(l.total)}</td></tr>`).join('')}
     </tbody><tfoot><tr><td colspan="4">Total</td><td class="r">${da(r.total)}</td></tr></tfoot></table>
     <h3 style="margin:16px 0 8px;font-size:16px">Justificatifs</h3>${attachBlock(r.attachments, 'reception', r.id, r.status === 'validee', () => { m.close(); receptionDetail(id, after); })}`,
-    foot: (r.status === 'validee' && r.paye_par !== 'direction' && !r.invoices.some(i => i.status === 'active') && isMag() ? `<button class="btn" data-a="credit">Marquer « non payé » (dette)</button>` : '')
+    foot: (r.status === 'validee' && !['direction', 'jolie_vue'].includes(r.paye_par) && !r.invoices.some(i => i.status === 'active') && isMag() ? `<button class="btn" data-a="credit">Marquer « non payé » (dette)</button>` : '')
       + (r.status === 'validee' ? `<button class="btn bad" data-a="cancel">Annuler ce bon…</button>` : '') + `<button class="btn" data-a="doc">Imprimer / PDF</button>`});
   const cr = m.querySelector('[data-a=credit]');
   if (cr) cr.onclick = async () => {
@@ -964,7 +1003,7 @@ async function invoiceDetail(id, after) {
   const b = n => m.querySelector(`[data-a=${n}]`);
   b('credit') && (b('credit').onclick = () => creditForm(i, () => { m.close(); invoiceDetail(id, after); after && after(); }));
   b('link') && (b('link').onclick = async () => {
-    const recs = (await api(`receptions?supplier=${i.supplier_id}`)).filter(r => r.status === 'validee' && (!r.invoice || i.bons.some(x => x.id === r.id)));
+    const recs = (await api(`receptions?supplier=${i.supplier_id}`)).filter(r => r.status === 'validee' && !['direction', 'jolie_vue'].includes(r.paye_par) && (!r.invoice || i.bons.some(x => x.id === r.id)));
     const mm = modal({title: 'Rapprocher des bons de livraison', body: recs.length ? `<table class="t"><tbody>${recs.map(r => `<tr><td style="width:30px"><input type="checkbox" data-r="${r.id}" ${i.bons.some(x => x.id === r.id) ? 'checked' : ''}></td><td>${fd(r.doc_date)}</td><td><b>${esc(r.number)}</b></td><td class="r">${da(r.total)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">Aucun bon disponible.</div>',
       foot: `<button class="btn dark" data-a="ok">Enregistrer</button>`});
     mm.querySelector('[data-a=ok]').onclick = async () => {
