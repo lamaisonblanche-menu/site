@@ -21,17 +21,24 @@ async function demarrer(ts, dir) {
 }
 const formules = e => e.produits.filter(p => p.id.startsWith('reveillon-'));
 
-test('avant 19 h : formules cachées et refusées, ticket de fête', { timeout: 60000 }, async () => {
+test('3.24.1 : à 15 h déjà en vente ; la case Visible est respectée', { timeout: 60000 }, async () => {
   const K = await demarrer(Date.UTC(2026, 11, 31, 14, 0)); // 15 h à Alger
   try {
-    const e = (await K.api('/api/etat', null, K.tok)).data;
+    let e = (await K.api('/api/etat', null, K.tok)).data;
     const f = formules(e);
-    assert.equal(f.length, 2);
-    assert.deepEqual(f.map(p => [p.nom, p.prix, p.actif]).sort(), [['Formule Réveillon adulte', 17000, false], ['Formule Réveillon enfant', 8000, false]]);
+    assert.deepEqual(f.map(p => [p.nom, p.prix, p.actif]).sort(), [['Formule Réveillon adulte', 17000, true], ['Formule Réveillon enfant', 8000, true]]);
     const o = (await K.api('/api/commande/ouvrir', { salle: 'gastro', table: '3', couverts: 2 }, K.tok)).data;
     const r = await K.api('/api/commande/envoyer', { id: o.id, lignes: [{ pid: 'reveillon-adulte', qte: 2 }] }, K.tok);
-    assert.equal(r.status, 400);
-    assert.match(r.data.error || JSON.stringify(r.data), /19 h/);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    // Gestion → Carte : décocher puis recocher « Visible » reste comme le responsable l'a mis
+    for (const vis of [false, true]) {
+      e = (await K.api('/api/etat', null, K.tok)).data;
+      const produits = e.produits.map(p => p.id === 'reveillon-adulte' ? { ...p, actif: vis } : p);
+      const s = await K.api('/api/admin/carte', { categories: e.categories, produits, options: e.options }, K.tok);
+      assert.equal(s.status, 200, JSON.stringify(s.data));
+      e = (await K.api('/api/etat', null, K.tok)).data;
+      assert.equal(e.produits.find(p => p.id === 'reveillon-adulte').actif, vis);
+    }
   } finally { K.server.kill(); }
 });
 
