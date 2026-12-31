@@ -609,6 +609,43 @@ if (!db.noel3232) {
   db.noel3232 = true;
   setTimeout(() => saveNow(), 0);
 }
+// 3.24.0 (demande de Manil, 31/12/2026) : réveillon du Nouvel An. Deux formules pour le caissier, en vente SEULEMENT
+// le 31/12/2026 à partir de 19 h (heure d'Alger) jusqu'à la fin du service (01/01/2027 5 h). En dehors : article désactivé
+// (invisible à la caisse et sur le menu QR) et refusé par verifierLignes. Horaires gardés ici, dans le code (et pas dans
+// le produit), parce que « Enregistrer » de Gestion → Carte ne garde pas les champs inconnus.
+const REVEILLON = { du: Date.UTC(2026, 11, 31, 18, 0), au: Date.UTC(2027, 0, 1, 4, 0) }; // 19 h → 5 h, Alger = UTC+1
+const FENETRES = { 'reveillon-adulte': REVEILLON, 'reveillon-enfant': REVEILLON };
+const dansFenetre = (pid, t = Date.now()) => !FENETRES[pid] || (t >= FENETRES[pid].du && t < FENETRES[pid].au);
+if (!db.reveillon3240) {
+  let cat = db.categories.find(c => c.id === 'reveillon-2027');
+  if (!cat) {
+    cat = { id: 'reveillon-2027', nom: 'Réveillon 2027', poste: db.config.imprimantes.cuisine ? 'cuisine' : (db.categories[0] || {}).poste, couleur: '#f3d98b', suite: 0, univers: 'La carte', ordre: -1 };
+    db.categories.push(cat);
+    db.categories.sort((a, b) => a.ordre - b.ordre).forEach((c, i) => (c.ordre = i));
+  }
+  const faits = [];
+  for (const [id, nom, prix] of [['reveillon-adulte', 'Formule Réveillon adulte', 17000], ['reveillon-enfant', 'Formule Réveillon enfant', 8000]]) {
+    if (db.produits.some(p => p.id === id)) continue;
+    db.produits.push({ id, nom, prix, cat: cat.id, actif: dansFenetre(id), options: [], stock: null, horsQr: true });
+    faits.push(nom + ' ' + prix + ' DA');
+  }
+  if (faits.length) db.journal.push({ ts: Date.now(), user: '-', action: 'Formules du réveillon ajoutées (3.24.0)', detail: faits.join(' ; ') + ' — en vente le 31/12 de 19 h à 5 h' });
+  db.reveillon3240 = true;
+  setTimeout(() => saveNow(), 0);
+}
+// Ouvre / ferme les articles à horaire (vérifié toutes les 30 s et au démarrage). Écrans prévenus seulement si ça change.
+function appliquerFenetres() {
+  let change = false;
+  for (const pid of Object.keys(FENETRES)) {
+    const p = db.produits.find(x => x.id === pid); if (!p) continue;
+    const ouvert = dansFenetre(pid);
+    if (p.actif !== ouvert) { p.actif = ouvert; change = true; db.journal.push({ ts: Date.now(), user: '-', action: ouvert ? 'Article ouvert à la vente (horaire)' : 'Article fermé à la vente (horaire)', detail: p.nom }); }
+    if (!p.horsQr) { p.horsQr = true; change = true; }
+  }
+  if (change) { save(); broadcast(); }
+}
+setTimeout(() => { try { appliquerFenetres(); } catch (e) { console.error(e); } }, 0); // après le chargement complet du fichier
+setInterval(() => { try { appliquerFenetres(); } catch (e) { console.error(e); } }, 30000);
 // 3.21.0 (demande de Manil : « corrige tout ») : réparation des pointages décalés par le bug corrigé en 3.20.0.
 // Signature du bug : un pointage dont l'arrivée et le départ sont sur deux journées de service différentes
 // (ex. « arrivée 06/12 17:05 → départ 07/12 09:12 ») : l'« arrivée » était en fait le DÉPART du soir et le « départ »
@@ -1207,8 +1244,23 @@ function enteteTicket(d) {
   if (c.logoTicket !== false && LOGO) d.logo().t(''); else d.size(2).bold(1).t(c.nom.toUpperCase()).size(0).bold(0);
   d.t(c.adresse).t('Tel ' + c.tel).center(0).line();
 }
+// 3.24.0 (demande de Manil) : tickets et additions de fête pour le réveillon, du 31/12/2026 0 h au 01/01/2027 5 h (heure d'Alger).
+const FETE_TICKET = { du: Date.UTC(2026, 11, 30, 23, 0), au: Date.UTC(2027, 0, 1, 4, 0) };
+const ticketFete = () => Date.now() >= FETE_TICKET.du && Date.now() < FETE_TICKET.au;
+function banniereFete(d) {
+  if (!ticketFete()) return;
+  const etoiles = n => '*  .  '.repeat(n).slice(0, n - 3).trim();
+  d.center(1).t(etoiles(d.w));
+  d.size(2).bold(1).t('BONNE ANNÉE').t('2027').bold(0).size(0);
+  d.t(etoiles(d.w)).bold(1).t('à tout le monde !').bold(0).t('Bienvenue à la Maison Blanche').center(0).line();
+}
 function piedTicket(d) {
   const c = db.config;
+  if (ticketFete()) {
+    d.line('=').center(1).bold(1).t('Merci de votre visite').bold(0)
+      .t('Que 2027 vous apporte santé, joie').t('et de beaux moments en famille.')
+      .bold(1).t('Bonne année à tous !').bold(0).t('*  .  *  .  *  .  *');
+  } else
   d.line().center(1).bold(1).t(c.piedTicket).bold(0);
   if (c.qrLien) { d.t(''); d.qr(c.qrLien); if (c.qrTexte) d.t(c.qrTexte); }
   d.center(0);
@@ -1228,6 +1280,7 @@ function grosTitre(d, texte) {
 function ticketDoc(tk, duplicata) {
   const d = new Doc();
   enteteTicket(d);
+  banniereFete(d);
   if (duplicata) d.center(1).bold(1).t('*** DUPLICATA ***').bold(0).center(0);
   d.t('Ticket n° ' + tk.num + '   ' + dateH(tk.ts));
   // 3.7.9 : numéro de table en très gros, centré, blanc sur noir (demande de Manil)
@@ -1251,6 +1304,7 @@ function ticketDoc(tk, duplicata) {
 function additionDoc(cmd) {
   const d = new Doc();
   enteteTicket(d);
+  banniereFete(d);
   d.center(1).bold(1).t('ADDITION').bold(0).center(0);
   grosTitre(d, cmd.salle === 'emporter' ? 'A EMPORTER ' + cmd.table : 'TABLE ' + cmd.table);
   d.center(1).t((cmd.salle === 'emporter' ? (cmd.client && cmd.client.nom ? cmd.client.nom + '   ' : '') : salleNom(cmd.salle) + '   ') + dateH(now())).center(0);
@@ -1952,6 +2006,7 @@ function verifierLignes(c, lignes, opt = {}) {
   }
   for (const [pid, q] of Object.entries(besoin)) {
     const p = db.produits.find(p => p.id === pid);
+    if (!dansFenetre(pid)) E((p ? '« ' + p.nom + ' »' : 'Cet article') + ' : en vente seulement le 31/12 à partir de 19 h.');
     if (QR.estEssai(pid) && (opt.source !== 'qr' || q !== 1)) E('Ce plat d’essai est réservé à une commande QR et à une portion.');
     if (p && p.stock !== null && p.stock !== undefined && p.stock < q) E(p.stock <= 0 ? p.nom + ' est épuisé' : 'Il ne reste que ' + p.stock + ' « ' + p.nom + ' »');
   }
@@ -3048,6 +3103,8 @@ const routes = {
     }
     const gateau = db.produits.find(p => p.id === 'gateau-anniv');
     if (gateau) { gateau.prix = 0; gateau.prixLibre = true; gateau.horsQr = true; }
+    // 3.24.0 : formules du réveillon toujours hors QR et ouvertes seulement à leur horaire, même après « Enregistrer ».
+    for (const pid of Object.keys(FENETRES)) { const x = db.produits.find(p => p.id === pid); if (x) { x.horsQr = true; x.actif = dansFenetre(pid); } }
     retirerOptionsSupplement();
     topCache.ts = 0;
     journal(u, 'carte modifiée', db.produits.length + ' articles');
