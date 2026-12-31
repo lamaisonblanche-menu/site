@@ -613,7 +613,8 @@ if (!db.noel3232) {
 // le 31/12/2026 à partir de 19 h (heure d'Alger) jusqu'à la fin du service (01/01/2027 5 h). En dehors : article désactivé
 // (invisible à la caisse et sur le menu QR) et refusé par verifierLignes. Horaires gardés ici, dans le code (et pas dans
 // le produit), parce que « Enregistrer » de Gestion → Carte ne garde pas les champs inconnus.
-const REVEILLON = { du: Date.UTC(2026, 11, 31, 18, 0), au: Date.UTC(2027, 0, 1, 4, 0) }; // 19 h → 5 h, Alger = UTC+1
+// 3.24.1 : en vente dès le 31/12 (Manil voulait les voir tout de suite ; « Visible » se décochait tout seul avant 19 h).
+const REVEILLON = { du: Date.UTC(2026, 11, 30, 23, 0), au: Date.UTC(2027, 0, 1, 4, 0) }; // 31/12 0 h → 01/01 5 h, Alger = UTC+1
 const FENETRES = { 'reveillon-adulte': REVEILLON, 'reveillon-enfant': REVEILLON };
 const dansFenetre = (pid, t = Date.now()) => !FENETRES[pid] || (t >= FENETRES[pid].du && t < FENETRES[pid].au);
 if (!db.reveillon3240) {
@@ -636,10 +637,13 @@ if (!db.reveillon3240) {
 // Ouvre / ferme les articles à horaire (vérifié toutes les 30 s et au démarrage). Écrans prévenus seulement si ça change.
 function appliquerFenetres() {
   let change = false;
+  db.fenetresFaites = db.fenetresFaites || {};
   for (const pid of Object.keys(FENETRES)) {
     const p = db.produits.find(x => x.id === pid); if (!p) continue;
-    const ouvert = dansFenetre(pid);
-    if (p.actif !== ouvert) { p.actif = ouvert; change = true; db.journal.push({ ts: Date.now(), user: '-', action: ouvert ? 'Article ouvert à la vente (horaire)' : 'Article fermé à la vente (horaire)', detail: p.nom }); }
+    const t = Date.now(), f = FENETRES[pid], fait = db.fenetresFaites[pid] || '';
+    // une seule ouverture automatique puis une seule fermeture : entre les deux, la case « Visible » de Gestion → Carte est respectée
+    if (t >= f.du && t < f.au && !fait) { db.fenetresFaites[pid] = 'ouvert'; if (!p.actif) { p.actif = true; change = true; db.journal.push({ ts: t, user: '-', action: 'Article ouvert à la vente (horaire)', detail: p.nom }); } }
+    if (t >= f.au && fait !== 'ferme') { db.fenetresFaites[pid] = 'ferme'; if (p.actif) { p.actif = false; change = true; db.journal.push({ ts: t, user: '-', action: 'Article fermé à la vente (horaire)', detail: p.nom }); } }
     if (!p.horsQr) { p.horsQr = true; change = true; }
   }
   if (change) { save(); broadcast(); }
@@ -2006,7 +2010,7 @@ function verifierLignes(c, lignes, opt = {}) {
   }
   for (const [pid, q] of Object.entries(besoin)) {
     const p = db.produits.find(p => p.id === pid);
-    if (!dansFenetre(pid)) E((p ? '« ' + p.nom + ' »' : 'Cet article') + ' : en vente seulement le 31/12 à partir de 19 h.');
+    if (FENETRES[pid] && Date.now() >= FENETRES[pid].au) E((p ? '« ' + p.nom + ' »' : 'Cet article') + ' : c’était seulement pour le réveillon du 31/12.');
     if (QR.estEssai(pid) && (opt.source !== 'qr' || q !== 1)) E('Ce plat d’essai est réservé à une commande QR et à une portion.');
     if (p && p.stock !== null && p.stock !== undefined && p.stock < q) E(p.stock <= 0 ? p.nom + ' est épuisé' : 'Il ne reste que ' + p.stock + ' « ' + p.nom + ' »');
   }
@@ -3103,8 +3107,8 @@ const routes = {
     }
     const gateau = db.produits.find(p => p.id === 'gateau-anniv');
     if (gateau) { gateau.prix = 0; gateau.prixLibre = true; gateau.horsQr = true; }
-    // 3.24.0 : formules du réveillon toujours hors QR et ouvertes seulement à leur horaire, même après « Enregistrer ».
-    for (const pid of Object.keys(FENETRES)) { const x = db.produits.find(p => p.id === pid); if (x) { x.horsQr = true; x.actif = dansFenetre(pid); } }
+    // 3.24.0 : formules du réveillon toujours hors QR, même après « Enregistrer » (3.24.1 : la case Visible est respectée).
+    for (const pid of Object.keys(FENETRES)) { const x = db.produits.find(p => p.id === pid); if (x) x.horsQr = true; }
     retirerOptionsSupplement();
     topCache.ts = 0;
     journal(u, 'carte modifiée', db.produits.length + ' articles');
