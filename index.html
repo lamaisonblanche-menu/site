@@ -1305,7 +1305,9 @@ footer.site p { margin-top: 24px; }
       gastro:   { nom: "Espace gastronomique",  debut: "09:00", fin: "22:30", debutVendredi: "16:00" },
       terrasse: { nom: "Terrasse",              debut: "09:00", fin: "22:30", debutVendredi: "16:00" },
       reveillon: { nom: "RÉVEILLON – Soirée Perles Blanches", debut: "19:30", fin: "21:30", debutVendredi: "19:30", date: "2026-12-31" }
-    }
+    },
+    /* Fermetures exceptionnelles : ce jour-là, plus aucun créneau à partir de l'heure indiquée (sauf le réveillon) */
+    fermetures: { "2026-12-31": "16:00" }
   };
 
   /* ---------- Menu ---------- */
@@ -1454,6 +1456,8 @@ footer.site p { margin-top: 24px; }
       lheure.innerHTML = "";
       var d = algerNow(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + +jourIn.value);
       var start = mm(d.getDay() === 5 ? LIV.debutVendredi : LIV.debut), end = mm(LIV.fin);
+      var dIso = d.getFullYear() + "-" + (d.getMonth() < 9 ? "0" : "") + (d.getMonth() + 1) + "-" + (d.getDate() < 10 ? "0" : "") + d.getDate();
+      if (CONFIG.fermetures[dIso]) end = Math.min(end, mm(CONFIG.fermetures[dIso]) - LIV.pas);
       var now = algerNow(), nowMin = +jourIn.value === 0 ? now.getHours() * 60 + now.getMinutes() : -1;
       if (nowMin >= start && nowMin <= end - LIV.delaiMin) { var o = el("option", null, MB.T("asap")); o.value = "asap"; lheure.appendChild(o); }
       for (var m = start; m <= end; m += LIV.pas) {
@@ -1465,6 +1469,8 @@ footer.site p { margin-top: 24px; }
 
     lform.addEventListener("submit", function (ev) {
       ev.preventDefault(); lerr.hidden = true;
+      /* Page restée ouverte : on recalcule les créneaux ; un créneau passé ou fermé entre-temps est refusé */
+      var lhv = lheure.value; lslots(); lheure.value = Array.prototype.some.call(lheure.options, function (o) { return o.value === lhv; }) ? lhv : "";
       var its = items(), nom = document.getElementById("l-nom").value.trim(), tel = document.getElementById("l-tel").value.trim();
       var adr = document.getElementById("l-adr").value.trim(), com = document.getElementById("l-commune").value.trim(), rem = document.getElementById("l-rem").value.trim();
       var h = lheure.value, hMin = h === "asap" ? (algerNow().getHours() * 60 + algerNow().getMinutes() + LIV.delaiMin) : (h ? mm(h) : 0), problem = "";
@@ -1570,6 +1576,7 @@ footer.site p { margin-top: 24px; }
     if (!v) return;
     var d = new Date(v + "T00:00"), friday = d.getDay() === 5;
     var start = toMin(friday ? e.debutVendredi : e.debut), end = toMin(e.fin);
+    if (!rvOn && CONFIG.fermetures[v]) end = Math.min(end, toMin(CONFIG.fermetures[v]) - CONFIG.pas);
     var limit = new Date(algerNow().getTime() + CONFIG.delaiMinH * 3600000), count = 0;
     for (var m = start; m <= end; m += CONFIG.pas) {
       var t = new Date(d); t.setHours(Math.floor(m / 60), m % 60, 0, 0);
@@ -1606,6 +1613,7 @@ footer.site p { margin-top: 24px; }
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     err.hidden = true;
+    var hv0 = heureIn.value; slots(); heureIn.value = Array.prototype.some.call(heureIn.options, function (o) { return o.value === hv0; }) ? hv0 : "";
     var nom = form.nom.value.trim(), tel = form.tel.value.trim(), problem = "";
     if (!heureIn.value) problem = MB.T("e_noslot");
     else if (persIn.value === "plus") problem = MB.T("e_group");
