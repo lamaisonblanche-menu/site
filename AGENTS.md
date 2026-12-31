@@ -481,3 +481,9 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 
 ### 3.23.2 (26/12/2026) : Menu de Noël
 - Migration `db.noel3232` : `noel-entrecote-verte` renommée « Entrecôte sauce verte & frites (frites resservies 2 fois) » (seulement si le nom contient encore « volonté »), comme sur le menu QR et le site.
+
+### 3.24.0 (31/12/2026) : réveillon du Nouvel An (demande de Manil)
+- Famille « Réveillon 2027 » (id `reveillon-2027`, La carte, en tête, bon en cuisine en Direct), migration `db.reveillon3240` : `reveillon-adulte` « Formule Réveillon adulte » 17 000 DA et `reveillon-enfant` « Formule Réveillon enfant » 8 000 DA, `horsQr`.
+- En vente SEULEMENT le 31/12/2026 de 19 h au 01/01/2027 5 h (heure d'Alger) : `FENETRES` / `dansFenetre()` / `appliquerFenetres()` (toutes les 30 s : `actif` mis à jour + écrans prévenus), refus dans `verifierLignes`, remis après « Enregistrer » de Gestion → Carte. Encaisser après 5 h reste possible.
+- Tickets et additions du 31/12 0 h au 01/01 5 h : bannière « BONNE ANNÉE 2027 — à tout le monde ! Bienvenue à la Maison Blanche » sous l'en-tête (`banniereFete`) et pied « Merci de votre visite… Bonne année à tous ! » (`piedTicket`). Tout s'arrête seul, rien à retirer.
+- Test : `app/tests/reveillon.test.js`.
