@@ -603,10 +603,22 @@ if (!db.noel3232) {
   const p = db.produits.find(x => x.id === 'noel-entrecote-verte');
   if (p && /volont/i.test(p.nom)) {
     const avant = p.nom;
-    p.nom = 'Entrecôte sauce verte & frites (frites resservies 2 fois)';
+    p.nom = 'Entrecôte sauce verte & frites'; // 3.24.2 : 40 caractères max (Gestion → Carte coupe au-delà)
     db.journal.push({ ts: Date.now(), user: '-', action: 'Menu de Noël renommé (3.23.2)', detail: avant + ' → ' + p.nom });
   }
   db.noel3232 = true;
+  setTimeout(() => saveNow(), 0);
+}
+// 3.24.2 : le nom de 3.23.2 dépassait 40 caractères ; « Enregistrer » de Gestion → Carte l'a coupé en
+// « Entrecôte sauce verte & frites (frites r ». Nom court, comme le titre du menu (« frites resservies 2 fois » reste la description du menu).
+if (!db.noel3242) {
+  const p = db.produits.find(x => x.id === 'noel-entrecote-verte');
+  if (p && p.nom !== 'Entrecôte sauce verte & frites' && /^Entrecôte sauce verte & frites \(/.test(p.nom)) {
+    const avant = p.nom;
+    p.nom = 'Entrecôte sauce verte & frites';
+    db.journal.push({ ts: Date.now(), user: '-', action: 'Menu de Noël renommé (3.24.2)', detail: avant + ' → ' + p.nom });
+  }
+  db.noel3242 = true;
   setTimeout(() => saveNow(), 0);
 }
 // 3.24.0 (demande de Manil, 31/12/2026) : réveillon du Nouvel An. Deux formules pour le caissier, en vente SEULEMENT
