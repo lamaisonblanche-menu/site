@@ -107,43 +107,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .band li + li::before { content: ""; display: inline-block; width: 5px; height: 5px; background: currentColor; transform: rotate(45deg); margin: 0 26px; }
 @media (max-width: 640px) { .band ul { font-size: 13px; } .band li + li::before { margin: 0 14px; } }
 
-
-/* Réveillon 2026 : Soirée Perles Blanches (masqué automatiquement après le 1er janvier 2027) */
-.rvx { background: var(--stone); text-align: center; }
-.rv-frame { max-width: 900px; margin: 0 auto; border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 7px; padding: 64px 48px; background: var(--paper); }
-.rv-title { font-family: var(--f-display); font-size: clamp(40px, 6.4vw, 76px); line-height: 1.02; margin: 14px 0 12px; }
-.rv-title small { display: block; font-size: .32em; letter-spacing: .28em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
-.rv-date { font-family: var(--f-display); font-size: clamp(18px, 2.2vw, 24px); }
-.rv-pearls { display: flex; justify-content: center; gap: 9px; margin: 36px 0; }
-.rv-pearls i { width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #cfcdc8); box-shadow: 0 0 0 1px #bdbbb5; }
-.rv-pearls i:nth-child(3) { width: 10px; height: 10px; margin-top: -1.5px; }
-.rvx h3 { font-size: clamp(22px, 2.6vw, 28px); margin-bottom: 10px; }
-.rv-start p { color: var(--muted); }
-.rv-start .amuse { font-size: 15px; margin-top: 6px; }
-.rv-choice { margin: 34px 0 6px; }
-.rv-menus { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ink); margin-top: 18px; text-align: center; }
-.rv-menus article { padding: 34px 28px 6px; display: grid; gap: 4px; align-content: start; }
-.rv-menus article + article { border-inline-start: 1px solid #d6d5d0; }
-.rv-menus h4 { font-family: var(--f-display); font-weight: 400; font-size: 26px; margin: 0 0 10px; }
-.rv-menus .label { margin-top: 14px; }
-.rv-menus p { color: var(--ink); }
-.rv-menus .coffee { color: var(--muted); font-size: 15px; margin-top: 18px; }
-.rv-info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 44px; padding-top: 34px; border-top: 1px solid #d6d5d0; text-align: center; }
-.rv-info p { color: var(--muted); font-size: 15px; }
-.rv-info .label { color: var(--ink); margin-bottom: 10px; }
-.rvx .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 40px; }
-.rv-info a { color: var(--ink); text-underline-offset: 3px; }
-.rv-conf { margin-top: 10px; font-size: 14px; color: var(--muted); }
-.rvx .hurry { margin-top: 16px; color: var(--muted); font-size: 15px; font-style: italic; }
-@media (max-width: 720px) { .rv-frame { padding: 44px 22px; outline-offset: 5px; } .rv-menus { grid-template-columns: 1fr; } .rv-menus article + article { border-inline-start: 0; border-top: 1px solid #d6d5d0; margin-top: 26px; } .rv-info { grid-template-columns: 1fr; } }
-
-.rv-price { display: flex; justify-content: center; gap: 56px; margin-top: 30px; }
-.rv-price div { display: grid; gap: 2px; }
-.rv-price b { font-family: var(--f-display); font-weight: 400; font-size: clamp(30px, 3.6vw, 40px); }
-.rv-price span { color: var(--muted); font-size: 14px; }
-@media (max-width: 720px) { .rv-price { gap: 28px; } }
-.rv-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; margin-top: 18px; }
-.rv-pick[hidden] { display: none; }
 /* Sections */
 section.room { padding-block: 112px; }
 @media (max-width: 640px) { section.room { padding-block: 72px; } }
@@ -430,7 +393,6 @@ footer.site p { margin-top: 24px; }
   <div class="wrap">
     <a class="brand" href="#accueil" aria-label="La Maison Blanche"><img src="logo.png" alt="" width="486" height="348"></a>
     <nav class="site-nav" id="nav" aria-label="Navigation">
-      <a href="#reveillon" class="nav-rv" data-i18n="nav_rv">Réveillon</a>
       <a href="#maison" data-i18n="nav_maison">La maison</a>
       <a href="#espaces" data-i18n="nav_espaces">Espaces</a>
       <a href="#signatures" data-i18n="nav_sig">Signatures</a>
@@ -459,7 +421,6 @@ footer.site p { margin-top: 24px; }
       <div class="actions">
         <a class="btn btn-solid" href="#reserver" data-i18n="hero_b1">Réserver une table</a>
         <a class="btn btn-line" href="#menu" data-i18n="hero_b2">Découvrir le menu</a>
-        <a class="btn btn-line nav-rv" href="#reveillon" data-i18n="hero_rv">Réveillon 31/12</a>
       </div>
       <div class="hours">
         <span><span class="muted" data-i18n="d_satthu">Samedi au jeudi</span><b data-i18n="hr_day">9 h – minuit</b></span>
@@ -472,52 +433,6 @@ footer.site p { margin-top: 24px; }
   <div class="band dark" aria-label="La Maison Blanche">
     <ul class="wrap"><li data-i18n="b_brunch">Brunch</li><li data-i18n="b_gastro">Gastronomie</li><li data-i18n="b_asie">Cuisine asiatique</li><li data-i18n="b_saison">Produits de saison</li><li data-i18n="b_bar">Bar sans alcool</li></ul>
   </div>
-
-  <section class="room rvx" id="reveillon" data-until="2027-01-01T06:00:00+01:00">
-    <div class="wrap">
-      <div class="rv-frame">
-        <p class="label" data-i18n="rv_label">Réveillon 2026</p>
-        <h2 class="rv-title"><small data-i18n="rv_soiree">Soirée</small><span data-i18n="rv_name">Perles Blanches</span></h2>
-        <p class="rv-date" data-i18n="rv_date">Le jeudi 31 décembre 2026, à partir de 19 h 30</p>
-        <div class="rv-pearls" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="rv-start">
-          <h3 data-i18n="rv_cocktail">Cocktail de bienvenue</h3>
-          <h3 style="margin-top:22px" data-i18n="rv_amuse">Trio d’amuse-bouches</h3>
-          <p class="amuse" data-i18n="rv_amuse_d">Velouté de potimarron à l’huile de truffe · Mini-tartelette à la truffe · Nid de fruits de mer croustillant au kataïfi</p>
-        </div>
-        <div class="rv-price"><div><b>17 000</b><span data-i18n="rv_adulte">par adulte</span></div><div><b>8 000</b><span data-i18n="rv_enfant">par enfant de moins de 10 ans</span></div></div>
-        <p class="label rv-choice" data-i18n="rv_choice">Au choix</p>
-        <div class="rv-menus">
-          <article>
-            <h4 data-i18n="rv_m1">Menu viande</h4>
-            <p class="label" data-i18n="rv_entree">Entrée</p><p data-i18n="rv_m1e">Foie gras poêlé sur brioche</p>
-            <p class="label" data-i18n="rv_plat">Plat</p><p data-i18n="rv_m1p">La selle d’agneau en habit de pistache</p>
-            <p class="label" data-i18n="rv_dess">Desserts</p><p data-i18n="rv_dess_d">Profiteroles au chocolat mou &amp; la grande bûche blanche à partir de minuit</p>
-            <p class="coffee" data-i18n="rv_cafe">Café &amp; thé maison à volonté</p>
-          </article>
-          <article>
-            <h4 data-i18n="rv_m2">Menu poisson</h4>
-            <p class="label" data-i18n="rv_entree">Entrée</p><p data-i18n="rv_m2e">Carpaccio de noix de Saint-Jacques</p>
-            <p class="label" data-i18n="rv_plat">Plat</p><p data-i18n="rv_m2p">Filet de loup de mer nacré au velours de foie d’agneau</p>
-            <p class="label" data-i18n="rv_dess">Desserts</p><p data-i18n="rv_dess_d">Profiteroles au chocolat mou &amp; la grande bûche blanche à partir de minuit</p>
-            <p class="coffee" data-i18n="rv_cafe">Café &amp; thé maison à volonté</p>
-          </article>
-        </div>
-        <div class="rv-info">
-          <div><p class="label" data-i18n="rv_dress">Dress code</p><p data-i18n="rv_dress_d">Tenue blanche &amp; perles</p></div>
-          <div><p class="label" data-i18n="rv_prog">Au programme</p><p data-i18n="rv_prog_d">Dîner d’exception avec une belle ambiance musicale, célébration à minuit &amp; découpe de la grande bûche blanche avec feu d’artifice. Puis place à la vraie fête avec notre DJ ! Le tout accompagné de quelques surprises…</p></div>
-          <div><p class="label" data-i18n="rv_resa">Réservations</p><p data-i18n="rv_resa_d">En ligne ci-dessous, ou au <a href="tel:+213541559672">05 41 55 96 72</a></p></div>
-        </div>
-        <div class="actions">
-          <a class="btn btn-solid" href="#reserver" data-rv data-i18n="rv_online">Réserver en ligne</a>
-          <a class="btn btn-line" href="tel:+213541559672" data-i18n="rv_call">Appeler pour réserver</a>
-          <a class="btn btn-line" href="https://wa.me/213541559672?text=Bonjour%2C%20je%20souhaite%20r%C3%A9server%20pour%20la%20soir%C3%A9e%20du%20r%C3%A9veillon%20du%2031%20d%C3%A9cembre." target="_blank" rel="noopener" data-i18n="rv_wa">Réserver sur WhatsApp</a>
-        </div>
-        <p class="hurry" data-i18n="rv_hurry">Soyez à l’affût, ça part vite !</p>
-        <p class="rv-conf" data-i18n="rv_conf2">Toute réservation n’est confirmée qu’après l’appel de notre équipe.</p>
-      </div>
-    </div>
-  </section>
 
   <section class="room" id="maison">
     <div class="wrap">
@@ -682,7 +597,6 @@ footer.site p { margin-top: 24px; }
               <label><input type="radio" name="espace" id="esp-brunch" value="brunch" checked><span data-i18n="c_brunch">Salle brunch</span><small data-i18n="dd_b1">9 h – 17 h 30</small></label>
               <label><input type="radio" name="espace" id="esp-gastro" value="gastro"><span data-i18n="c_gastro">Gastronomique</span><small data-i18n="dd_g1">9 h – 22 h 30</small></label>
               <label><input type="radio" name="espace" id="esp-terrasse" value="terrasse"><span data-i18n="c_terr">Terrasse</span><small data-i18n="c_terr_t">9 h – 22 h 30 · selon la météo</small></label>
-              <label class="nav-rv"><input type="radio" name="espace" id="esp-reveillon" value="reveillon"><span data-i18n="c_rv">Réveillon · Perles Blanches</span><small data-i18n="c_rv_t">31/12 · à partir de 19 h 30</small></label>
             </div>
           </fieldset>
           <div class="row2">
@@ -693,13 +607,6 @@ footer.site p { margin-top: 24px; }
             <label for="personnes" data-i18n="f_pers">Nombre de personnes</label>
             <select id="personnes" name="personnes" required></select>
             <p class="alert" id="groupe" hidden data-i18n="r_groupe">Pour plus de 8 personnes, appelez-nous directement au <b>+213 541 55 96 72</b>.</p>
-            <div class="rv-pick" id="rv-pick" hidden>
-              <div class="field"><label for="rv-viande" data-i18n="f_rv_v">Menus viande</label><select id="rv-viande"></select></div>
-              <div class="field"><label for="rv-poisson" data-i18n="f_rv_p">Menus poisson</label><select id="rv-poisson"></select></div>
-              <div class="field" style="grid-column:1/-1"><label for="rv-enfants" data-i18n="f_rv_e">Dont enfants de moins de 10 ans</label><select id="rv-enfants"></select></div>
-              <p class="note" id="rv-total" style="grid-column:1/-1;margin-top:6px"></p>
-              <p class="alert" style="grid-column:1/-1" data-i18n="rv_conf">Votre place n’est confirmée qu’après l’appel de notre équipe.</p>
-            </div>
           </div>
           <div class="row2">
             <div class="field"><label for="nom" data-i18n="f_name">Nom et prénom</label><input type="text" id="nom" name="nom" autocomplete="name" required></div>
@@ -1303,11 +1210,10 @@ footer.site p { margin-top: 24px; }
     espaces: {
       brunch:   { nom: "Salle brunch",          debut: "09:00", fin: "17:30", debutVendredi: "16:00" },
       gastro:   { nom: "Espace gastronomique",  debut: "09:00", fin: "22:30", debutVendredi: "16:00" },
-      terrasse: { nom: "Terrasse",              debut: "09:00", fin: "22:30", debutVendredi: "16:00" },
-      reveillon: { nom: "RÉVEILLON – Soirée Perles Blanches", debut: "19:30", fin: "21:30", debutVendredi: "19:30", date: "2026-12-31" }
+      terrasse: { nom: "Terrasse",              debut: "09:00", fin: "22:30", debutVendredi: "16:00" }
     },
-    /* Fermetures exceptionnelles : ce jour-là, plus aucun créneau à partir de l'heure indiquée (sauf le réveillon) */
-    fermetures: { "2026-12-31": "16:00" }
+    /* Fermetures exceptionnelles : ce jour-là, plus aucun créneau à partir de l'heure indiquée, ex. { "2026-12-31": "16:00" } */
+    fermetures: {}
   };
 
   /* ---------- Menu ---------- */
@@ -1540,13 +1446,6 @@ footer.site p { margin-top: 24px; }
   var form = document.getElementById("resa"), dateIn = document.getElementById("date"), heureIn = document.getElementById("heure");
   var persIn = document.getElementById("personnes"), groupe = document.getElementById("groupe"), err = document.getElementById("err");
   var send = document.getElementById("send"), ok = document.getElementById("ok");
-  var rvPick = document.getElementById("rv-pick"), rvV = document.getElementById("rv-viande"), rvP = document.getElementById("rv-poisson"), rvE = document.getElementById("rv-enfants"), rvTot = document.getElementById("rv-total");
-  var RV_ADULTE = 17000, RV_ENFANT = 8000;
-  function rvPrix() { var n = +persIn.value || 0, k = Math.min(+rvE.value || 0, n); return (n - k) * RV_ADULTE + k * RV_ENFANT; }
-  function rvShow() { if (persIn.value === "plus") { rvTot.textContent = ""; return; } rvTot.textContent = MB.T("rv_total") + MB.T("colon") + MB.da(rvPrix()); }
-  form.addEventListener("change", rvShow);
-  function rvOpts() { [rvV, rvP, rvE].forEach(function (x) { var v = x.value || "0"; x.innerHTML = ""; for (var i = 0; i <= CONFIG.maxPers; i++) { var o = el("option", null, String(i)); o.value = i; x.appendChild(o); } x.value = v; }); }
-  rvOpts();
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -1568,15 +1467,12 @@ footer.site p { margin-top: 24px; }
 
   function slots() {
     var e = CONFIG.espaces[espace()];
-    var rvOn = !!e.date; rvPick.hidden = !rvOn; dateIn.readOnly = rvOn; if (rvOn) rvShow();
-    if (rvOn) dateIn.value = e.date; else if (dateIn.value === CONFIG.espaces.reveillon.date && dateIn._prev) { dateIn.value = dateIn._prev; }
-    if (!rvOn) dateIn._prev = dateIn.value;
     var v = dateIn.value;
     heureIn.innerHTML = "";
     if (!v) return;
     var d = new Date(v + "T00:00"), friday = d.getDay() === 5;
     var start = toMin(friday ? e.debutVendredi : e.debut), end = toMin(e.fin);
-    if (!rvOn && CONFIG.fermetures[v]) end = Math.min(end, toMin(CONFIG.fermetures[v]) - CONFIG.pas);
+    if (CONFIG.fermetures[v]) end = Math.min(end, toMin(CONFIG.fermetures[v]) - CONFIG.pas);
     var limit = new Date(algerNow().getTime() + CONFIG.delaiMinH * 3600000), count = 0;
     for (var m = start; m <= end; m += CONFIG.pas) {
       var t = new Date(d); t.setHours(Math.floor(m / 60), m % 60, 0, 0);
@@ -1598,11 +1494,6 @@ footer.site p { margin-top: 24px; }
     if (!open) { radios[0].checked = true; var dm = algerNow(); dm.setDate(dm.getDate() + 1); dateIn.value = iso(dm); slots(); }
   }
 
-  /* Lien « Réserver en ligne » de la section réveillon : présélectionne la soirée */
-  Array.prototype.forEach.call(document.querySelectorAll('a[href="#reserver"][data-rv]'), function (a) {
-    a.addEventListener("click", function () { var r = document.getElementById("esp-reveillon"); if (r) { r.checked = true; slots(); rvV.value = persIn.value === "plus" ? "0" : persIn.value; rvP.value = "0"; } });
-  });
-
   send.textContent = MB.T("continue");
   MB.on(function () {
     persOpts(); var hv = heureIn.value; slots();
@@ -1620,9 +1511,7 @@ footer.site p { margin-top: 24px; }
     else if (!nom) problem = MB.T("e_name");
     else if (tel.replace(/\D/g, "").length < 9) problem = MB.T("e_tel");
     else if (form.email.value && !form.email.checkValidity()) problem = MB.T("e_email");
-    else if (espace() === "reveillon" && (+rvV.value + +rvP.value) !== +persIn.value) problem = MB.T("e_rv");
-    else if (espace() === "reveillon" && +rvE.value > +persIn.value) problem = MB.T("e_rv_e");
-    if (problem) { err.textContent = problem; err.hidden = false; MB.flag(form, err, {e_noslot: heureIn, e_group: persIn, e_name: form.nom, e_tel: form.tel, e_email: form.email, e_rv: rvV, e_rv_e: rvE}, problem); return; }
+    if (problem) { err.textContent = problem; err.hidden = false; MB.flag(form, err, {e_noslot: heureIn, e_group: persIn, e_name: form.nom, e_tel: form.tel, e_email: form.email}, problem); return; }
 
     var e = CONFIG.espaces[espace()];
     var data = {
@@ -1634,13 +1523,11 @@ footer.site p { margin-top: 24px; }
     var dLabelFr = dObj.toLocaleDateString("fr-FR", dopt), dLabel = dObj.toLocaleDateString(MB.locale(), dopt);
     var heureFr = data.heure.replace(":", " h "), heureTxt = MB.time(data.heure);
     var espLoc = MB.T("esp_" + espace()), occLoc = data.occasion ? form.occasion.options[form.occasion.selectedIndex].text : "", C = MB.T("colon");
-    var isRv = espace() === "reveillon", rvTxt = isRv ? rvV.value + " × " + MB.T("rv_m1") + " · " + rvP.value + " × " + MB.T("rv_m2") : "";
     var rows = [[MB.T("space"), espLoc], [MB.T("date"), dLabel], [MB.T("time"), heureTxt], [MB.T("guests"), data.personnes]];
-    if (isRv) { rvTxt += " · " + MB.T("kids") + C + rvE.value; rows.push([MB.T("menus"), rvTxt], [MB.T("rv_total"), MB.da(rvPrix())]); }
     rows.push([MB.T("name"), data.nom], [MB.T("phone"), data.telephone]);
     var msg = MB.T("wa_resa") + "\n" +
       MB.T("space") + C + espLoc + "\n" + MB.T("date") + C + dLabel + "\n" + MB.T("time") + C + heureTxt +
-      "\n" + MB.T("guests") + C + data.personnes + (isRv ? "\n" + MB.T("menus") + C + rvTxt + "\n" + MB.T("rv_total") + C + MB.da(rvPrix()) : "") + "\n" + MB.T("name") + C + data.nom + "\n" + MB.T("phone") + C + data.telephone +
+      "\n" + MB.T("guests") + C + data.personnes + "\n" + MB.T("name") + C + data.nom + "\n" + MB.T("phone") + C + data.telephone +
       (data.occasion ? "\n" + MB.T("occasion") + C + occLoc : "") + (data.remarque ? "\n" + MB.T("note") + C + data.remarque : "");
     var waUrl = "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msg);
 
@@ -1673,9 +1560,9 @@ footer.site p { margin-top: 24px; }
     send.disabled = true; send.textContent = MB.T("sending");
     var payload = {
       access_key: CONFIG.cle,
-      subject: (isRv ? "RÉVEILLON 31/12 – " : "") + "Réservation (à valider seulement si reçue sur WhatsApp) : " + dLabelFr + " à " + heureFr + ", " + data.personnes + " pers., " + data.nom,
+      subject: "Réservation (à valider seulement si reçue sur WhatsApp) : " + dLabelFr + " à " + heureFr + ", " + data.personnes + " pers., " + data.nom,
       from_name: "Site La Maison Blanche",
-      "Espace": data.espace, "Date": dLabelFr, "Heure": heureFr, "Personnes": data.personnes, "Menus réveillon": isRv ? rvV.value + " viande, " + rvP.value + " poisson" : "-", "Enfants (-10 ans)": isRv ? rvE.value : "-", "Total réveillon": isRv ? rvPrix().toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " DA" : "-",
+      "Espace": data.espace, "Date": dLabelFr, "Heure": heureFr, "Personnes": data.personnes,
       "Nom": data.nom, "Téléphone": data.telephone, "E-mail": data.email || "-", "Occasion": data.occasion || "-", "Remarque": data.remarque || "-", "Langue du client": MB.langName()
     };
     if (data.email) payload.replyto = data.email;
@@ -1692,7 +1579,7 @@ footer.site p { margin-top: 24px; }
       .catch(function () { if (finished) return; finished = true; clearTimeout(timer); done(false); });
   });
 
-  document.getElementById("again").addEventListener("click", function () { form.reset(); dateIn.value = iso(new Date()); persIn.value = "2"; groupe.hidden = true; send.disabled = false; dateIn._prev = null; rvOpts(); slots(); ok.hidden = true; form.hidden = false; });
+  document.getElementById("again").addEventListener("click", function () { form.reset(); dateIn.value = iso(new Date()); persIn.value = "2"; groupe.hidden = true; send.disabled = false; slots(); ok.hidden = true; form.hidden = false; });
 
   Array.prototype.forEach.call(document.querySelectorAll(".copy"), function (b) {
     b.addEventListener("click", function () {
@@ -1766,10 +1653,6 @@ footer.site p { margin-top: 24px; }
   }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
   els.forEach(function (el) { io.observe(el); });
 })();
-</script>
-<script>
-(function () { var r = document.getElementById("reveillon"); if (!r) return;
-  if (Date.now() > Date.parse(r.getAttribute("data-until"))) { r.remove(); Array.prototype.forEach.call(document.querySelectorAll(".nav-rv"), function (a) { a.remove(); }); } })();
 </script>
 </body>
 </html>
