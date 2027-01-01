@@ -488,3 +488,6 @@ Changements du 23/11 au soir (3.4.0 → 3.5.2) :
 - Tickets et additions du 31/12 0 h au 01/01 5 h : bannière « BONNE ANNÉE 2027 — à tout le monde ! Bienvenue à la Maison Blanche » sous l'en-tête (`banniereFete`) et pied « Merci de votre visite… Bonne année à tous ! » (`piedTicket`). Tout s'arrête seul, rien à retirer.
 - Test : `app/tests/reveillon.test.js`.
 - 3.24.1 (même jour) : Manil a installé la 3.24.0 vers 14 h 50 et cochait « Visible » sur les formules : la caisse la décochait (règle des 19 h). Maintenant : formules ouvertes dès le 31/12 (0 h), une seule ouverture et une seule fermeture automatiques (`db.fenetresFaites`), la case « Visible » est respectée entre les deux ; refus d'envoi seulement après le 01/01 5 h.
+
+### 3.24.2 (01/01/2027) : nom de l'entrecôte de Noël coupé
+- `db.noel3242` : « Entrecôte sauce verte & frites (frites r » (nom de 3.23.2 coupé à 40 caractères par Gestion → Carte → Enregistrer, `String(p.nom).slice(0, 40)`) devient « Entrecôte sauce verte & frites ». Règle : un nom d'article fait **40 caractères maximum**.
